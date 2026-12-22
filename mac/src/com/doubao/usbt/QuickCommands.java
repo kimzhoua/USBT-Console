@@ -1,0 +1,231 @@
+package com.doubao.usbt;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** 快捷命令：厂商分组 + 名称 + 命令体，与 Android 版同一份存储格式。 */
+public final class QuickCommands {
+
+    public static final char VER = '\u0002';   // 厂商 / 名称+命令 分隔
+    public static final char SEP = '\u0001';   // 名称 / 命令 分隔
+    public static final char MULTI = '\u0003';  // 一条命令内多行分隔
+
+    private static final int SEED_VER = 2;
+
+    private static final String[] VENDORS = {"华为", "华三", "思科", "山石", "飞塔", "PA"};
+
+    private static final String[][] SEED = {
+            {"华为", "查看版本", "display version"},
+            {"华为", "设备型号", "display device"},
+            {"华为", "接口状态", "display interface brief"},
+            {"华为", "路由表", "display ip routing-table"},
+            {"华为", "CPU 占用", "display cpu-usage"},
+            {"华为", "内存占用", "display memory-usage"},
+            {"华为", "当前配置", "display current-configuration"},
+            {"华为", "日志", "display logbuffer"},
+            {"华为", "温度", "display temperature all"},
+            {"华为", "风扇状态", "display fan"},
+
+            {"华三", "查看版本", "display version"},
+            {"华三", "设备信息", "display device"},
+            {"华三", "接口状态", "display interface brief"},
+            {"华三", "路由表", "display ip routing-table"},
+            {"华三", "CPU 占用", "display cpu-usage"},
+            {"华三", "内存占用", "display memory"},
+            {"华三", "当前配置", "display current-configuration"},
+            {"华三", "日志", "display logbuffer"},
+            {"华三", "风扇状态", "display fan"},
+            {"华三", "电源状态", "display power"},
+
+            {"思科", "查看版本", "show version"},
+            {"思科", "接口状态", "show ip interface brief"},
+            {"思科", "路由表", "show ip route"},
+            {"思科", "CPU 占用", "show processes cpu sorted"},
+            {"思科", "内存占用", "show processes memory sorted"},
+            {"思科", "运行配置", "show running-config"},
+            {"思科", "日志", "show logging"},
+            {"思科", "邻居设备", "show cdp neighbors detail"},
+            {"思科", "环境温度", "show environment all"},
+
+            {"山石", "查看版本", "show version"},
+            {"山石", "接口状态", "show interface"},
+            {"山石", "路由表", "show ip route"},
+            {"山石", "会话列表", "show session all"},
+            {"山石", "会话统计", "show session statistics"},
+            {"山石", "当前配置", "show configuration"},
+            {"山石", "日志", "show log"},
+
+            {"飞塔", "查看版本", "get system status"},
+            {"飞塔", "运行状况", "get system performance status"},
+            {"飞塔", "接口状态", "get system interface"},
+            {"飞塔", "路由表", "get router info routing-table all"},
+            {"飞塔", "会话统计", "diagnose sys session stat"},
+            {"飞塔", "全部配置", "show full-configuration"},
+            {"飞塔", "HA 状态", "get system ha status"},
+
+            {"PA", "查看版本", "show system info"},
+            {"PA", "资源占用", "show system resources"},
+            {"PA", "接口状态", "show interface all"},
+            {"PA", "路由表", "show routing route"},
+            {"PA", "会话列表", "show session all"},
+            {"PA", "运行配置", "show config running"},
+            {"PA", "系统日志", "show log system"},
+            {"PA", "HA 状态", "show high-availability state"},
+    };
+
+    private static final String[][] PAGING = {
+            {"华为", "screen-length 0 temporary"},
+            {"华三", "screen-length disable"},
+            {"思科", "terminal length 0"},
+            {"山石", "terminal length 0"},
+            {"飞塔", "config system console" + MULTI + "set output standard" + MULTI + "end"},
+            {"PA", "set cli pager off"},
+    };
+
+    private final List<String[]> cmds = new ArrayList<String[]>();
+
+    public QuickCommands() {
+        load();
+        seed();
+    }
+
+    public List<String[]> list() {
+        return cmds;
+    }
+
+    public List<String[]> byVendor(String vendor) {
+        List<String[]> out = new ArrayList<String[]>();
+        for (String[] e : cmds) if (e[0].equals(vendor)) out.add(e);
+        return out;
+    }
+
+    public List<String> vendorsAll() {
+        List<String> out = new ArrayList<String>(vendors());
+        out.add("通用");
+        return out;
+    }
+
+    private List<String> vendors() {
+        List<String> out = new ArrayList<String>();
+        String raw = Prefs.getString("qcv", "");
+        if (raw.isEmpty()) {
+            for (String v : VENDORS) out.add(v);
+        } else {
+            for (String line : raw.split("\n")) {
+                String v = line.trim();
+                if (v.length() > 0 && !out.contains(v)) out.add(v);
+            }
+        }
+        for (String[] e : cmds) {
+            if (e[0] != null && e[0].length() > 0 && !"通用".equals(e[0]) && !out.contains(e[0])) {
+                out.add(e[0]);
+            }
+        }
+        return out;
+    }
+
+    private void load() {
+        cmds.clear();
+        String raw = Prefs.getString("qc", "");
+        for (String line : raw.split("\n")) {
+            if (line.trim().length() == 0) continue;
+            String vendor = "通用";
+            String rest = line;
+            int v = line.indexOf(VER);
+            if (v >= 0) {
+                vendor = line.substring(0, v);
+                rest = line.substring(v + 1);
+            }
+            int k = rest.indexOf(SEP);
+            if (k < 0) cmds.add(new String[]{vendor, "", rest});
+            else cmds.add(new String[]{vendor, rest.substring(0, k), rest.substring(k + 1)});
+        }
+    }
+
+    private void seed() {
+        if (Prefs.getInt("qcSeedVer", 0) >= SEED_VER) return;
+        List<String> vs = vendors();
+        boolean added = false;
+        for (String[] d : PAGING) {
+            if (!vs.contains(d[0])) continue;
+            boolean hit = false;
+            for (String[] e : cmds) {
+                if (e[0].equals(d[0]) && "关闭回显分屏".equals(e[1])) {
+                    if (!e[2].equals(d[1])) {
+                        e[2] = d[1];
+                        added = true;
+                    }
+                    hit = true;
+                    break;
+                }
+            }
+            if (!hit) {
+                cmds.add(0, new String[]{d[0], "关闭回显分屏", d[1]});
+                added = true;
+            }
+        }
+        for (String[] d : SEED) {
+            if (!vs.contains(d[0])) continue;
+            boolean has = false;
+            for (String[] e : cmds) {
+                if (e[0].equals(d[0]) && (e[1].equals(d[1]) || e[2].trim().equals(d[2]))) {
+                    has = true;
+                    break;
+                }
+            }
+            if (!has) {
+                cmds.add(new String[]{d[0], d[1], d[2]});
+                added = true;
+            }
+        }
+        if (added) save();
+        Prefs.setInt("qcSeedVer", SEED_VER);
+    }
+
+    public void save() {
+        StringBuilder b = new StringBuilder();
+        for (String[] e : cmds) {
+            if (b.length() > 0) b.append('\n');
+            b.append(e[0]).append(VER).append(e[1]).append(SEP).append(e[2]);
+        }
+        Prefs.set("qc", b.toString());
+    }
+
+    public int indexOf(String vendor, String name, String body) {
+        for (int i = 0; i < cmds.size(); i++) {
+            String[] e = cmds.get(i);
+            if (e[0].equals(vendor) && (e[1].equals(name) || e[2].trim().equals(body))) return i;
+        }
+        return -1;
+    }
+
+    public void add(String vendor, String name, String body) {
+        cmds.add(new String[]{vendor, name, body});
+        save();
+    }
+
+    public void update(int idx, String vendor, String name, String body) {
+        if (idx < 0 || idx >= cmds.size()) return;
+        cmds.set(idx, new String[]{vendor, name, body});
+        save();
+    }
+
+    public void remove(int idx) {
+        if (idx < 0 || idx >= cmds.size()) return;
+        cmds.remove(idx);
+        save();
+    }
+
+    public void move(int idx, int delta) {
+        if (idx < 0 || idx >= cmds.size()) return;
+        int to = idx + delta;
+        if (to < 0 || to >= cmds.size()) return;
+        String[] e = cmds.remove(idx);
+        cmds.add(to, e);
+        save();
+    }
+
+    public static String[] splitMulti(String body) {
+        return body.split(String.valueOf(MULTI));
+    }
+}

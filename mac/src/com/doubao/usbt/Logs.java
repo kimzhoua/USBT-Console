@@ -1,0 +1,252 @@
+package com.doubao.usbt;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.charset.Charset;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/** 日志：自动记录的会话与手动保存分开存，索引在 prefs，文件在本机 logs 目录。 */
+public final class Logs {
+
+    public static final String AUTO_TAG = "a";
+    private static final int AUTO_KEEP = 100;
+    private static final int MAN_KEEP = 100;
+
+    private final SimpleDateFormat stamp = new SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.CHINA);
+    private final SimpleDateFormat clock = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA);
+
+    private File autoFile;
+    private long autoTs;
+    private String autoDev = "";
+    private final StringBuilder autoBuf = new StringBuilder();
+
+    public File dir() {
+        File d = new File(Prefs.dataDir(), "logs");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    public String time(long ts) {
+        return clock.format(new Date(ts));
+    }
+
+    // ---------- 索引 ----------
+
+    public List<String[]> index() {
+        List<String[]> out = new ArrayList<String[]>();
+        for (String line : Prefs.getString("logidx", "").split("\n")) {
+            if (line.trim().length() == 0) continue;
+            String[] p = line.split("\u0001", -1);
+            if (p.length < 2) continue;
+            String file = p.length >= 3 && p[2].length() > 0 ? p[2] : p[0] + ".txt";
+            String kind = p.length >= 4 ? p[3] : "";
+            out.add(new String[]{p[0], p[1], file, kind});
+        }
+        return out;
+    }
+
+    private void writeIndex(List<String[]> idx) {
+        StringBuilder b = new StringBuilder();
+        for (String[] e : idx) {
+            if (b.length() > 0) b.append('\n');
+            b.append(e[0]).append('\u0001').append(e[1]).append('\u0001')
+                    .append(e.length > 2 ? e[2] : e[0] + ".txt")
+                    .append('\u0001').append(e.length > 3 ? e[3] : "");
+        }
+        Prefs.set("logidx", b.toString());
+    }
+
+    public boolean isAuto(String[] e) {
+        return e != null && e.length > 3 && AUTO_TAG.equals(e[3]);
+    }
+
+    private void trimIndex(List<String[]> idx) {
+        List<String[]> keep = new ArrayList<String[]>();
+        int autoN = 0, manN = 0;
+        for (int i = idx.size() - 1; i >= 0; i--) {
+            String[] e = idx.get(i);
+            boolean auto = isAuto(e);
+            if (auto) {
+                if (++autoN > AUTO_KEEP) { dropFile(e); continue; }
+            } else {
+                if (++manN > MAN_KEEP) { dropFile(e); continue; }
+            }
+            keep.add(0, e);
+        }
+        idx.clear();
+        idx.addAll(keep);
+    }
+
+    private void dropFile(String[] e) {
+        String fn = e.length > 2 && e[2].length() > 0 ? e[2] : e[0] + ".txt";
+        File f = new File(dir(), fn);
+        if (f.exists()) f.delete();
+    }
+
+    // ---------- 手动保存 ----------
+
+    public String saveManual(String custom, String dev, String text) {
+        if (text == null || text.trim().length() == 0) return null;
+        long ts = System.currentTimeMillis();
+        String fn;
+        String title;
+        String want = custom == null ? "" : custom.trim();
+        if (want.length() > 0) {
+            String base = want.replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+            if (base.length() > 40) base = base.substring(0, 40);
+            String t = stamp.format(new Date(ts));
+            base = base + "_" + t;
+            fn = base + ".txt";
+            int k = 2;
+            while (new File(dir(), fn).exists()) { fn = base + "_" + k + ".txt"; k++; }
+            title = want + " · " + time(ts);
+        } else {
+            String who = dev == null ? "" : dev.trim();
+            String base = (who.length() > 0 ? who.replaceAll("[\\\\/:*?\"<>|\\s]+", "_") + "_" : "")
+                    + stamp.format(new Date(ts));
+            fn = base + ".txt";
+            int k = 2;
+            while (new File(dir(), fn).exists()) { fn = base + "_" + k + ".txt"; k++; }
+            title = who.length() > 0 ? who + " · " + time(ts) : time(ts);
+        }
+        writeFile(fn, text);
+        List<String[]> idx = index();
+        idx.add(0, new String[]{String.valueOf(ts), title, fn, ""});
+        trimIndex(idx);
+        writeIndex(idx);
+        return title;
+    }
+
+    // ---------- 自动记录 ----------
+
+    public void startAuto(String dev) {
+        if (autoFile != null) return;
+        autoTs = System.currentTimeMillis();
+        autoDev = dev == null ? "" : dev.trim();
+        String fn = "auto_" + stamp.format(new Date(autoTs)) + ".txt";
+        autoFile = new File(dir(), fn);
+        autoBuf.setLength(0);
+        autoBuf.append("# USBT Console 会话记录\n# 开始 ").append(time(autoTs)).append('\n');
+        if (autoDev.length() > 0) autoBuf.append("# 设备 ").append(autoDev).append('\n');
+        autoBuf.append('\n');
+        flushAuto();
+    }
+
+    public void appendIn(String s) {
+        if (autoFile == null || s == null || s.length() == 0) return;
+        autoBuf.append(s);
+        if (autoBuf.length() > 32000) flushAuto();
+    }
+
+    private void flushAuto() {
+        if (autoFile == null || autoBuf.length() == 0) return;
+        String chunk = autoBuf.toString();
+        autoBuf.setLength(0);
+        writeFile(autoFile.getName(), chunk);
+    }
+
+    public void stopAuto() {
+        if (autoFile == null) return;
+        flushAuto();
+        File f = autoFile;
+        long ts = autoTs;
+        String dev = autoDev;
+        autoFile = null;
+        autoDev = "";
+        if (!f.exists() || f.length() < 24) {
+            if (f.exists()) f.delete();
+            return;
+        }
+        List<String[]> idx = index();
+        String title = dev.length() > 0 ? dev + " · " + time(ts) : time(ts);
+        idx.add(0, new String[]{String.valueOf(ts), title, f.getName(), AUTO_TAG});
+        trimIndex(idx);
+        writeIndex(idx);
+    }
+
+    /** App 被杀掉没登记的自动日志，打开列表时补进来 */
+    public void adoptOrphans() {
+        File[] fs = dir().listFiles();
+        if (fs == null || fs.length == 0) return;
+        List<String[]> idx = index();
+        boolean changed = false;
+        for (File f : fs) {
+            String fn = f.getName();
+            if (!fn.startsWith("auto_") || !fn.endsWith(".txt")) continue;
+            if (f.length() < 24) continue;
+            boolean has = false;
+            for (String[] e : idx) {
+                if (e.length > 2 && fn.equals(e[2])) { has = true; break; }
+            }
+            if (has) continue;
+            long ts = f.lastModified();
+            String title = "上次会话 · " + time(ts);
+            String[] item = new String[]{String.valueOf(ts), title, fn, AUTO_TAG};
+            int at = idx.size();
+            for (int i = 0; i < idx.size(); i++) {
+                long t;
+                try { t = Long.parseLong(idx.get(i)[0]); } catch (Throwable ex) { t = 0; }
+                if (ts > t) { at = i; break; }
+            }
+            idx.add(at, item);
+            changed = true;
+        }
+        if (changed) { trimIndex(idx); writeIndex(idx); }
+    }
+
+    // ---------- 读写 / 删除 ----------
+
+    private void writeFile(String fn, String text) {
+        try {
+            FileOutputStream fo = new FileOutputStream(new File(dir(), fn), true);
+            fo.write(text.getBytes(Charset.forName("UTF-8")));
+            fo.close();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public String read(String fn) {
+        try {
+            File f = new File(dir(), fn);
+            if (!f.exists()) return "";
+            FileInputStream in = new FileInputStream(f);
+            byte[] buf = new byte[(int) f.length()];
+            int off = 0;
+            while (off < buf.length) {
+                int r = in.read(buf, off, buf.length - off);
+                if (r <= 0) break;
+                off += r;
+            }
+            in.close();
+            return new String(buf, 0, off, Charset.forName("UTF-8"));
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    public long size(String fn) {
+        File f = new File(dir(), fn);
+        return f.exists() ? f.length() : 0;
+    }
+
+    public void delete(String ts, String fn) {
+        File f = new File(dir(), fn);
+        if (f.exists()) f.delete();
+        List<String[]> idx = index();
+        for (int k = 0; k < idx.size(); k++) {
+            if (idx.get(k)[0].equals(ts)) { idx.remove(k); break; }
+        }
+        writeIndex(idx);
+    }
+
+    public String sizeText(long n) {
+        if (n < 1024) return n + " B";
+        if (n < 1024 * 1024) return String.format(Locale.CHINA, "%.1f KB", n / 1024f);
+        return String.format(Locale.CHINA, "%.1f MB", n / 1048576f);
+    }
+}
