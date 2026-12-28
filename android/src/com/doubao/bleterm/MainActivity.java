@@ -1820,8 +1820,16 @@ public class MainActivity extends Activity {
         View up = (View) panel.getParent();
         final ScrollView sv = up instanceof ScrollView ? (ScrollView) up : findScroll(panel);
         if (sheetPanel != null && sv != null) {
-            final int svMax = sv.getLayoutParams().height;
             sheetPanel.addView(btns, blp2);
+            int hostH = host != null && host.getHeight() > 0
+                    ? host.getHeight()
+                    : (int) (getResources().getDisplayMetrics().heightPixels * 0.7f);
+            final int cap = Math.max(dp(120), hostH - dp(178));
+            ViewGroup.LayoutParams lp0 = sv.getLayoutParams();
+            if (lp0.height > cap) {
+                lp0.height = cap;
+                sv.setLayoutParams(lp0);
+            }
             sv.getViewTreeObserver().addOnPreDrawListener(
                     new android.view.ViewTreeObserver.OnPreDrawListener() {
                         @Override
@@ -1829,7 +1837,6 @@ public class MainActivity extends Activity {
                             android.view.ViewTreeObserver vto = sv.getViewTreeObserver();
                             if (vto.isAlive()) vto.removeOnPreDrawListener(this);
                             ViewGroup.LayoutParams lp = sv.getLayoutParams();
-                            int cap = Math.max(dp(120), svMax - dp(60));
                             if (lp.height > cap) {
                                 lp.height = cap;
                                 sv.setLayoutParams(lp);

@@ -7045,8 +7045,18 @@ public class TerminalActivity extends Activity {
         blp2.bottomMargin = dp(2);
         // 三个按钮钉在面板底部：正文怎么滚都在，不用拖到最后
         if (sheetPanel != null && sheetScroll != null) {
-            final int svMax = sheetScroll.getLayoutParams().height;
             sheetPanel.addView(btns, blp2);
+            // 面板整体不许超出屏幕：把手 + 标题栏 + 这排按钮 + 上下边距大概占 170dp，
+            // 正文那块滚动区按剩下的高度收，按钮就不会被屏幕底边切掉
+            int hostH = host != null && host.getHeight() > 0
+                    ? host.getHeight()
+                    : (int) (getResources().getDisplayMetrics().heightPixels * 0.7f);
+            final int cap = Math.max(dp(120), hostH - dp(178));
+            ViewGroup.LayoutParams lp0 = sheetScroll.getLayoutParams();
+            if (lp0.height > cap) {
+                lp0.height = cap;
+                sheetScroll.setLayoutParams(lp0);
+            }
             sheetScroll.getViewTreeObserver().addOnPreDrawListener(
                     new android.view.ViewTreeObserver.OnPreDrawListener() {
                         @Override
@@ -7054,7 +7064,6 @@ public class TerminalActivity extends Activity {
                             android.view.ViewTreeObserver vto = sheetScroll.getViewTreeObserver();
                             if (vto.isAlive()) vto.removeOnPreDrawListener(this);
                             ViewGroup.LayoutParams lp = sheetScroll.getLayoutParams();
-                            int cap = Math.max(dp(120), svMax - dp(60));
                             if (lp.height > cap) {
                                 lp.height = cap;
                                 sheetScroll.setLayoutParams(lp);
