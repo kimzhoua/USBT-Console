@@ -120,6 +120,8 @@ public class TerminalActivity extends Activity {
     /** 本行里「用户自己打的字」的起点；-1 表示这一行还没打过字（比如刚回来的 H3C 提示符） */
     private int ownStart = -1;
     private boolean lineLocked;    // 这一行是我们自己画的，设备回声整行丢掉，避免重复
+    private long lineLockedAt;     // 锁上的时刻：万一设备没回换行，超时自己解开，别把真输出吃掉
+    private boolean renderPosted;  // 已经排队重绘：一帧最多刷一次，速度快时不跟设备抢主线程
     private long swallowUntil;     // 这段时间内设备回的「退格/空格」不算数，本地已经删过了
     private int rxCount;           // 收包计数
     private boolean caretOn = true;
@@ -3912,6 +3914,7 @@ public class TerminalActivity extends Activity {
     private void sendQuickOne(String text) {
         boolean enter = qcSendEnter();
         lineLocked = true;          // 这一行我们自己上屏，设备的回声丢掉
+        lineLockedAt = SystemClock.uptimeMillis();
         appendLocal(enter ? text + "\n" : text);
         byte[] body = text.getBytes(java.nio.charset.Charset.forName("UTF-8"));
         byte[] tail = enter ? termBytes() : new byte[0];
@@ -4055,8 +4058,7 @@ public class TerminalActivity extends Activity {
         }
         int used = processStream(s);
         if (used < s.length()) streamPending.append(s.substring(used));
-        renderScreen();
-        scrollToBottom();
+        scheduleRender();
     }
 
     /**
@@ -4065,6 +4067,8 @@ public class TerminalActivity extends Activity {
      * 重画后半行、还是整行重画，屏幕都只会显示一遍，不会叠。
      */
     private int processStream(String s) {
+        // 设备没按套路回换行时，回声抑制别一直挂着把后面的真输出当回声吃掉
+        if (lineLocked && SystemClock.uptimeMillis() - lineLockedAt > 1500) lineLocked = false;
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             if (SystemClock.uptimeMillis() < swallowUntil
@@ -4083,7 +4087,15 @@ public class TerminalActivity extends Activity {
                 caretPos = Math.max(lineStartPos(), caretPos - 1);
                 continue;
             }
-            if (lineLocked && c >= 0x20) continue;   // 设备把本行又回显一遍，丢掉
+            if (lineLocked && c >= 0x20) {
+                // 只吃掉"我们自己回显过的那几个字"，别一锁就把整行设备输出吞了
+                if (echoAhead.length() > 0 && echoAhead.charAt(0) == c) {
+                    echoAhead.deleteCharAt(0);
+                    continue;
+                }
+                if (echoAhead.length() > 0) echoAhead.setLength(0);
+                lineLocked = false;                  // 对不上了，后面的都是设备真实输出
+            }
             if (c == '\r') {
                 lineLocked = false;
                 if (i + 1 >= s.length()) return i;         // 先别急，看下一包是不是 \r\n
@@ -4162,9 +4174,25 @@ public class TerminalActivity extends Activity {
         return k < 0 ? screen.length() : k;
     }
 
+    private void scheduleRender() {
+        if (renderPosted) return;
+        renderPosted = true;
+        ui.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                renderPosted = false;
+                renderScreen();
+                scrollToBottom();
+            }
+        }, 16);
+    }
+
     private void trimScreen() {
         if (screen.length() <= 200000) return;
         int cut = screen.length() - 120000;
+        int nl = screen.indexOf("\n", cut);          // 从整行下刀，别把一行劈开
+        if (nl > 0) cut = nl + 1;
+        if (cut <= 0) return;
         screen.delete(0, cut);
         caretPos = Math.max(0, caretPos - cut);
         ownStart = ownStart < 0 ? -1 : Math.max(0, ownStart - cut);
@@ -4288,6 +4316,7 @@ public class TerminalActivity extends Activity {
     /** 本地回显打字：自己画一份，并记下来等设备回声时抵消 */
     private void echoText(String s) {
         lineLocked = true;                    // 这一行由我们画，设备的回声整个丢掉
+        lineLockedAt = SystemClock.uptimeMillis();
         if (caretPos < 0) caretPos = 0;
         if (caretPos > screen.length()) caretPos = screen.length();
         if (ownStart < 0 || caretPos < ownStart) ownStart = caretPos;   // 从这一格起算「我们的字」

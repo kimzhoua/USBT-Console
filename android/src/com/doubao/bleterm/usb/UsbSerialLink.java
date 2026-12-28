@@ -10,6 +10,7 @@ import android.hardware.usb.UsbManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import com.doubao.bleterm.core.Link;
 
@@ -44,6 +45,8 @@ public class UsbSerialLink implements Link {
     private volatile boolean connected;
     private volatile boolean closed;
     private Thread reader;
+    /** 收发共用一条连接，底层的 bulkTransfer 别并发调，容易互相顶掉 */
+    private final Object ioLock = new Object();
 
     public UsbSerialLink(Context c, UsbDevice d, int baud, Listener l) {
         this.ctx = c.getApplicationContext();
@@ -406,10 +409,14 @@ public class UsbSerialLink implements Link {
             public void run() {
                 byte[] buf = new byte[8192];
                 int pkt = epIn.getMaxPacketSize();
+                java.io.ByteArrayOutputStream acc = new java.io.ByteArrayOutputStream(4096);
+                long lastPost = 0;
                 while (!closed) {
                     int n;
                     try {
-                        n = conn.bulkTransfer(epIn, buf, buf.length, 300);
+                        synchronized (ioLock) {
+                            n = conn.bulkTransfer(epIn, buf, buf.length, 120);
+                        }
                     } catch (Throwable e) {
                         break;
                     }
@@ -417,13 +424,19 @@ public class UsbSerialLink implements Link {
                         if (kind == KIND_FTDI && n > 2) {
                             n = ftdiFilter(buf, n, pkt);
                         }
-                        if (n > 0) {
-                            byte[] outd = new byte[n];
-                            System.arraycopy(buf, 0, outd, 0, n);
-                            postData(outd);
-                        }
+                        if (n > 0) acc.write(buf, 0, n);
+                    }
+                    // 攒一小把再交给界面：9600 波特下每 32 字节一包，逐包上屏会把主线程压死
+                    long now = SystemClock.uptimeMillis();
+                    int size = acc.size();
+                    if (size > 0 && (n <= 0 || size >= 1024 || now - lastPost >= 20)) {
+                        byte[] outd = acc.toByteArray();
+                        acc.reset();
+                        lastPost = now;
+                        postData(outd);
                     }
                 }
+                if (acc.size() > 0) postData(acc.toByteArray());
                 if (!closed) {
                     connected = false;
                     postState("disconnected", "USB 连接已断开");
@@ -456,7 +469,10 @@ public class UsbSerialLink implements Link {
             int len = Math.min(pkt, data.length - off);
             byte[] part = new byte[len];
             System.arraycopy(data, off, part, 0, len);
-            int n = conn.bulkTransfer(epOut, part, len, 2000);
+            int n;
+            synchronized (ioLock) {
+                n = conn.bulkTransfer(epOut, part, len, 2000);
+            }
             if (n <= 0) {
                 postState("error", "USB 发送失败");
                 return;
