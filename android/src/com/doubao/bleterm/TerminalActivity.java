@@ -6486,13 +6486,17 @@ public class TerminalActivity extends Activity {
         }
         ArrayList<String> names = new ArrayList<String>();
         ArrayList<String> texts = new ArrayList<String>();
-        int i = 0;
+        java.util.HashSet<String> used = new java.util.HashSet<String>();
         for (String[] e : picked) {
             String body = readLog(e[0]);
             if (body.length() == 0) continue;
-            i++;
-            names.add(String.format(java.util.Locale.CHINA, "%02d_%s", i,
-                    com.doubao.bleterm.core.Exports.safeName(e[1])));
+            String base = com.doubao.bleterm.core.Exports.safeName(e[1]);
+            String fn = base;
+            int dup = 2;
+            while (!used.add(fn.toLowerCase(java.util.Locale.CHINA))) {
+                fn = base.substring(0, base.length() - 4) + "(" + (dup++) + ").txt";
+            }
+            names.add(fn);
             texts.add(body);
         }
         if (texts.isEmpty()) {

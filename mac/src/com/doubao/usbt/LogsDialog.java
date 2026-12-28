@@ -251,13 +251,19 @@ public class LogsDialog extends Sheet {
         if (!out.getName().toLowerCase().endsWith(".zip")) out = new File(out.getPath() + ".zip");
         try {
             int n = 0;
+            java.util.HashSet<String> used = new java.util.HashSet<>();
             ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(out.toPath()));
             for (String[] e : picked) {
                 String body = logs.read(e[2]);
                 if (body == null || body.isEmpty()) continue;
                 n++;
                 String base = e[1].replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
-                z.putNextEntry(new ZipEntry(String.format("%02d_%s.txt", n, base)));
+                // 就用标题当文件名，不带序号；只有重名才补 (2)(3)
+                if (base.isEmpty()) base = "log";
+                String entryName = base + ".txt";
+                int dup = 2;
+                while (!used.add(entryName.toLowerCase())) entryName = base + "(" + (dup++) + ").txt";
+                z.putNextEntry(new ZipEntry(entryName));
                 z.write(body.getBytes(Charset.forName("UTF-8")));
                 z.closeEntry();
             }
