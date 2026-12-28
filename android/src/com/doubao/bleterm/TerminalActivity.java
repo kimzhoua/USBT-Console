@@ -4282,9 +4282,27 @@ public class TerminalActivity extends Activity {
         ui.removeCallbacks(caretBlink);
     }
 
+    /** 终端页是否保持常亮：默认开，可在设置里关掉 */
+    private boolean keepAwake() {
+        return getSharedPreferences("bleterm", MODE_PRIVATE).getBoolean("keepAwake", true);
+    }
+
+    /** FLAG_KEEP_SCREEN_ON 只挡住「自动熄屏 → 自动锁屏」，按电源键主动锁屏是系统行为，拦不了 */
+    private void applyKeepAwake() {
+        try {
+            if (keepAwake()) {
+                getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            } else {
+                getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            }
+        } catch (Throwable ignore) {
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        applyKeepAwake();
         startCaret();
         // 面板还开着就回前台：把系统自动拉起来的输入法再收回去，别把界面整体顶上去
         if (sheetView != null) {
@@ -4644,6 +4662,16 @@ public class TerminalActivity extends Activity {
             public void onChange(boolean on) {
                 getSharedPreferences("bleterm", MODE_PRIVATE).edit().putBoolean("imeEn", on).apply();
                 applyImeType();
+            }
+        });
+
+        sheetSwitch(g, "screen", "屏幕常亮（终端页不熄屏）", keepAwake(), false, new SwitchView.OnChange() {
+            @Override
+            public void onChange(boolean on) {
+                getSharedPreferences("bleterm", MODE_PRIVATE).edit()
+                        .putBoolean("keepAwake", on).apply();
+                applyKeepAwake();
+                toast(on ? "终端页保持常亮，不会自动熄屏" : "已恢复系统熄屏");
             }
         });
 
