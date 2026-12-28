@@ -6244,10 +6244,18 @@ public class TerminalActivity extends Activity {
 
     /** 日志页能占的最大高度：删完变短时要按它收窄，不能一直挂着原来的高度 */
     private int logsListMax;
+    /** 日志页层级："" = 分组首页（自动 / 手动），"a" / "m" = 对应列表 */
+    private String logScope = "";
+    /** 多选模式 + 已选条目（存时间戳） */
+    private boolean logPickMode;
+    private final java.util.LinkedHashSet<String> logPicked = new java.util.LinkedHashSet<String>();
 
     private void showLogsSheet() {
         sheetGlass = false;
         adoptOrphanAutoLogs();
+        logScope = "";
+        logPickMode = false;
+        logPicked.clear();
         openSheet("日志记录", new Runnable() {
             @Override
             public void run() {
@@ -6276,11 +6284,24 @@ public class TerminalActivity extends Activity {
             else mans.add(e);
         }
 
+        if (logScope.length() == 0) {
+            logPickMode = false;
+            logPicked.clear();
+            buildLogGroups(autos, mans);
+        } else {
+            buildLogList("a".equals(logScope) ? autos : mans);
+        }
+        tail(sheetList);
+        clampLogSheet();
+    }
+
+    /** 第一层：只摆两个分组入口，点进去才看具体日志 */
+    private void buildLogGroups(List<String[]> autos, List<String[]> mans) {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(12), dp(2), dp(6), dp(8));
-        TextView hint = label("上面是自动记的，下面是你手动存的", 10.5f, p.hint, false);
+        TextView hint = label("先选一类，进去才能多选分享", 10.5f, p.hint, false);
         bar.addView(hint, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView purge = label("全部删除", 11f, p.danger, true);
@@ -6295,16 +6316,208 @@ public class TerminalActivity extends Activity {
         bar.addView(purge);
         sheetList.addView(bar);
 
-        if (!autos.isEmpty()) {
-            sheetList.addView(sectionLabel("自动记录 · 每次连上设备自动存一份"));
-            for (String[] e : autos) sheetList.addView(logRow(e[0], e[1], e[2], true), logRowLp());
+        sheetList.addView(logGroupRow("a", "自动记录", autos.size(),
+                "每次连上设备自动存一份", "clock"), logGroupLp());
+        sheetList.addView(logGroupRow("m", "手动保存", mans.size(),
+                "点「保存日志」才有", "doc"), logGroupLp());
+    }
+
+    private LinearLayout.LayoutParams logGroupLp() {
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(62));
+        rl.leftMargin = dp(10);
+        rl.rightMargin = dp(10);
+        rl.topMargin = dp(8);
+        return rl;
+    }
+
+    private LinearLayout logGroupRow(final String scope, String name, final int count,
+                                     String sub, String icon) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), 0, dp(12), 0);
+        row.setBackground(Ui.tap(this, p, fieldBg(), 15));
+
+        LinearLayout icWrap = new LinearLayout(this);
+        icWrap.setGravity(Gravity.CENTER);
+        icWrap.setBackground(Ui.box(this, "a".equals(scope) ? p.press : p.accentSoft, 12));
+        icWrap.addView(new IconView(this, icon, "a".equals(scope) ? p.sub : p.accent),
+                new LinearLayout.LayoutParams(dp(17), dp(17)));
+        row.addView(icWrap, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.leftMargin = dp(12);
+        TextView nm = label(name, 13.5f, p.text, true);
+        texts.addView(nm);
+        TextView st = label(sub, 10, p.hint, false);
+        st.setPadding(0, dp(2), 0, 0);
+        texts.addView(st);
+        row.addView(texts, tlp);
+
+        row.addView(label(count + " 条", 11f, count > 0 ? p.sub : p.hint, true));
+        TextView arrow = label("›", 20, p.hint, false);
+        arrow.setPadding(dp(8), 0, 0, 0);
+        row.addView(arrow);
+
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                logScope = scope;
+                logPickMode = false;
+                logPicked.clear();
+                fillLogSheet();
+            }
+        });
+        return row;
+    }
+
+    /** 第二层：某一类的日志列表，可多选打包分享 */
+    private void buildLogList(List<String[]> rows) {
+        for (java.util.Iterator<String> it = logPicked.iterator(); it.hasNext(); ) {
+            String ts = it.next();
+            boolean alive = false;
+            for (String[] e : rows) {
+                if (e[0].equals(ts)) { alive = true; break; }
+            }
+            if (!alive) it.remove();
         }
-        if (!mans.isEmpty()) {
-            sheetList.addView(sectionLabel("手动保存 · 点「保存日志」才有"));
-            for (String[] e : mans) sheetList.addView(logRow(e[0], e[1], e[2], false), logRowLp());
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(6), dp(2), dp(8), dp(6));
+
+        FrameLayout back = miniBtn("back", p.text, 32);
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                logScope = "";
+                logPickMode = false;
+                logPicked.clear();
+                fillLogSheet();
+            }
+        });
+        head.addView(back, new LinearLayout.LayoutParams(dp(32), dp(32)));
+
+        String title = logPickMode
+                ? ("已选 " + logPicked.size() + " / " + rows.size() + " 条")
+                : (("a".equals(logScope) ? "自动记录" : "手动保存") + " · " + rows.size() + " 条");
+        TextView t = label(title, 12.5f, p.text, true);
+        t.setPadding(dp(4), 0, 0, 0);
+        head.addView(t, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView pick = label(logPickMode ? "取消" : "多选", 11.5f, p.accent, true);
+        pick.setPadding(dp(10), dp(6), dp(10), dp(6));
+        pick.setBackground(Ui.tap(this, p, fieldBg(), 12));
+        pick.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                logPickMode = !logPickMode;
+                logPicked.clear();
+                fillLogSheet();
+            }
+        });
+        head.addView(pick);
+        sheetList.addView(head);
+
+        if (logPickMode) {
+            LinearLayout acts = new LinearLayout(this);
+            acts.setOrientation(LinearLayout.HORIZONTAL);
+            acts.setPadding(dp(10), 0, dp(10), dp(4));
+
+            final List<String[]> all = rows;
+            boolean allOn = logPicked.size() > 0 && logPicked.size() >= rows.size();
+            TextView sel = flatBtn(allOn ? "取消全选" : "全选", p.text, fieldBg(),
+                    new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            boolean everything = logPicked.size() >= all.size();
+                            logPicked.clear();
+                            if (!everything) for (String[] e : all) logPicked.add(e[0]);
+                            fillLogSheet();
+                        }
+                    });
+            acts.addView(sel, new LinearLayout.LayoutParams(0, dp(40), 1f));
+
+            final int n = logPicked.size();
+            TextView zip = flatBtn(n == 0 ? "分享所选"
+                            : (n == 1 ? "分享所选 1 条" : "分享所选 " + n + " 条（zip）"),
+                    n == 0 ? p.hint : p.onAccent, n == 0 ? fieldBg() : p.accent,
+                    new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            if (logPicked.isEmpty()) {
+                                toast("先选几条日志");
+                                return;
+                            }
+                            sharePickedLogs(all);
+                        }
+                    });
+            LinearLayout.LayoutParams zlp = new LinearLayout.LayoutParams(0, dp(40), 1.6f);
+            zlp.leftMargin = dp(8);
+            acts.addView(zip, zlp);
+            sheetList.addView(acts);
         }
-        tail(sheetList);
-        clampLogSheet();
+
+        if (rows.isEmpty()) {
+            TextView none = label("这一类还没有日志", 11.5f, p.hint, false);
+            none.setPadding(dp(16), dp(14), dp(16), dp(6));
+            sheetList.addView(none);
+            return;
+        }
+        for (String[] e : rows) sheetList.addView(logRow(e[0], e[1], e[2], "a".equals(logScope)), logRowLp());
+    }
+
+    /** 选中的日志：一条直接分享 txt，多条打包成一个 zip 再分享 */
+    private void sharePickedLogs(List<String[]> rows) {
+        final ArrayList<String[]> picked = new ArrayList<String[]>();
+        for (String[] e : rows) {
+            if (logPicked.contains(e[0])) picked.add(e);
+        }
+        if (picked.isEmpty()) return;
+        if (picked.size() == 1) {
+            shareLogText(picked.get(0)[0]);
+            return;
+        }
+        ArrayList<String> names = new ArrayList<String>();
+        ArrayList<String> texts = new ArrayList<String>();
+        int i = 0;
+        for (String[] e : picked) {
+            String body = readLog(e[0]);
+            if (body.length() == 0) continue;
+            i++;
+            names.add(String.format(java.util.Locale.CHINA, "%02d_%s", i,
+                    com.doubao.bleterm.core.Exports.safeName(e[1])));
+            texts.add(body);
+        }
+        if (texts.isEmpty()) {
+            toast("日志内容为空");
+            return;
+        }
+        String zipName = "USBT日志_"
+                + new java.text.SimpleDateFormat("yyMMdd_HHmm", java.util.Locale.CHINA)
+                .format(new java.util.Date()) + "_" + texts.size() + "条.zip";
+        android.net.Uri uri = com.doubao.bleterm.core.Exports.saveZip(this, zipName, names, texts);
+        if (uri == null) {
+            toast("打包失败：系统版本过低或写入被拒");
+            return;
+        }
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("application/zip");
+        send.putExtra(Intent.EXTRA_SUBJECT, zipName);
+        send.putExtra(Intent.EXTRA_STREAM, uri);
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(Intent.createChooser(send, "分享 " + texts.size() + " 条日志（zip）"));
+            toast("已打包：" + com.doubao.bleterm.core.Exports.where(zipName));
+        } catch (Throwable ex) {
+            toast("没有可分享的应用");
+        }
     }
 
     /** 删一条就地重填，别把整张面板拆了重建（拆建之间会闪一帧空白） */
@@ -6530,7 +6743,8 @@ public class TerminalActivity extends Activity {
     }
 
     /** 一行日志：自动记录用时钟图标、副标题前面标「自动记录」 */
-    private LinearLayout logRow(final String ts, String title, String fn, boolean auto) {
+    private LinearLayout logRow(final String ts, String title, final String fn, boolean auto) {
+        if (logPickMode) return logPickRow(ts, title, fn, auto);
         File f = new File(logDir(), fn);
         long size = f.exists() ? f.length() : 0;
 
@@ -6599,6 +6813,57 @@ public class TerminalActivity extends Activity {
             @Override
             public void onClick(View v) {
                 showLogPreview(ts);
+            }
+        });
+        return row;
+    }
+
+    /** 多选模式下的一行：点一下勾选/取消，不再摆分享和垃圾桶 */
+    private LinearLayout logPickRow(final String ts, String title, String fn, boolean auto) {
+        final boolean on = logPicked.contains(ts);
+        File f = new File(logDir(), fn);
+        long size = f.exists() ? f.length() : 0;
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), 0, dp(12), 0);
+        row.setBackground(Ui.tap(this, p, on ? p.accentSoft : fieldBg(), 15,
+                on ? p.accent : p.stroke));
+
+        LinearLayout icWrap = new LinearLayout(this);
+        icWrap.setGravity(Gravity.CENTER);
+        icWrap.setBackground(Ui.box(this, on ? p.accent : (auto ? p.press : p.accentSoft), 11));
+        icWrap.addView(new IconView(this, on ? "check" : (auto ? "clock" : "doc"),
+                on ? p.onAccent : (auto ? p.sub : p.accent)),
+                new LinearLayout.LayoutParams(dp(15), dp(15)));
+        row.addView(icWrap, new LinearLayout.LayoutParams(dp(32), dp(32)));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.leftMargin = dp(10);
+        tlp.rightMargin = dp(4);
+        TextView name = label(title, 12.5f, p.text, true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(name);
+        TextView sub = label((auto ? "自动记录 · " : "") + fn + " · " + sizeText(size),
+                10, p.hint, false);
+        sub.setSingleLine(true);
+        sub.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        sub.setPadding(0, dp(2), 0, 0);
+        texts.addView(sub);
+        row.addView(texts, tlp);
+
+        row.addView(label(on ? "已选" : "", 10.5f, p.accent, true));
+
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!logPicked.remove(ts)) logPicked.add(ts);
+                fillLogSheet();
             }
         });
         return row;

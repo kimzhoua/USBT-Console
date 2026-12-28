@@ -8,7 +8,10 @@ import java.awt.*;
 import java.io.File;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /** 日志：自动记录与手动保存分开管理，可查看、另存、删除。 */
 public class LogsDialog extends Sheet {
@@ -58,6 +61,7 @@ public class LogsDialog extends Sheet {
         manList = new JList<>(manModel);
         for (JList<String[]> l : new JList[]{autoList, manList}) {
             Ui.styleList(l);
+            l.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
             l.setFixedCellHeight(44);
             l.setCellRenderer(new LogRenderer());
             l.addMouseListener(new java.awt.event.MouseAdapter() {
@@ -116,10 +120,13 @@ public class LogsDialog extends Sheet {
         view.addActionListener(e -> preview(list));
         Btn export = iconBtn(Icons.Kind.COPY, "另存为文本");
         export.addActionListener(e -> exportSelected(list));
+        Btn zip = iconBtn(Icons.Kind.DOC, "多选后打包成 zip");
+        zip.addActionListener(e -> exportPicked(list));
         Btn del = iconBtn(Icons.Kind.TRASH, "删除");
         del.addActionListener(e -> deleteSelected(list));
         tools.add(view);
         tools.add(export);
+        tools.add(zip);
         tools.add(del);
         head.add(tools, BorderLayout.EAST);
         card.add(head, BorderLayout.NORTH);
@@ -220,6 +227,46 @@ public class LogsDialog extends Sheet {
             Toast.show(this, "已另存到 " + fc.getSelectedFile().getName());
         } catch (Throwable t) {
             JOptionPane.showMessageDialog(this, "保存失败：" + t.getMessage(), "错误", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    /** 多选导出：一条存成 txt，多条打包成一个 zip */
+    private void exportPicked(JList<String[]> l) {
+        List<String[]> picked = l.getSelectedValuesList();
+        if (picked == null || picked.isEmpty()) {
+            Toast.show(this, "先选一条或多条日志");
+            return;
+        }
+        if (picked.size() == 1) {
+            exportSelected(l);
+            return;
+        }
+        JFileChooser fc = new JFileChooser();
+        File dl = new File(System.getProperty("user.home"), "Downloads");
+        if (dl.isDirectory()) fc.setCurrentDirectory(dl);
+        String stamp = new java.text.SimpleDateFormat("yyMMdd_HHmm").format(new java.util.Date());
+        fc.setSelectedFile(new File("USBT日志_" + stamp + "_" + picked.size() + "条.zip"));
+        if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File out = fc.getSelectedFile();
+        if (!out.getName().toLowerCase().endsWith(".zip")) out = new File(out.getPath() + ".zip");
+        try {
+            int n = 0;
+            ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(out.toPath()));
+            for (String[] e : picked) {
+                String body = logs.read(e[2]);
+                if (body == null || body.isEmpty()) continue;
+                n++;
+                String base = e[1].replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+                z.putNextEntry(new ZipEntry(String.format("%02d_%s.txt", n, base)));
+                z.write(body.getBytes(Charset.forName("UTF-8")));
+                z.closeEntry();
+            }
+            z.finish();
+            z.close();
+            Toast.show(this, "已打包 " + n + " 条到 " + out.getName());
+        } catch (Throwable t) {
+            JOptionPane.showMessageDialog(this, "打包失败：" + t.getMessage(), "错误",
+                    JOptionPane.ERROR_MESSAGE);
         }
     }
 

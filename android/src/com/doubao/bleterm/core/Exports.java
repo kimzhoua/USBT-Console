@@ -8,6 +8,9 @@ import android.os.Environment;
 import android.provider.MediaStore;
 
 import java.io.OutputStream;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /**
  * 日志导出：默认落成「下载/USBT Console/xxx.txt」，
@@ -51,6 +54,41 @@ public class Exports {
             os.write(text.getBytes("UTF-8"));
             os.flush();
             os.close();
+            return uri;
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    /**
+     * 把多条日志打包成一个 zip，同样落进「下载/USBT Console/」并返回 content:// 地址，
+     * 可以直接当文件分享出去。系统低于 10 或失败时返回 null。
+     */
+    public static Uri saveZip(Context c, String fileName, List<String> names, List<String> texts) {
+        if (c == null || names == null || texts == null) return null;
+        if (names.size() != texts.size() || names.isEmpty()) return null;
+        if (Build.VERSION.SDK_INT < 29) return null;
+        try {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, "application/zip");
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH,
+                    Environment.DIRECTORY_DOWNLOADS + "/USBT Console");
+            Uri uri = c.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (uri == null) return null;
+            OutputStream os = c.getContentResolver().openOutputStream(uri);
+            if (os == null) return null;
+            ZipOutputStream z = new ZipOutputStream(os);
+            for (int i = 0; i < names.size(); i++) {
+                String n = names.get(i);
+                if (n == null || n.length() == 0) n = "log" + (i + 1) + ".txt";
+                z.putNextEntry(new ZipEntry(n));
+                z.write(texts.get(i).getBytes("UTF-8"));
+                z.closeEntry();
+            }
+            z.finish();
+            z.flush();
+            z.close();
             return uri;
         } catch (Throwable e) {
             return null;
