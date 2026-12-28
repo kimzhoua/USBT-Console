@@ -152,7 +152,9 @@ public class QuickDialog extends Sheet {
             this.idx = idx;
             setOpaque(false);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            setToolTipText("<html><body style='width:260px'>" + escape(e[2]).replace("\n", "<br>") + "</body></html>");
+            setToolTipText("<html><body style='width:260px'>"
+                    + escape(e[2].replace(QuickCommands.MULTI, '\n')).replace("\n", "<br>")
+                    + "</body></html>");
             addMouseListener(new MouseAdapter() {
                 @Override public void mouseEntered(MouseEvent ev) { hover = true; repaint(); }
                 @Override public void mouseExited(MouseEvent ev) { hover = false; repaint(); }
@@ -194,7 +196,8 @@ public class QuickDialog extends Sheet {
             Font nf = Ui.sansBold(13);
             g.setFont(nf);
             FontMetrics fm = g.getFontMetrics();
-            String name = e[1].isEmpty() ? e[2] : e[1];
+            String name = e[1].isEmpty()
+                    ? e[2].split(String.valueOf(QuickCommands.MULTI))[0] : e[1];
             g.setColor(Ui.TEXT);
             g.drawString(Ui.ellipsize(name, fm, w - 26), 13, 26);
 
@@ -202,7 +205,7 @@ public class QuickDialog extends Sheet {
             g.setFont(cf);
             FontMetrics cm = g.getFontMetrics();
             g.setColor(Ui.FAINT);
-            String cmd = e[2].replace("\n", "  ;  ").replace("\r", "");
+            String cmd = e[2].replace(QuickCommands.MULTI, ';').replace("\n", "  ;  ").replace("\r", "");
             g.drawString(Ui.ellipsize(cmd, cm, w - 26), 13, 47);
 
             Icons.draw(g, Icons.Kind.SEND, w - 26, h / 2 - 7, 14, hover ? Ui.ACCENT : new Color(0x3A465B));
@@ -282,7 +285,7 @@ public class QuickDialog extends Sheet {
             name = new Field("名称（留空则取命令前 12 字）", Ui.sans(13), 34);
             name.setText(cur[1]);
 
-            bodyArea = new JTextArea(cur[2]);
+            bodyArea = new JTextArea(cur[2].replace(QuickCommands.MULTI, '\n'));
             bodyArea.setFont(Ui.mono(13));
             bodyArea.setForeground(Ui.TEXT);
             bodyArea.setCaretColor(Ui.ACCENT);
@@ -349,9 +352,19 @@ public class QuickDialog extends Sheet {
         private void apply(String[] cur) {
             String vendorName = vendor.getSelected();
             String n = name.getText().trim();
-            String b = bodyArea.getText().trim();
+            StringBuilder sb = new StringBuilder();
+            for (String line : bodyArea.getText().split("[\r\n]+")) {
+                String l = line.trim();
+                if (l.isEmpty()) continue;
+                if (sb.length() > 0) sb.append(QuickCommands.MULTI);
+                sb.append(l);
+            }
+            String b = sb.toString();
             if (b.isEmpty()) return;
-            if (n.isEmpty()) n = b.length() > 12 ? b.substring(0, 12) : b;
+            if (n.isEmpty()) {
+                String first = b.split(String.valueOf(QuickCommands.MULTI))[0];
+                n = first.length() > 12 ? first.substring(0, 12) : first;
+            }
             int idx = qc.indexOf(cur[0], cur[1], cur[2]);
             if (idx >= 0) qc.update(idx, vendorName, n, b);
             else qc.add(vendorName, n, b);
