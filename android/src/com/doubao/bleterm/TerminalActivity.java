@@ -2196,8 +2196,8 @@ public class TerminalActivity extends Activity {
         LinearLayout pasteTile = quickTile("paste", "粘贴发送", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                dismissSheet();
-                pasteSend();
+                // 不关面板：粘完还留在这里，方便接着点别的命令
+                pasteSendHere();
             }
         });
         LinearLayout.LayoutParams c2 = new LinearLayout.LayoutParams(0,
@@ -2911,6 +2911,17 @@ public class TerminalActivity extends Activity {
         }
         typeText(clip);
         focusInput();
+        toast("已粘贴并发送");
+    }
+
+    /** 快捷面板里的「粘贴发送」：发完面板原地不动，不弹回键盘 */
+    private void pasteSendHere() {
+        String clip = clipText();
+        if (clip.length() == 0) {
+            toast("剪贴板是空的");
+            return;
+        }
+        typeText(clip);
         toast("已粘贴并发送");
     }
 
