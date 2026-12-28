@@ -92,6 +92,17 @@ public final class Logs {
         if (f.exists()) f.delete();
     }
 
+    /** 文件名主干：只留中英文、数字、下划线、连字符，点、「·」、空格等一律换成下划线 */
+    public static String stem(String s) {
+        if (s == null) return "";
+        String t = s.trim().replaceAll("[^0-9A-Za-z\\u4e00-\\u9fff_-]+", "_");
+        t = t.replaceAll("_+", "_");
+        while (t.startsWith("_")) t = t.substring(1);
+        while (t.endsWith("_")) t = t.substring(0, t.length() - 1);
+        if (t.length() > 60) t = t.substring(0, 60);
+        return t;
+    }
+
     // ---------- 手动保存 ----------
 
     public String saveManual(String custom, String dev, String text) {
@@ -101,7 +112,8 @@ public final class Logs {
         String title;
         String want = custom == null ? "" : custom.trim();
         if (want.length() > 0) {
-            String base = want.replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+            String base = stem(want);
+            if (base.isEmpty()) base = "log";
             if (base.length() > 40) base = base.substring(0, 40);
             String t = stamp.format(new Date(ts));
             base = base + "_" + t;
@@ -111,7 +123,7 @@ public final class Logs {
             title = want + " · " + time(ts);
         } else {
             String who = dev == null ? "" : dev.trim();
-            String base = (who.length() > 0 ? who.replaceAll("[\\\\/:*?\"<>|\\s]+", "_") + "_" : "")
+            String base = (who.length() > 0 ? stem(who) + "_" : "")
                     + stamp.format(new Date(ts));
             fn = base + ".txt";
             int k = 2;

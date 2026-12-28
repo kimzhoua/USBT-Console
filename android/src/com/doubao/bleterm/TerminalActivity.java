@@ -5622,7 +5622,8 @@ public class TerminalActivity extends Activity {
         if (who.length() == 0) {
             who = name != null && name.length() > 0 ? name : (addr == null ? "" : addr);
         }
-        who = who.replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+        // 文件名只留中英文、数字、下划线、连字符：点、「·」等一律换成下划线
+        who = com.doubao.bleterm.core.Exports.stem(who);
         if (who.length() > 18) who = who.substring(0, 18);
         String t = new SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.CHINA).format(new Date(ts));
         return (who.length() > 0 ? who + "_" : "") + t + ".txt";
@@ -5714,7 +5715,7 @@ public class TerminalActivity extends Activity {
         }
         // 名字跟手动保存一样：认出来的设备主机名优先，认不出来才退回设备名 / 地址
         String who = deviceHostname();
-        if (who.length() == 0) who = dev.replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+        if (who.length() == 0) who = com.doubao.bleterm.core.Exports.stem(dev);
         String title = who.length() > 0 ? who + " · " + logTime(ts) : logTime(ts);
         String[] item = new String[]{String.valueOf(ts), title, f.getName(), AUTO_TAG};
         int at = -1;
@@ -5756,7 +5757,8 @@ public class TerminalActivity extends Activity {
         String base;
         String title;
         if (want.length() > 0) {
-            String b = want.replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+            String b = com.doubao.bleterm.core.Exports.stem(want);
+            if (b.length() == 0) b = "log";
             if (b.length() > 40) b = b.substring(0, 40);
             String stamp = new SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.CHINA)
                     .format(new Date(ts));
@@ -6041,7 +6043,8 @@ public class TerminalActivity extends Activity {
             String title;
             String want = custom == null ? "" : custom.trim();
             if (want.length() > 0) {
-                String base = want.replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+                String base = com.doubao.bleterm.core.Exports.stem(want);
+                if (base.length() == 0) base = "log";
                 if (base.length() > 40) base = base.substring(0, 40);
                 // 自己起的名字也带上日期时间，同名的几次保存才不会挤在一起、看列表也分得清
                 String stamp = new SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.CHINA)
@@ -6138,7 +6141,8 @@ public class TerminalActivity extends Activity {
         String stamp = new SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.CHINA).format(new Date(ts));
         String want = custom == null ? "" : custom.trim();
         if (want.length() == 0) return logFile(ts);
-        String base = want.replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+        String base = com.doubao.bleterm.core.Exports.stem(want);
+        if (base.length() == 0) base = "log";
         if (base.length() > 40) base = base.substring(0, 40);
         return base + "_" + stamp + ".txt";
     }

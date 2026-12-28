@@ -218,7 +218,7 @@ public class LogsDialog extends Sheet {
         JFileChooser fc = new JFileChooser();
         File dl = new File(System.getProperty("user.home"), "Downloads");
         if (dl.isDirectory()) fc.setCurrentDirectory(dl);
-        String base = e[1].replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+        String base = Logs.stem(e[1]);
         fc.setSelectedFile(new File(base + (base.toLowerCase().endsWith(".txt") ? "" : ".txt")));
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         try {
@@ -257,7 +257,7 @@ public class LogsDialog extends Sheet {
                 String body = logs.read(e[2]);
                 if (body == null || body.isEmpty()) continue;
                 n++;
-                String base = e[1].replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+                String base = Logs.stem(e[1]);
                 // 就用标题当文件名，不带序号；只有重名才补 (2)(3)
                 if (base.isEmpty()) base = "log";
                 String entryName = base + ".txt";

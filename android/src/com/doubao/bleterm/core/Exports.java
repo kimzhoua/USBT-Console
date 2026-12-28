@@ -18,15 +18,26 @@ import java.util.zip.ZipOutputStream;
  */
 public class Exports {
 
-    /** 把日志标题收拾成合法的 txt 文件名 */
-    public static String safeName(String title) {
+    /**
+     * 把标题收拾成合法的文件名主干：只留中英文、数字、下划线和连字符，
+     * 其余（空格、点、间隔号「·」、冒号、斜杠……）一律换成下划线，
+     * 连续的下划线合成一个。这样文件名里除了结尾的 .txt 不会再有别的点。
+     */
+    public static String stem(String title) {
         String s = title == null ? "" : title.trim();
-        s = s.replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+        s = s.replaceAll("[^0-9A-Za-z\\u4e00-\\u9fff_-]+", "_");
+        s = s.replaceAll("_+", "_");
         while (s.startsWith("_")) s = s.substring(1);
         while (s.endsWith("_")) s = s.substring(0, s.length() - 1);
-        if (s.length() == 0) s = "log";
         if (s.length() > 60) s = s.substring(0, 60);
-        return s.toLowerCase().endsWith(".txt") ? s : s + ".txt";
+        return s;
+    }
+
+    /** 把日志标题收拾成合法的 txt 文件名（点只留在扩展名里） */
+    public static String safeName(String title) {
+        String s = stem(title);
+        if (s.length() == 0) s = "log";
+        return s + ".txt";
     }
 
     /** 文件名里显示给用户看的相对位置 */
