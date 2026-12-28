@@ -396,7 +396,9 @@ public class MainActivity extends Activity {
 
     private static final int HIST_MAX = 8;
     /** 最近连接一屏最多露几条，多的在区块内滑动 */
-    private static final int HIST_VISIBLE = 5;
+    private static final int HIST_VISIBLE = 4;
+    /** 有线那段一屏最多露几条 */
+    private static final int HIST_VISIBLE_USB = 3;
     private String histShown = "";
 
     /** 最近连接：addr\u0001name\u0001ts，一行一台，最新的在前 */
@@ -514,118 +516,66 @@ public class MainActivity extends Activity {
         btns.addView(ok, okp);
     }
 
-    /** 扫描卡里的「最近连接」三台，点一下直接连 */
+    /** 扫描卡里的「最近连接」：无线（蓝牙）和有线（USB 串口）分成两段，点一下直接连 */
     private void buildHistory(LinearLayout card) {
         final java.util.List<String[]> hist = histList();
         histShown = getSharedPreferences("bleterm", MODE_PRIVATE).getString("hist", "");
         if (hist.isEmpty()) return;
 
+        ArrayList<String[]> ble = new ArrayList<String[]>();
+        ArrayList<String[]> usb = new ArrayList<String[]>();
+        for (String[] e : hist) {
+            // 有线的是 usb:VID:PID 这种内部键，蓝牙的是 MAC 地址
+            if (e[0] != null && e[0].startsWith("usb:")) usb.add(e);
+            else ble.add(e);
+        }
+
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(dp(2), dp(14), dp(2), dp(6));
+        head.setPadding(dp(2), dp(14), dp(2), dp(2));
         TextView sec = label("最近连接", 10, p.hint, true);
         sec.setLetterSpacing(0.06f);
         head.addView(sec, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        head.addView(label(hist.size() > HIST_VISIBLE ? ("点一下直接连 · 共 " + hist.size() + " 条")
-                : "点一下直接连", 10, p.hint, false));
+        head.addView(label("点一下直接连 · 共 " + hist.size() + " 台", 10, p.hint, false));
         card.addView(head);
+
+        if (!ble.isEmpty()) {
+            histSection(card, "无线 · 蓝牙", p.accent, "bluetooth", ble, HIST_VISIBLE);
+        }
+        if (!usb.isEmpty()) {
+            histSection(card, "有线 · USB", p.ok, "usb", usb, HIST_VISIBLE_USB);
+        }
+    }
+
+    /** 一小段历史：标题 + 行；超过可见条数就在这一段里自己滑 */
+    private void histSection(LinearLayout card, String title, int color, String icon,
+                            ArrayList<String[]> items, int visible) {
+        LinearLayout sh = new LinearLayout(this);
+        sh.setOrientation(LinearLayout.HORIZONTAL);
+        sh.setGravity(Gravity.CENTER_VERTICAL);
+        sh.setPadding(dp(4), dp(12), dp(4), dp(2));
+        TextView t = label(title, 9.5f, color, true);
+        t.setLetterSpacing(0.05f);
+        sh.addView(t, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        sh.addView(label(items.size() + " 台", 9.5f, p.hint, false));
+        card.addView(sh);
 
         LinearLayout rowsBox = new LinearLayout(this);
         rowsBox.setOrientation(LinearLayout.VERTICAL);
-
-        for (int i = 0; i < hist.size(); i++) {
-            final String addr = hist.get(i)[0];
-            final String nm = hist.get(i)[1];
-            final long ts = hist.get(i).length > 2 ? parseLong(hist.get(i)[2]) : 0;
-
-            LinearLayout rowv = new LinearLayout(this);
-            rowv.setOrientation(LinearLayout.HORIZONTAL);
-            rowv.setGravity(Gravity.CENTER_VERTICAL);
-            rowv.setPadding(dp(10), 0, dp(10), 0);
-            rowv.setBackground(Ui.tap(this, p, p.field, 13));
-            rowv.setClickable(true);
-
-            // 最近连接分两种：蓝牙（MAC 地址）和有线（usb:VID:PID 的 USB 串口），
-            // 以前两者长得一模一样，只靠地址前缀才分得出来
-            boolean wired = addr != null && addr.startsWith("usb:");
-            int kindColor = wired ? p.ok : p.accent;
-
-            LinearLayout icWrap = new LinearLayout(this);
-            icWrap.setGravity(Gravity.CENTER);
-            icWrap.setBackground(Ui.box(this, softColor(kindColor), 9));
-            icWrap.addView(new IconView(this, wired ? "usb" : "bluetooth", kindColor),
-                    new LinearLayout.LayoutParams(dp(14), dp(14)));
-            rowv.addView(icWrap, new LinearLayout.LayoutParams(dp(28), dp(28)));
-
-            LinearLayout col = new LinearLayout(this);
-            col.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            clp.leftMargin = dp(10);
-
-            LinearLayout nameRow = new LinearLayout(this);
-            nameRow.setOrientation(LinearLayout.HORIZONTAL);
-            nameRow.setGravity(Gravity.CENTER_VERTICAL);
-            TextView nmv = label(nm, 12.5f, p.text, true);
-            nmv.setSingleLine(true);
-            nmv.setEllipsize(TextUtils.TruncateAt.END);
-            nameRow.addView(nmv, new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            col.addView(nameRow);
-
-            String meta;
-            if (wired) {
-                // 有线只显示是哪种串口 + 时间，VID:PID 这种内部键对人没意义
-                meta = "USB 串口" + (ts > 0 ? " · " + agoText(ts) : "");
-            } else {
-                meta = addr + (ts > 0 ? " · " + agoText(ts) : "");
-            }
-            TextView av = label(meta, 9.5f, p.hint, false);
-            av.setSingleLine(true);
-            av.setEllipsize(TextUtils.TruncateAt.END);
-            col.addView(av);
-            rowv.addView(col, clp);
-
-            // 类型小标签放在行尾、跟着行走中线居中：挂在标题行里会偏上，和图标、箭头对不齐
-            TextView badge = label(wired ? "有线" : "蓝牙", 8.5f, kindColor, true);
-            badge.setGravity(Gravity.CENTER);
-            badge.setSingleLine(true);
-            badge.setPadding(dp(6), dp(2), dp(6), dp(2));
-            badge.setBackground(Ui.box(this, softColor(kindColor), 7));
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            blp.rightMargin = dp(9);
-            rowv.addView(badge, blp);
-
-            rowv.addView(new IconView(this, "chev", p.hint),
-                    new LinearLayout.LayoutParams(dp(12), dp(12)));
-            rowv.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    open(addr, nm);
-                }
-            });
-            rowv.setOnLongClickListener(new View.OnLongClickListener() {
-                @Override
-                public boolean onLongClick(View v) {
-                    confirmForget(addr, nm);
-                    return true;
-                }
-            });
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-            rlp.topMargin = i == 0 ? 0 : dp(6);
-            rowsBox.addView(rowv, rlp);
+        for (int i = 0; i < items.size(); i++) {
+            final String addr = items.get(i)[0];
+            final String nm = items.get(i)[1];
+            final long ts = items.get(i).length > 2 ? parseLong(items.get(i)[2]) : 0;
+            rowsBox.addView(histRow(addr, nm, ts, icon, color), histRowLp(i == 0));
         }
 
-        // 存 8 条，但一屏最多摆 HIST_VISIBLE 条；多的在这个区块里上下滑，
-        // 不让历史把下面的设备列表挤出屏幕
         int rowH = dp(46);
         int gap = dp(6);
-        int total = hist.size() * rowH + (hist.size() - 1) * gap;
-        int maxH = HIST_VISIBLE * rowH + (HIST_VISIBLE - 1) * gap;
+        int total = items.size() * rowH + (items.size() - 1) * gap;
+        int maxH = visible * rowH + (visible - 1) * gap;
         if (total > maxH) {
             ScrollView hs = new ScrollView(this);
             hs.setVerticalScrollBarEnabled(false);
@@ -636,6 +586,67 @@ public class MainActivity extends Activity {
         } else {
             card.addView(rowsBox);
         }
+    }
+
+    private LinearLayout.LayoutParams histRowLp(boolean first) {
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        rlp.topMargin = first ? 0 : dp(6);
+        return rlp;
+    }
+
+    private LinearLayout histRow(final String addr, final String nm, final long ts,
+                                 String icon, int kindColor) {
+        boolean wired = addr != null && addr.startsWith("usb:");
+
+        LinearLayout rowv = new LinearLayout(this);
+        rowv.setOrientation(LinearLayout.HORIZONTAL);
+        rowv.setGravity(Gravity.CENTER_VERTICAL);
+        rowv.setPadding(dp(10), 0, dp(10), 0);
+        rowv.setBackground(Ui.tap(this, p, p.field, 13));
+        rowv.setClickable(true);
+
+        LinearLayout icWrap = new LinearLayout(this);
+        icWrap.setGravity(Gravity.CENTER);
+        icWrap.setBackground(Ui.box(this, softColor(kindColor), 9));
+        icWrap.addView(new IconView(this, icon, kindColor),
+                new LinearLayout.LayoutParams(dp(14), dp(14)));
+        rowv.addView(icWrap, new LinearLayout.LayoutParams(dp(28), dp(28)));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        clp.leftMargin = dp(10);
+        TextView nmv = label(nm, 12.5f, p.text, true);
+        nmv.setSingleLine(true);
+        nmv.setEllipsize(TextUtils.TruncateAt.END);
+        col.addView(nmv);
+        // 有线只显示是哪种串口 + 时间，VID:PID 这种内部键对人没意义
+        String meta = wired ? ("USB 串口" + (ts > 0 ? " · " + agoText(ts) : ""))
+                : (addr + (ts > 0 ? " · " + agoText(ts) : ""));
+        TextView av = label(meta, 9.5f, p.hint, false);
+        av.setSingleLine(true);
+        av.setEllipsize(TextUtils.TruncateAt.END);
+        col.addView(av);
+        rowv.addView(col, clp);
+
+        rowv.addView(new IconView(this, "chev", p.hint),
+                new LinearLayout.LayoutParams(dp(12), dp(12)));
+        rowv.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                open(addr, nm);
+            }
+        });
+        rowv.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                confirmForget(addr, nm);
+                return true;
+            }
+        });
+        return rowv;
     }
 
     private void registerUsb() {
