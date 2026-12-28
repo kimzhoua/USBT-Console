@@ -5,6 +5,7 @@ import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
@@ -13,7 +14,7 @@ import android.widget.TextView;
  */
 public final class LogPager extends LinearLayout {
 
-    private static final int PAGE_CHARS = 6000;
+    private static final int PAGE_CHARS = 2000;
 
     private final TextView body;
     private final String text;
@@ -24,6 +25,7 @@ public final class LogPager extends LinearLayout {
     private final TextView pos;
     private int page;
     private Runnable onPageChanged;
+    private ScrollView scroll;
 
     public LogPager(Context c, Palette p, String text, TextView body) {
         super(c);
@@ -59,7 +61,7 @@ public final class LogPager extends LinearLayout {
                 if (page > 0) {
                     page--;
                     render();
-                    fireChanged();
+                    fireChanged(false);
                 }
             }
         });
@@ -69,7 +71,7 @@ public final class LogPager extends LinearLayout {
                 if (page < starts.length - 1) {
                     page++;
                     render();
-                    fireChanged();
+                    fireChanged(page >= starts.length - 1);
                 }
             }
         });
@@ -78,19 +80,36 @@ public final class LogPager extends LinearLayout {
             public void onClick(View v) {
                 page = page >= starts.length - 1 ? 0 : starts.length - 1;
                 render();
-                fireChanged();
+                fireChanged(page >= starts.length - 1 ? false : true);
             }
         });
 
         render();
     }
 
-    /** 翻页后回调（用于把外面的滚动区拉回页首） */
+    /** 绑定外层的滚动区：翻页时自动把视野放到该页的开头，跳到末页时直接落到最后一行 */
+    public void attachScroll(ScrollView sv) {
+        this.scroll = sv;
+    }
+
+    /** 翻页后回调 */
     public void setOnPageChanged(Runnable r) {
         this.onPageChanged = r;
     }
 
-    private void fireChanged() {
+    private void fireChanged(final boolean toEnd) {
+        if (scroll != null) {
+            final Runnable jump = new Runnable() {
+                @Override
+                public void run() {
+                    if (toEnd) scroll.fullScroll(View.FOCUS_DOWN);
+                    else scroll.scrollTo(0, 0);
+                }
+            };
+            // 弹层高度是按内容后算的，布局完再校正一次，免得跳到末尾时还差半屏
+            scroll.post(jump);
+            scroll.postDelayed(jump, 80);
+        }
         if (onPageChanged != null) onPageChanged.run();
     }
 

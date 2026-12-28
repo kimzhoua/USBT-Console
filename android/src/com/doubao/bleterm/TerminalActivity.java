@@ -5130,6 +5130,12 @@ public class TerminalActivity extends Activity {
         if (autoLogDev.length() > 0) autoLogBuf.append("# 设备 ").append(autoLogDev).append('\n');
         autoLogBuf.append('\n');
         flushAutoLog();
+        // 立刻登记一份，正在跑的会话也能在日志列表里看到并从头翻到当前最后一行
+        List<String[]> idx = logIndex();
+        idx.add(0, new String[]{String.valueOf(autoLogTs), "本次会话 · " + logTime(autoLogTs),
+                fn, AUTO_TAG});
+        trimLogIndex(idx);
+        writeLogIndex(idx);
     }
 
     /** 断开：把这次会话收进日志记录（类型=自动） */
@@ -5141,16 +5147,29 @@ public class TerminalActivity extends Activity {
         String dev = autoLogDev;
         autoLogFile = null;
         autoLogDev = "";
+        List<String[]> idx = logIndex();
         if (!f.exists() || f.length() < 24) {
             if (f.exists()) f.delete();
+            for (int i = idx.size() - 1; i >= 0; i--) {
+                if (idx.get(i).length > 2 && f.getName().equals(idx.get(i)[2])) idx.remove(i);
+            }
+            writeLogIndex(idx);
             return;
         }
-        List<String[]> idx = logIndex();
         // 名字跟手动保存一样：认出来的设备主机名优先，认不出来才退回设备名 / 地址
         String who = deviceHostname();
         if (who.length() == 0) who = dev.replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
         String title = who.length() > 0 ? who + " · " + logTime(ts) : logTime(ts);
-        idx.add(0, new String[]{String.valueOf(ts), title, f.getName(), AUTO_TAG});
+        String[] item = new String[]{String.valueOf(ts), title, f.getName(), AUTO_TAG};
+        int at = -1;
+        for (int i = 0; i < idx.size(); i++) {
+            if (idx.get(i).length > 2 && f.getName().equals(idx.get(i)[2])) {
+                at = i;
+                break;
+            }
+        }
+        if (at >= 0) idx.set(at, item);
+        else idx.add(0, item);
         trimLogIndex(idx);
         writeLogIndex(idx);
     }
@@ -5259,6 +5278,7 @@ public class TerminalActivity extends Activity {
         for (File f : fs) {
             String fn = f.getName();
             if (!fn.startsWith("auto_") || !fn.endsWith(".txt")) continue;
+            if (autoLogFile != null && fn.equals(autoLogFile.getName())) continue;
             if (f.length() < 24) continue;
             boolean has = false;
             for (String[] e : idx) {
@@ -5639,6 +5659,7 @@ public class TerminalActivity extends Activity {
 
     private void showLogPreview(final String ts) {
         sheetGlass = false;
+        flushAutoLog();          // 正在跑的会话：把缓在内存里的最后一段先落盘，别让结尾缺一截
         String all = readLog(ts);
         final String title = logTitleOf(ts);
         LinearLayout list = openSheet("日志内容", new Runnable() {
@@ -5663,12 +5684,7 @@ public class TerminalActivity extends Activity {
 
         // 从第一页（会话最开头）看起，翻页控件常驻在正文上方
         LogPager pager = new LogPager(this, p, all, body);
-        pager.setOnPageChanged(new Runnable() {
-            @Override
-            public void run() {
-                if (sheetScroll != null) sheetScroll.scrollTo(0, 0);
-            }
-        });
+        pager.attachScroll(sheetScroll);
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         plp.leftMargin = dp(10);

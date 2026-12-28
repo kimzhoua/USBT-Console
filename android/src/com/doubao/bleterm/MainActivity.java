@@ -1182,13 +1182,7 @@ public class MainActivity extends Activity {
 
         // 从第一页（会话最开头）看起，翻页控件常驻在正文上方
         LogPager pager = new LogPager(this, p, all, body);
-        final ScrollView pageScroll = findScroll(panel);
-        pager.setOnPageChanged(new Runnable() {
-            @Override
-            public void run() {
-                if (pageScroll != null) pageScroll.scrollTo(0, 0);
-            }
-        });
+        pager.attachScroll(findScroll(panel));
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         plp.leftMargin = dp(8);
