@@ -1286,16 +1286,25 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "日志不存在", Toast.LENGTH_SHORT).show();
             return;
         }
-        String send = text.length() > 60000 ? text.substring(text.length() - 60000) : text;
-        if (text.length() > send.length())
-            Toast.makeText(this, "日志共 " + text.length() + " 字符，分享只带末尾 6 万；全文请从终端日志页导出 txt",
-                    Toast.LENGTH_LONG).show();
+        // 默认导出成 txt 文件：先落进「下载/USBT Console/」，再把文件本身分享出去
+        String name = com.doubao.bleterm.core.Exports.safeName(title);
+        android.net.Uri uri = com.doubao.bleterm.core.Exports.saveTxt(this, name, text);
         Intent i = new Intent(Intent.ACTION_SEND);
         i.setType("text/plain");
-        i.putExtra(Intent.EXTRA_SUBJECT, title + " 会话日志");
-        i.putExtra(Intent.EXTRA_TEXT, send);
+        i.putExtra(Intent.EXTRA_SUBJECT, name);
+        if (uri != null) {
+            i.putExtra(Intent.EXTRA_STREAM, uri);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } else {
+            String send = text.length() > 60000 ? text.substring(text.length() - 60000) : text;
+            i.putExtra(Intent.EXTRA_TEXT, send);
+        }
         try {
-            startActivity(Intent.createChooser(i, "分享日志"));
+            startActivity(Intent.createChooser(i, uri != null ? "导出 txt 文件" : "分享日志"));
+            if (uri != null) {
+                Toast.makeText(this, "已导出：" + com.doubao.bleterm.core.Exports.where(name),
+                        Toast.LENGTH_LONG).show();
+            }
         } catch (Throwable e) {
             Toast.makeText(this, "没有可分享的应用", Toast.LENGTH_SHORT).show();
         }

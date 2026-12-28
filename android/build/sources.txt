@@ -2,6 +2,7 @@ src/com/doubao/bleterm/MainActivity.java
 src/com/doubao/bleterm/TerminalActivity.java
 src/com/doubao/bleterm/ble/BleLink.java
 src/com/doubao/bleterm/core/Crc16.java
+src/com/doubao/bleterm/core/Exports.java
 src/com/doubao/bleterm/core/Hex.java
 src/com/doubao/bleterm/core/IconView.java
 src/com/doubao/bleterm/core/Icons.java
