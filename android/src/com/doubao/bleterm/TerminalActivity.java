@@ -3934,6 +3934,13 @@ public class TerminalActivity extends Activity {
     }
 
     private void doEnter() {
+        String cmdNow = lineBuf.toString().trim();
+        boolean live = curLink() != null && curLink().isConnected();
+        if (live && recArmed) {
+            beginRec(cmdNow);                      // 下一条命令：从这里开始记
+        } else if (recFile != null && cmdNow.length() > 0) {
+            recLine("‹ " + cmdNow);                // 记录中：把后面每条命令也标出来
+        }
         byte[] t = termBytes();
         sendRaw(Crc16.append(t, crcMode));
         if (lineBuf.length() > 0) {
@@ -4013,7 +4020,10 @@ public class TerminalActivity extends Activity {
                 setStatus(detail, p.ok);
                 startAutoLog();
             } else {
-                if ("disconnected".equals(state) || "error".equals(state)) stopAutoLog();
+                if ("disconnected".equals(state) || "error".equals(state)) {
+                    stopAutoLog();
+                    stopRec(true);
+                }
                 setStatus(detail, p.warn);
             }
         }
@@ -4031,6 +4041,7 @@ public class TerminalActivity extends Activity {
                 java.nio.charset.Charset.forName(encoding == 1 ? "GBK" : "UTF-8"));
         raw.append(decoded);
         autoLogIn(decoded);
+        recIn(decoded);
         if (raw.length() > 500000) raw.delete(0, raw.length() - 300000);
         if (hexView) {
             appendLocal(Hex.dump(data));
@@ -4689,6 +4700,26 @@ public class TerminalActivity extends Activity {
                 showSaveLogSheet();
             }
         });
+        if (recFile != null) {
+            String nm = recTitle.length() > 18 ? recTitle.substring(0, 18) + "…" : recTitle;
+            sheetRow(g, "clock", "结束记录并保存：" + nm, null, false, new Runnable() {
+                @Override
+                public void run() {
+                    stopRec(false);
+                    dismissSheet();
+                    showSheet();
+                }
+            });
+        } else if (recArmed) {
+            sheetRow(g, "clock", "等待下条命令开始记录（点一下取消）", null, false, new Runnable() {
+                @Override
+                public void run() {
+                    cancelRecArm();
+                    dismissSheet();
+                    showSheet();
+                }
+            });
+        }
         sheetRow(g, "list", "日志记录", new Str() {
             @Override
             public String get() {
@@ -5404,6 +5435,15 @@ public class TerminalActivity extends Activity {
     private static final int AUTO_KEEP = 100;     // 自动日志最多留这么多份
     private static final int MAN_KEEP = 100;      // 手动日志最多留这么多份
 
+    // 「从下条命令开始记录」：独立的会话记录，命名由用户定
+    private File recFile;
+    private final StringBuilder recBuf = new StringBuilder();
+    private boolean recArmed;
+    private boolean recFlushPosted;
+    private String recPendingName = "";
+    private String recTitle = "";
+    private long recTs;
+
     private File autoLogFile;
     private long autoLogTs;
     private String autoLogDev = "";
@@ -5480,6 +5520,129 @@ public class TerminalActivity extends Activity {
         else idx.add(0, item);
         trimLogIndex(idx);
         writeLogIndex(idx);
+    }
+
+    // ---------- 从下条命令开始记录 ----------
+    /** 先挂上，等用户敲回车发出下一条命令时真正开写；custom 为空就按设备名+时间命名 */
+    private void armRec(String custom) {
+        if (recFile != null) {
+            toast("已经在记录：" + recTitle);
+            return;
+        }
+        recArmed = true;
+        recPendingName = custom == null ? "" : custom.trim();
+        toast(recPendingName.length() > 0
+                ? "下条命令发出后开始记录：" + recPendingName
+                : "下条命令发出后开始记录");
+    }
+
+    private void cancelRecArm() {
+        recArmed = false;
+        recPendingName = "";
+    }
+
+    private void beginRec(String cmd) {
+        recArmed = false;
+        long ts = System.currentTimeMillis();
+        String want = recPendingName == null ? "" : recPendingName.trim();
+        String base;
+        String title;
+        if (want.length() > 0) {
+            String b = want.replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+            if (b.length() > 40) b = b.substring(0, 40);
+            String stamp = new SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.CHINA)
+                    .format(new Date(ts));
+            base = b + "_" + stamp;
+            title = want + " · " + logTime(ts);
+        } else {
+            String lf = logFile(ts);
+            base = lf.endsWith(".txt") ? lf.substring(0, lf.length() - 4) : lf;
+            title = logTitle(ts);
+        }
+        String fn = base + ".txt";
+        int k = 2;
+        while (new File(logDir(), fn).exists()) {
+            fn = base + "_" + k + ".txt";
+            k++;
+        }
+        recFile = new File(logDir(), fn);
+        recTs = ts;
+        recTitle = title;
+        recBuf.setLength(0);
+        recBuf.append("# USBT Console 会话记录\n# 开始 ").append(logTime(ts)).append('\n');
+        String dev = autoDevName();
+        if (dev.length() > 0) recBuf.append("# 设备 ").append(dev).append('\n');
+        recBuf.append("# 记录起点 下一条命令\n");
+        if (cmd.length() > 0) recBuf.append("# 首条命令 ").append(cmd).append('\n');
+        recBuf.append('\n');
+        flushRec();
+        List<String[]> idx = logIndex();
+        idx.add(0, new String[]{String.valueOf(ts), title, fn, ""});
+        trimLogIndex(idx);
+        writeLogIndex(idx);
+        recPendingName = "";
+        toast("开始记录：" + title);
+        if (cmd.length() > 0) recLine("‹ " + cmd);
+    }
+
+    /** 记录里单独插一行（自己敲的命令用 ‹ 标出来） */
+    private void recLine(String s) {
+        if (recFile == null || s == null || s.length() == 0) return;
+        recBuf.append(s).append('\n');
+        flushRec();
+    }
+
+    private void recIn(String s) {
+        if (recFile == null || s == null || s.length() == 0) return;
+        recBuf.append(autoLogClean(s));
+        if (recBuf.length() > 32000) flushRec();
+        else scheduleRecFlush();
+    }
+
+    private void scheduleRecFlush() {
+        if (recFlushPosted || ui == null) return;
+        recFlushPosted = true;
+        ui.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                recFlushPosted = false;
+                flushRec();
+            }
+        }, 800);
+    }
+
+    private void flushRec() {
+        if (recFile == null || recBuf.length() == 0) return;
+        String chunk = recBuf.toString();
+        recBuf.setLength(0);
+        try {
+            FileOutputStream fo = new FileOutputStream(recFile, true);
+            fo.write(chunk.getBytes("UTF-8"));
+            fo.close();
+        } catch (Throwable e) {
+            // 写不进去就算了
+        }
+    }
+
+    private void stopRec(boolean quiet) {
+        if (recFile == null) return;
+        flushRec();
+        File f = recFile;
+        String title = recTitle;
+        long ts = recTs;
+        recFile = null;
+        recTitle = "";
+        recPendingName = "";
+        if (!f.exists() || f.length() < 24) {
+            if (f.exists()) f.delete();
+            List<String[]> cur = logIndex();
+            for (int i = cur.size() - 1; i >= 0; i--) {
+                if (cur.get(i).length > 2 && f.getName().equals(cur.get(i)[2])) cur.remove(i);
+            }
+            writeLogIndex(cur);
+            return;
+        }
+        if (!quiet) toast("已保存：" + title + "（" + sizeText(f.length()) + "）");
     }
 
     /** 屏幕收到的东西顺手写进自动日志（去掉 ANSI 转义，只留能读的文字） */
@@ -5817,6 +5980,11 @@ public class TerminalActivity extends Activity {
         note.setPadding(dp(16), dp(8), dp(16), 0);
         list.addView(note);
 
+        TextView note2 = label("「从下条命令开始记录」只记你发出下一条命令之后的收发，"
+                + "直到在这里点「结束记录」或断开连接；名字用上面这个框", 10, p.hint, false);
+        note2.setPadding(dp(16), dp(6), dp(16), 0);
+        list.addView(note2);
+
         TextView save = new TextView(this);
         save.setText("保存");
         save.setTextSize(13.5f);
@@ -5837,6 +6005,32 @@ public class TerminalActivity extends Activity {
         slp.rightMargin = dp(12);
         slp.topMargin = dp(10);
         list.addView(save, slp);
+
+        final boolean recording = recFile != null;
+        TextView recBtn = new TextView(this);
+        recBtn.setText(recording ? "结束记录并保存" : "从下条命令开始记录");
+        recBtn.setTextSize(13.5f);
+        recBtn.setTextColor(p.accent);
+        recBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        recBtn.setGravity(Gravity.CENTER);
+        recBtn.setBackground(Ui.tap(this, p, p.accentSoft, 13));
+        recBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dismissSheet();
+                if (recording) {
+                    stopRec(false);
+                    return;
+                }
+                armRec(nameF.getText().toString().trim());
+            }
+        });
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        rlp.leftMargin = dp(12);
+        rlp.rightMargin = dp(12);
+        rlp.topMargin = dp(8);
+        list.addView(recBtn, rlp);
         tail(list);
     }
 
@@ -6112,6 +6306,7 @@ public class TerminalActivity extends Activity {
     @Override
     protected void onDestroy() {
         stopAutoLog();
+        stopRec(true);
         super.onDestroy();
         stopCaret();
         if (ble != null) ble.close();
