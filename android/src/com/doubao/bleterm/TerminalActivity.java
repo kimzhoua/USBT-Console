@@ -6330,6 +6330,9 @@ public class TerminalActivity extends Activity {
         tail(list);
     }
 
+    /** 日志列表的字号倍数（双指缩放调，默认 1 倍） */
+    private float logScale = 1f;
+
     /** 日志页能占的最大高度：删完变短时要按它收窄，不能一直挂着原来的高度 */
     private int logsListMax;
     /** 日志页层级："" = 分组首页（自动 / 手动），"a" / "m" = 对应列表 */
@@ -6351,7 +6354,52 @@ public class TerminalActivity extends Activity {
             }
         });
         logsListMax = sheetScroll != null ? sheetScroll.getLayoutParams().height : 0;
+        logScale = logListScale();
         fillLogSheet();
+        if (sheetScroll != null) attachLogPinch(sheetScroll);
+    }
+
+    private float logListScale() {
+        float v = getSharedPreferences("bleterm", MODE_PRIVATE).getFloat("logListScale", 1f);
+        return (v < 0.85f || v > 1.6f) ? 1f : v;
+    }
+
+    /** 跟着日志列表字号一起缩放的 dp */
+    private int ldp(int dpv) {
+        return dp((int) Math.round(dpv * logScale));
+    }
+
+    private float lsp(float sp) {
+        return sp * logScale;
+    }
+
+    /** 双指缩放日志列表：松手后按新倍数重排，记进偏好 */
+    private void attachLogPinch(View target) {
+        final android.view.ScaleGestureDetector det = new android.view.ScaleGestureDetector(this,
+                new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override
+                    public boolean onScale(android.view.ScaleGestureDetector d) {
+                        float next = logScale * d.getScaleFactor();
+                        if (next < 0.85f) next = 0.85f;
+                        if (next > 1.6f) next = 1.6f;
+                        logScale = next;
+                        return true;
+                    }
+
+                    @Override
+                    public void onScaleEnd(android.view.ScaleGestureDetector d) {
+                        getSharedPreferences("bleterm", MODE_PRIVATE).edit()
+                                .putFloat("logListScale", logScale).apply();
+                        fillLogSheet();
+                    }
+                });
+        target.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                det.onTouchEvent(e);
+                return false;
+            }
+        });
     }
 
     private void fillLogSheet() {
@@ -6412,7 +6460,7 @@ public class TerminalActivity extends Activity {
 
     private LinearLayout.LayoutParams logGroupLp() {
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(62));
+                ViewGroup.LayoutParams.MATCH_PARENT, ldp(62));
         rl.leftMargin = dp(10);
         rl.rightMargin = dp(10);
         rl.topMargin = dp(8);
@@ -6439,14 +6487,14 @@ public class TerminalActivity extends Activity {
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = dp(12);
-        TextView nm = label(name, 13.5f, p.text, true);
+        TextView nm = label(name, lsp(13.5f), p.text, true);
         texts.addView(nm);
-        TextView st = label(sub, 10, p.hint, false);
+        TextView st = label(sub, lsp(10f), p.hint, false);
         st.setPadding(0, dp(2), 0, 0);
         texts.addView(st);
         row.addView(texts, tlp);
 
-        row.addView(label(count + " 条", 11f, count > 0 ? p.sub : p.hint, true));
+        row.addView(label(count + " 条", lsp(11f), count > 0 ? p.sub : p.hint, true));
         TextView arrow = label("›", 20, p.hint, false);
         arrow.setPadding(dp(8), 0, 0, 0);
         row.addView(arrow);
@@ -6827,7 +6875,7 @@ public class TerminalActivity extends Activity {
 
     private LinearLayout.LayoutParams logRowLp() {
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
+                ViewGroup.LayoutParams.MATCH_PARENT, ldp(56));
         rl.leftMargin = dp(8);
         rl.rightMargin = dp(8);
         rl.topMargin = dp(6);
@@ -6859,12 +6907,12 @@ public class TerminalActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = dp(10);
         tlp.rightMargin = dp(4);
-        TextView name = label(title, 12.5f, p.text, true);
+        TextView name = label(title, lsp(12.5f), p.text, true);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(name);
         TextView sub = label((auto ? "自动记录 · " : "") + fn + " · " + sizeText(size),
-                10, p.hint, false);
+                lsp(10f), p.hint, false);
         sub.setSingleLine(true);
         sub.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         sub.setPadding(0, dp(2), 0, 0);
@@ -6937,7 +6985,7 @@ public class TerminalActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = dp(10);
         tlp.rightMargin = dp(4);
-        TextView name = label(title, 12.5f, p.text, true);
+        TextView name = label(title, lsp(12.5f), p.text, true);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(name);

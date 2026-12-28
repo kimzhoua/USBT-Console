@@ -2,8 +2,11 @@ package com.doubao.bleterm.core;
 
 import android.content.Context;
 import android.graphics.Typeface;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.Gravity;
 import android.view.View;
+import android.view.View.OnTouchListener;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -24,6 +27,8 @@ public final class LogView extends LinearLayout {
     private final TextView footer;
     private final ScrollView scroll;
     private int loaded;
+    /** 正文当前字号（sp）：双指缩放改它，记在偏好里下次沿用 */
+    private float sp;
 
     public LogView(Context c, Palette p, String text, ScrollView scroll) {
         super(c);
@@ -54,7 +59,9 @@ public final class LogView extends LinearLayout {
 
         // —— 正文：一整段可滚的文本 ——
         body = new TextView(c);
-        body.setTextSize(11);
+        sp = c.getSharedPreferences("bleterm", Context.MODE_PRIVATE).getFloat("logSp", 11f);
+        if (sp < 7f || sp > 22f) sp = 11f;
+        body.setTextSize(sp);
         body.setTypeface(Typeface.MONOSPACE);
         body.setTextColor(p.termFg);
         body.setTextIsSelectable(true);
@@ -91,6 +98,37 @@ public final class LogView extends LinearLayout {
             @Override
             public void onClick(View v) {
                 appendTo(Math.min(text.length(), loaded + FIRST_CHUNK), false);
+            }
+        });
+
+        // 双指缩放调字号：手指落在正文区就行，滚动和选字都不受影响
+        final Context ctx = c;
+        final ScaleGestureDetector pinch = new ScaleGestureDetector(c,
+                new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override
+                    public boolean onScale(ScaleGestureDetector d) {
+                        float next = sp * d.getScaleFactor();
+                        if (next < 7f) next = 7f;
+                        if (next > 22f) next = 22f;
+                        if (Math.abs(next - sp) > 0.05f) {
+                            sp = next;
+                            body.setTextSize(sp);
+                        }
+                        return true;
+                    }
+
+                    @Override
+                    public void onScaleEnd(ScaleGestureDetector d) {
+                        ctx.getSharedPreferences("bleterm", Context.MODE_PRIVATE).edit()
+                                .putFloat("logSp", sp).apply();
+                    }
+                });
+        final View pinchOn = scroll != null ? (View) scroll : body;
+        pinchOn.setOnTouchListener(new OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                pinch.onTouchEvent(e);
+                return false;      // 不吞事件：正常滚动、长按选字照旧
             }
         });
 
