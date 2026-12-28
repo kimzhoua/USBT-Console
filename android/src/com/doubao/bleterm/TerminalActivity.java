@@ -70,7 +70,7 @@ import com.doubao.bleterm.core.Crc16;
 import com.doubao.bleterm.core.Hex;
 import com.doubao.bleterm.core.IconView;
 import com.doubao.bleterm.core.Link;
-import com.doubao.bleterm.core.LogPager;
+import com.doubao.bleterm.core.LogView;
 import com.doubao.bleterm.core.Palette;
 import com.doubao.bleterm.core.SwitchView;
 import com.doubao.bleterm.core.Ui;
@@ -5673,30 +5673,13 @@ public class TerminalActivity extends Activity {
         head.setPadding(dp(16), dp(2), dp(16), dp(8));
         list.addView(head);
 
-        TextView body = new TextView(this);
-        body.setTextSize(11);
-        body.setTypeface(Typeface.MONOSPACE);
-        body.setTextColor(p.termFg);
-        body.setTextIsSelectable(true);
-        body.setLineSpacing(dp(2), 1f);
-        body.setBackground(Ui.box(this, p.termBg, 14));
-        body.setPadding(dp(13), dp(12), dp(13), dp(12));
-
-        // 从第一页（会话最开头）看起，翻页控件常驻在正文上方
-        LogPager pager = new LogPager(this, p, all, body);
-        pager.attachScroll(sheetScroll);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        plp.leftMargin = dp(10);
-        plp.rightMargin = dp(10);
-        plp.bottomMargin = dp(8);
-        list.addView(pager, plp);
-
+        // 不分页：整份日志一段连续文本，滚到底自己往下接，顶部只留「开头 / 末尾」跳转
+        LogView lv = new LogView(this, p, all, sheetScroll);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.leftMargin = dp(10);
         blp.rightMargin = dp(10);
-        list.addView(body, blp);
+        list.addView(lv, blp);
 
         LinearLayout btns = new LinearLayout(this);
         btns.setOrientation(LinearLayout.HORIZONTAL);
