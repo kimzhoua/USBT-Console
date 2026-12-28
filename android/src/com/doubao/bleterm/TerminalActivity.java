@@ -83,7 +83,9 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /** 终端页：点屏幕直接打字，字符实时下发；Tab 补全交给设备；支持浅色/深色。 */
@@ -231,6 +233,14 @@ public class TerminalActivity extends Activity {
     private View sheetHeadExtra;
     private boolean imeShown;
     private boolean selecting;
+    private float termDownX, termDownY;
+    private final Runnable termLongPress = new Runnable() {
+        @Override
+        public void run() {
+            if (selecting || sheetView != null) return;
+            showTermMenu();
+        }
+    };
     private boolean selHadIme;
     private java.io.ByteArrayOutputStream holdBytes = new java.io.ByteArrayOutputStream();
     private TextView composeTip;
@@ -375,6 +385,23 @@ public class TerminalActivity extends Activity {
         View.OnTouchListener pinchTouch = new View.OnTouchListener() {
             @Override
             public boolean onTouch(View v, MotionEvent e) {
+                // 按住不动 460ms 就弹出「粘贴 / 复制 / 选择 / 清屏」的小卡片
+                int act0 = e.getActionMasked();
+                if (!selecting) {
+                    if (act0 == MotionEvent.ACTION_DOWN && e.getPointerCount() == 1) {
+                        termDownX = e.getRawX();
+                        termDownY = e.getRawY();
+                        ui.removeCallbacks(termLongPress);
+                        ui.postDelayed(termLongPress, 460);
+                    } else if (act0 == MotionEvent.ACTION_MOVE) {
+                        if (Math.abs(e.getRawX() - termDownX) > dp(8)
+                                || Math.abs(e.getRawY() - termDownY) > dp(8)) {
+                            ui.removeCallbacks(termLongPress);
+                        }
+                    } else {
+                        ui.removeCallbacks(termLongPress);
+                    }
+                }
                 if (v == output) {
                     lastTouchX = e.getX();
                     lastTouchY = e.getY();
@@ -630,17 +657,218 @@ public class TerminalActivity extends Activity {
         });
     }
 
+    /** 工具栏里的 9 个功能键：文字、图标、宽度权重（顺序可在「工具栏」里改） */
+    private static final String[] KEY_TEXT =
+            {"Tab", "Esc", "Ctrl", null, null, null, null, null, null};
+    private static final String[] KEY_ICON =
+            {null, null, null, "up", "down", "left", "right", "enter", "backspace"};
+    private static final String[] KEY_NAME =
+            {"Tab 补全", "Esc", "Ctrl 控制字符", "↑ 上一条", "↓ 下一条", "← 左移", "→ 右移",
+                    "回车", "退格"};
+    private static final float[] KEY_WEIGHT =
+            {1.08f, 1.08f, 1.2f, 0.82f, 0.82f, 0.82f, 0.82f, 1.0f, 1.08f};
+
     private void buildKeys() {
         keysRow.removeAllViews();
-        addKey(0, "Tab", null, 1.08f);
-        addKey(1, "Esc", null, 1.08f);
-        addKey(2, "Ctrl", null, 1.2f);
-        addKey(3, null, "up", 0.82f);
-        addKey(4, null, "down", 0.82f);
-        addKey(5, null, "left", 0.82f);
-        addKey(6, null, "right", 0.82f);
-        addKey(7, null, "enter", 1.0f);
-        addKey(8, null, "backspace", 1.08f);
+        List<Integer> order = toolOrder();
+        Set<Integer> off = toolOff();
+        int shown = 0;
+        for (int i = 0; i < order.size(); i++) {
+            int idx = order.get(i).intValue();
+            if (off.contains(Integer.valueOf(idx))) continue;
+            addKey(idx, KEY_TEXT[idx], KEY_ICON[idx], KEY_WEIGHT[idx]);
+            shown++;
+        }
+        if (shown == 0) addKey(0, KEY_TEXT[0], null, KEY_WEIGHT[0]);   // 全关了也要留一个
+    }
+
+    /** 顺序：逗号分隔的键号，缺的自动补在后面 */
+    private List<Integer> toolOrder() {
+        String raw = getSharedPreferences("bleterm", MODE_PRIVATE).getString("toolOrder", "");
+        List<Integer> out = new ArrayList<Integer>();
+        for (String t : raw.split(",")) {
+            try {
+                int i = Integer.parseInt(t.trim());
+                if (i >= 0 && i < KEY_TEXT.length && !out.contains(Integer.valueOf(i))) {
+                    out.add(Integer.valueOf(i));
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        for (int i = 0; i < KEY_TEXT.length; i++) {
+            if (!out.contains(Integer.valueOf(i))) out.add(Integer.valueOf(i));
+        }
+        return out;
+    }
+
+    private void saveToolOrder(List<Integer> order) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < order.size(); i++) {
+            if (b.length() > 0) b.append(',');
+            b.append(order.get(i).intValue());
+        }
+        getSharedPreferences("bleterm", MODE_PRIVATE).edit()
+                .putString("toolOrder", b.toString()).apply();
+    }
+
+    private Set<Integer> toolOff() {
+        String raw = getSharedPreferences("bleterm", MODE_PRIVATE).getString("toolOff", "");
+        Set<Integer> out = new HashSet<Integer>();
+        for (String t : raw.split(",")) {
+            try {
+                int i = Integer.parseInt(t.trim());
+                if (i >= 0 && i < KEY_TEXT.length) out.add(Integer.valueOf(i));
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
+    }
+
+    private void saveToolOff(Set<Integer> off) {
+        StringBuilder b = new StringBuilder();
+        for (Integer i : off) {
+            if (b.length() > 0) b.append(',');
+            b.append(i.intValue());
+        }
+        getSharedPreferences("bleterm", MODE_PRIVATE).edit()
+                .putString("toolOff", b.toString()).apply();
+    }
+
+    private LinearLayout toolRowsBox;
+
+    /** 工具栏设置：哪些键显示、按什么顺序排 */
+    private void showToolbarSheet() {
+        sheetGlass = false;
+        sheetMax = 0.84f;
+        LinearLayout list = openSheet("工具栏", new Runnable() {
+            @Override
+            public void run() {
+                showSheet();
+            }
+        });
+        TextView h = label("开着的键才会出现在终端下面那一排；两边的箭头调左右顺序。"
+                + "长按 Tab / Esc / Ctrl / 回车 也能再次打开这里。", 10.5f, p.hint, false);
+        h.setPadding(dp(16), dp(2), dp(16), dp(10));
+        list.addView(h);
+
+        toolRowsBox = new LinearLayout(this);
+        toolRowsBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.leftMargin = dp(8);
+        blp.rightMargin = dp(8);
+        list.addView(toolRowsBox, blp);
+        fillToolRows(toolRowsBox);
+        tail(list);
+    }
+
+    private void fillToolRows(LinearLayout box) {
+        if (box == null) return;
+        box.removeAllViews();
+        final List<Integer> order = toolOrder();
+        final Set<Integer> off = toolOff();
+        for (int i = 0; i < order.size(); i++) {
+            final int idx = order.get(i).intValue();
+            final int pos = i;
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12), 0, dp(8), 0);
+            row.setBackground(Ui.box(this, fieldBg(), 13));
+            row.setClickable(true);
+
+            if (KEY_ICON[idx] != null) {
+                row.addView(new IconView(this, KEY_ICON[idx], p.text),
+                        new LinearLayout.LayoutParams(dp(16), dp(16)));
+            } else {
+                TextView kt = label(KEY_TEXT[idx], 10.5f, p.text, true);
+                kt.setGravity(Gravity.CENTER);
+                kt.setMinWidth(dp(34));
+                row.addView(kt);
+            }
+
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            tlp.leftMargin = dp(10);
+            row.addView(label(KEY_NAME[idx], 12.5f, p.text, false), tlp);
+
+            FrameLayout left = miniBtn("left", pos == 0 ? p.hint : p.sub, 28);
+            left.setAlpha(pos == 0 ? 0.3f : 1f);
+            left.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    moveToolKey(pos, -1);
+                }
+            });
+            row.addView(left, new LinearLayout.LayoutParams(dp(28), dp(28)));
+
+            FrameLayout right = miniBtn("right", pos >= order.size() - 1 ? p.hint : p.sub, 28);
+            right.setAlpha(pos >= order.size() - 1 ? 0.3f : 1f);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(28), dp(28));
+            rlp.leftMargin = dp(2);
+            rlp.rightMargin = dp(4);
+            right.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    moveToolKey(pos, 1);
+                }
+            });
+            row.addView(right, rlp);
+
+            SwitchView sw = new SwitchView(this, p);
+            sw.setOn(!off.contains(Integer.valueOf(idx)), false);
+            sw.setClickable(false);
+            sw.setOnChange(new SwitchView.OnChange() {
+                @Override
+                public void onChange(boolean on) {
+                    setToolVisible(idx, on);
+                }
+            });
+            row.addView(sw, new LinearLayout.LayoutParams(dp(40), dp(24)));
+
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    sw.toggle();
+                }
+            });
+
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+            rowLp.topMargin = i == 0 ? 0 : dp(6);
+            box.addView(row, rowLp);
+        }
+    }
+
+    private void moveToolKey(int pos, int dir) {
+        List<Integer> order = toolOrder();
+        int to = pos + dir;
+        if (to < 0 || to >= order.size()) return;
+        Integer a = order.get(pos);
+        order.set(pos, order.get(to));
+        order.set(to, a);
+        saveToolOrder(order);
+        buildKeys();
+        fillToolRows(toolRowsBox);
+    }
+
+    private void setToolVisible(int idx, boolean on) {
+        Set<Integer> off = toolOff();
+        if (on) {
+            off.remove(Integer.valueOf(idx));
+        } else {
+            int visible = KEY_TEXT.length - off.size();
+            if (visible <= 1 && !off.contains(Integer.valueOf(idx))) {
+                toast("至少留一个键");
+                fillToolRows(toolRowsBox);      // 把开关拨回去
+                return;
+            }
+            off.add(Integer.valueOf(idx));
+        }
+        saveToolOff(off);
+        buildKeys();
+        fillToolRows(toolRowsBox);
     }
 
     /** 一个功能键：文字键或图标键，外观完全一致；方向键/退格支持长按连发 */
@@ -670,6 +898,19 @@ public class TerminalActivity extends Activity {
                 onKey(idx);
             }
         });
+
+        if (!(idx == 3 || idx == 4 || idx == 5 || idx == 6 || idx == 8)) {
+            // 不连发的键（Tab / Esc / Ctrl / 回车）长按就进工具栏设置；
+            // 方向键和退格的长按要留给连发，所以那几个不挂这个菜单
+            k.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    showToolbarSheet();
+                    return true;
+                }
+            });
+        }
 
         if (idx == 3 || idx == 4 || idx == 5 || idx == 6 || idx == 8) {
             final Runnable[] rep = new Runnable[1];
@@ -1563,6 +1804,59 @@ public class TerminalActivity extends Activity {
                         toast("已粘贴并发送");
                     }
                 });
+        tail(list);
+    }
+
+    /** 长按终端弹出的快捷菜单 */
+    private void showTermMenu() {
+        sheetGlass = false;
+        sheetCenter = true;
+        final String clip = clipText();
+        LinearLayout list = openSheet("终端");
+        TextView h = label("长按屏幕调出，点一下就执行", 10.5f, p.hint, false);
+        h.setPadding(dp(16), dp(2), dp(16), dp(8));
+        list.addView(h);
+
+        LinearLayout g = sheetGroup(list, "");
+        sheetRow(g, "paste", clip.length() == 0 ? "粘贴（剪贴板是空的）"
+                        : "粘贴并发送：" + (clip.length() > 16 ? clip.substring(0, 16) + "…" : clip),
+                null, true, new Runnable() {
+                    @Override
+                    public void run() {
+                        if (clip.length() == 0) {
+                            toast("剪贴板是空的");
+                            return;
+                        }
+                        dismissSheet();
+                        typeText(clip);
+                        focusInput();
+                        toast("已粘贴并发送");
+                    }
+                });
+        sheetRow(g, "copy", "复制整屏", null, true, new Runnable() {
+            @Override
+            public void run() {
+                copyToClip(screen.toString());
+            }
+        });
+        sheetRow(g, "pencil", "选择文字", null, true, new Runnable() {
+            @Override
+            public void run() {
+                dismissSheet();
+                enterSelectMode();
+            }
+        });
+        sheetRow(g, "screen", "清屏", null, false, new Runnable() {
+            @Override
+            public void run() {
+                dismissSheet();
+                screen.setLength(0);
+                ownStart = -1;
+                caretPos = 0;
+                echoAhead.setLength(0);
+                renderScreen();
+            }
+        });
         tail(list);
     }
 
@@ -4208,6 +4502,7 @@ public class TerminalActivity extends Activity {
         }
         sheetScroll = null;
         sheetList = null;
+        toolRowsBox = null;
         sheetFixedH = false;
         if (onlyRemove) {
             back.run();
@@ -4258,6 +4553,12 @@ public class TerminalActivity extends Activity {
                     }
                 });
         sheetFontRow(g);
+        sheetRow(g, "grid", "工具栏", null, true, new Runnable() {
+            @Override
+            public void run() {
+                showToolbarSheet();
+            }
+        });
         sheetRow(g, "hash", "编码", new Str() {
             @Override
             public String get() {
