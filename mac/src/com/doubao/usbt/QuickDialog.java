@@ -220,16 +220,6 @@ public class QuickDialog extends Sheet {
         send.addActionListener(a -> main.sendCommand(lastClickedBody, main.qcEnter()));
         JMenuItem edit = item("编辑");
         edit.addActionListener(a -> editCommand(lastClickedIdx));
-        JMenuItem up = item("上移");
-        up.addActionListener(a -> {
-            qc.move(lastClickedIdx, -1);
-            refresh();
-        });
-        JMenuItem down = item("下移");
-        down.addActionListener(a -> {
-            qc.move(lastClickedIdx, 1);
-            refresh();
-        });
         JMenuItem del = item("删除");
         del.setForeground(Ui.DANGER);
         del.addActionListener(a -> {
@@ -242,8 +232,9 @@ public class QuickDialog extends Sheet {
         m.add(send);
         m.addSeparator();
         m.add(edit);
-        m.add(up);
-        m.add(down);
+        JMenuItem temp = item("临时改参数发送");
+        temp.addActionListener(a -> tempSend(lastClickedIdx));
+        m.add(temp);
         m.addSeparator();
         m.add(del);
         m.show(tile, ev.getX(), ev.getY());
@@ -259,6 +250,63 @@ public class QuickDialog extends Sheet {
 
     private String lastClickedBody = "";
     private int lastClickedIdx = -1;
+
+    /** 临时改一份副本立刻发出去，不写回已保存的命令 */
+    private void tempSend(int idx) {
+        if (idx < 0 || idx >= qc.list().size()) return;
+        String[] cur = qc.list().get(idx);
+        new TempSheet(cur).setVisible(true);
+    }
+
+    private class TempSheet extends Sheet {
+        TempSheet(String[] cur) {
+            super(QuickDialog.this, "临时改参数发送",
+                    "只影响这一次发送，不会改动已保存的命令", 560, 440);
+            JTextArea area = new JTextArea(cur[2].replace(QuickCommands.MULTI, '\n'));
+            area.setFont(Ui.mono(13));
+            area.setForeground(Ui.TEXT);
+            area.setCaretColor(Ui.ACCENT);
+            area.setBackground(Ui.CARD2);
+            area.setSelectionColor(new Color(0x2C4B80));
+            area.setBorder(new EmptyBorder(10, 10, 10, 10));
+            area.setLineWrap(true);
+
+            JScrollPane sp = new JScrollPane(area);
+            sp.setBorder(BorderFactory.createEmptyBorder());
+            sp.setOpaque(false);
+            sp.getViewport().setOpaque(false);
+            Ui.slimScroll(sp, Ui.CARD2);
+
+            JLabel note = new JLabel("换行就是多条命令，按顺序一条条发，每条后面自动补结尾符");
+            note.setFont(Ui.sans(11));
+            note.setForeground(Ui.FAINT);
+            note.setBorder(new EmptyBorder(8, 2, 0, 0));
+
+            JPanel v = new JPanel(new BorderLayout(0, 4));
+            v.setOpaque(false);
+            v.add(sp, BorderLayout.CENTER);
+            v.add(note, BorderLayout.SOUTH);
+            setBody(v);
+
+            Btn send = new Btn("发送", Btn.Variant.PRIMARY).height(36).padX(26);
+            send.addActionListener(e -> {
+                StringBuilder sb = new StringBuilder();
+                for (String line : area.getText().split("[\r\n]+")) {
+                    String l = line.trim();
+                    if (l.isEmpty()) continue;
+                    if (sb.length() > 0) sb.append(QuickCommands.MULTI);
+                    sb.append(l);
+                }
+                if (sb.length() == 0) {
+                    Toast.show(this, "命令内容不能为空");
+                    return;
+                }
+                dispose();
+                main.sendCommand(sb.toString(), main.qcEnter());
+            });
+            footer().add(send);
+        }
+    }
 
     private void editCommand(int idx) {
         String[] cur = idx >= 0 ? qc.list().get(idx) : new String[]{currentVendor, "", ""};

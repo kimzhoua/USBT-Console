@@ -3501,16 +3501,10 @@ public class TerminalActivity extends Activity {
                 editQuick(idx);
             }
         });
-        sheetRow(g, "up", "往前挪一位", null, true, new Runnable() {
+        sheetRow(g, "pencil", "临时改参数发送", null, true, new Runnable() {
             @Override
             public void run() {
-                moveQuick(idx, -1);
-            }
-        });
-        sheetRow(g, "down", "往后挪一位", null, true, new Runnable() {
-            @Override
-            public void run() {
-                moveQuick(idx, 1);
+                showTempSend(idx, vendor);
             }
         });
         sheetRow(g, "swap", "移动到其他厂商", null, true, new Runnable() {
@@ -3528,6 +3522,81 @@ public class TerminalActivity extends Activity {
                 showQuickList(vendor);
             }
         });
+        tail(list);
+    }
+
+    /** 临时改参数发送：改一份副本立刻发出去，不写回已保存的命令 */
+    private void showTempSend(final int idx, final String vendor) {
+        sheetGlass = false;
+        sheetCenter = true;
+        if (idx < 0 || idx >= quickCmds.size()) return;
+        final String[] e = quickCmds.get(idx);
+        LinearLayout list = openSheet("临时改参数发送", new Runnable() {
+            @Override
+            public void run() {
+                qcMenu(idx, vendor);
+            }
+        });
+        sheetDismissTo = new Runnable() {
+            @Override
+            public void run() {
+                showQuickList(vendor);
+            }
+        };
+        sheetHint(list, "改的是这一次发出去的副本，不会动到已保存的「"
+                + (e[1].length() == 0 ? qcFirstLine(e[2]) : e[1]) + "」");
+
+        final EditText body = field("改成这次要发的命令",
+                e[2].replace(QC_MULTI, '\n'));
+        body.setSingleLine(false);
+        body.setMinLines(3);
+        body.setMaxLines(8);
+        body.setGravity(Gravity.TOP | Gravity.START);
+        body.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.leftMargin = dp(12);
+        blp.rightMargin = dp(12);
+        blp.topMargin = dp(4);
+        list.addView(body, blp);
+
+        TextView note = label("换行就是多条命令，按顺序一条条发，每条后面自动补结尾符", 10, p.hint, false);
+        note.setLineSpacing(dp(3), 1f);
+        note.setPadding(dp(16), dp(8), dp(16), 0);
+        list.addView(note);
+
+        TextView send = new TextView(this);
+        send.setText("发送");
+        send.setTextSize(13.5f);
+        send.setTextColor(p.onAccent);
+        send.setTypeface(Typeface.DEFAULT_BOLD);
+        send.setGravity(Gravity.CENTER);
+        send.setBackground(Ui.tap(this, p, p.accent, 13));
+        send.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String t = joinQuickLines(body.getText().toString());
+                if (t.length() == 0) {
+                    toast("命令内容不能为空");
+                    return;
+                }
+                sheetDismissTo = null;
+                dismissSheet();
+                sendQuick(t);
+            }
+        });
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        slp.leftMargin = dp(12);
+        slp.rightMargin = dp(12);
+        slp.topMargin = dp(12);
+        list.addView(send, slp);
+
+        body.setFocusableInTouchMode(true);
+        body.requestFocus();
+        if (body.getText().length() > 0) body.setSelection(body.getText().length());
         tail(list);
     }
 
