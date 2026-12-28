@@ -1023,6 +1023,8 @@ public class MainActivity extends Activity {
 
     /** 日志页的滚动容器：删一条时原地重填，不再关掉整页重开（那样会闪一下） */
     private LinearLayout logsList;
+    /** 面板本身：加在它末尾的视图固定在底部，不跟内容一起滚 */
+    private LinearLayout sheetPanel;
     /** 当前层级："" = 分组首页（自动 / 手动），"a" / "m" = 对应列表 */
     private String logScope = "";
     /** 多选模式 + 已选条目（存时间戳） */
@@ -1801,8 +1803,32 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp2.leftMargin = dp(8);
         blp2.rightMargin = dp(8);
-        blp2.topMargin = dp(10);
-        panel.addView(btns, blp2);
+        blp2.topMargin = dp(8);
+        blp2.bottomMargin = dp(2);
+        // 按钮钉在面板底部，正文滚到哪它都在
+        View up = (View) panel.getParent();
+        final ScrollView sv = up instanceof ScrollView ? (ScrollView) up : findScroll(panel);
+        if (sheetPanel != null && sv != null) {
+            final int svMax = sv.getLayoutParams().height;
+            sheetPanel.addView(btns, blp2);
+            sv.getViewTreeObserver().addOnPreDrawListener(
+                    new android.view.ViewTreeObserver.OnPreDrawListener() {
+                        @Override
+                        public boolean onPreDraw() {
+                            android.view.ViewTreeObserver vto = sv.getViewTreeObserver();
+                            if (vto.isAlive()) vto.removeOnPreDrawListener(this);
+                            ViewGroup.LayoutParams lp = sv.getLayoutParams();
+                            int cap = Math.max(dp(120), svMax - dp(60));
+                            if (lp.height > cap) {
+                                lp.height = cap;
+                                sv.setLayoutParams(lp);
+                            }
+                            return true;
+                        }
+                    });
+        } else {
+            panel.addView(btns, blp2);
+        }
     }
 
     private static ScrollView findScroll(View v) {
@@ -1921,6 +1947,7 @@ public class MainActivity extends Activity {
         sv.setFillViewport(false);
         sv.setVerticalScrollBarEnabled(false);
         sv.addView(list);
+        sheetPanel = panel;
         int avail = host != null && host.getHeight() > 0
                 ? host.getHeight()
                 : (int) (getResources().getDisplayMetrics().heightPixels * 0.7f);

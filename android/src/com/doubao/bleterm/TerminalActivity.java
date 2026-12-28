@@ -1114,6 +1114,7 @@ public class TerminalActivity extends Activity {
         sv.addView(list);
         sheetScroll = sv;
         sheetList = list;
+        sheetPanel = panel;
 
         int avail = host != null && host.getHeight() > 0
                 ? host.getHeight()
@@ -4659,6 +4660,8 @@ public class TerminalActivity extends Activity {
     private View sheetView;
     private ScrollView sheetScroll;
     private LinearLayout sheetList;
+    /** 面板本身（竖向 LinearLayout）：加在它末尾的东西固定在底部，不跟内容滚 */
+    private LinearLayout sheetPanel;
 
     /** 宿主高度变了：按新可用高度重新给面板定高 */
     /** 面板要原地盖住键盘那条：键盘收起后主界面会变高，这里补上同高的底边距把它钉住 */
@@ -4711,6 +4714,7 @@ public class TerminalActivity extends Activity {
         }
         sheetScroll = null;
         sheetList = null;
+        sheetPanel = null;
         toolRowsBox = null;
         sheetFixedH = false;
         if (onlyRemove) {
@@ -6957,8 +6961,30 @@ public class TerminalActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp2.leftMargin = dp(10);
         blp2.rightMargin = dp(10);
-        blp2.topMargin = dp(10);
-        list.addView(btns, blp2);
+        blp2.topMargin = dp(8);
+        blp2.bottomMargin = dp(2);
+        // 三个按钮钉在面板底部：正文怎么滚都在，不用拖到最后
+        if (sheetPanel != null && sheetScroll != null) {
+            final int svMax = sheetScroll.getLayoutParams().height;
+            sheetPanel.addView(btns, blp2);
+            sheetScroll.getViewTreeObserver().addOnPreDrawListener(
+                    new android.view.ViewTreeObserver.OnPreDrawListener() {
+                        @Override
+                        public boolean onPreDraw() {
+                            android.view.ViewTreeObserver vto = sheetScroll.getViewTreeObserver();
+                            if (vto.isAlive()) vto.removeOnPreDrawListener(this);
+                            ViewGroup.LayoutParams lp = sheetScroll.getLayoutParams();
+                            int cap = Math.max(dp(120), svMax - dp(60));
+                            if (lp.height > cap) {
+                                lp.height = cap;
+                                sheetScroll.setLayoutParams(lp);
+                            }
+                            return true;
+                        }
+                    });
+        } else {
+            list.addView(btns, blp2);
+        }
 
         tail(list);
     }
