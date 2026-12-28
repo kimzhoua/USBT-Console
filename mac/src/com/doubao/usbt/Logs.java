@@ -24,6 +24,10 @@ public final class Logs {
     private long autoTs;
     private String autoDev = "";
     private final StringBuilder autoBuf = new StringBuilder();
+    /** 本次会话是否已写进过真实内容（只有文件头就丢弃，不留空记录）。 */
+    private boolean autoHasData;
+    /** 定时落盘，进程被杀时也不会丢掉开头那几屏。 */
+    private javax.swing.Timer autoTimer;
 
     public File dir() {
         File d = new File(Prefs.dataDir(), "logs");
@@ -131,19 +135,26 @@ public final class Logs {
         String fn = "auto_" + stamp.format(new Date(autoTs)) + ".txt";
         autoFile = new File(dir(), fn);
         autoBuf.setLength(0);
+        autoHasData = false;
         autoBuf.append("# USBT Console 会话记录\n# 开始 ").append(time(autoTs)).append('\n');
         if (autoDev.length() > 0) autoBuf.append("# 设备 ").append(autoDev).append('\n');
         autoBuf.append('\n');
         flushAuto();
+        if (autoTimer == null) {
+            autoTimer = new javax.swing.Timer(1200, e -> flushAuto());
+            autoTimer.setCoalesce(true);
+        }
+        autoTimer.start();
     }
 
     public void appendIn(String s) {
         if (autoFile == null || s == null || s.length() == 0) return;
         autoBuf.append(s);
+        autoHasData = true;
         if (autoBuf.length() > 32000) flushAuto();
     }
 
-    private void flushAuto() {
+    private synchronized void flushAuto() {
         if (autoFile == null || autoBuf.length() == 0) return;
         String chunk = autoBuf.toString();
         autoBuf.setLength(0);
@@ -152,13 +163,16 @@ public final class Logs {
 
     public void stopAuto() {
         if (autoFile == null) return;
+        if (autoTimer != null) autoTimer.stop();
         flushAuto();
         File f = autoFile;
         long ts = autoTs;
         String dev = autoDev;
+        boolean hasData = autoHasData;
         autoFile = null;
         autoDev = "";
-        if (!f.exists() || f.length() < 24) {
+        autoHasData = false;
+        if (!hasData || !f.exists()) {
             if (f.exists()) f.delete();
             return;
         }

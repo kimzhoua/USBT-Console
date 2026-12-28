@@ -573,6 +573,8 @@ public class Main extends JFrame {
         final String out = text;
         SwingUtilities.invokeLater(() -> {
             appendRx(out);
+            // 自动记录跟着屏幕走：收到什么就写什么，从会话第一个字节开始
+            logs.appendIn(Hex.clean(data));
             updateByteChip();
         });
     }
@@ -607,7 +609,12 @@ public class Main extends JFrame {
                 String line = parts[i];
                 byte[] data = termBytes(line, enter);
                 sendRaw(data);
-                if (own()) SwingUtilities.invokeLater(() -> appendTx(line + (enter ? endingPreview() : "")));
+                final String shown = line + (enter ? endingPreview() : "");
+                SwingUtilities.invokeLater(() -> {
+                    // 本地输入也进自动记录，用 « 标记，方便回看当时敲了什么
+                    logs.appendIn("\u2039 " + shown + "\n");
+                    if (own()) appendTx(shown);
+                });
                 if (i < parts.length - 1) {
                     try {
                         Thread.sleep(450);

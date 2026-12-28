@@ -11,14 +11,10 @@ Android 版 USBT Console 的桌面移植，界面 Java Swing，内置 Temurin 17
 - **设置**：编码（UTF-8 / GBK）、结尾符（无 / CR / LF / CRLF）、校验（不加 / CRC16 Modbus 小端 / CCITT 大端）、本地回显（接管本行）、自动记录、未连接提示、字号。
 - **链路**：USB 串口（jSerialComm，内置 macOS aarch64 原生库）与 BLE（SimpleJavaBLE，CoreBluetooth 后端，内置 macOS aarch64 原生库）。BLE 扫描周边设备，按 Nordic UART（6E400001…）优先识别收发通道，找不到则在服务里自动挑成对的写 / 通知特征值；通知退化为指示（indicate）订阅；写按 MTU 分片、无应答优先。
 
-## 界面
+## 变更记录
 
-v2.0 起整套 UI 改为 **Java Swing 全自绘**（`src/com/doubao/usbt/ui/`）：不依赖系统 LAF 绘制控件，Mac 与 Linux 渲染一致。
-
-- 深色主题：`Ui.installTheme()` 装 Metal + 自定义 `MetalTheme`，连 `JOptionPane` / 文件选择器 / 弹出菜单也是深色；标题栏通过 `NSRequiresAquaSystemAppearance=false` + `NSAppearanceNameDarkAqua` 强制深色。
-- 自绘组件：按钮（主 / 描边 / 浅底 / 危险 / 纯文字）、输入框、密码框、下拉、开关、状态胶囊、卡片、键帽、弹窗基类 `Sheet`、浮层提示 `Toast`。
-- 布局：主窗口为「品牌栏 + 状态胶囊 + 工具入口 / 连接卡片 / 终端卡片 / 快捷键与输入行」，弹窗统一标题 + 内容 + 底部按钮三段式。
-- 字体：`PingFang SC` / `SF Mono` 优先，逐级回退到 `Dialog` / `Monospaced`。
+- **2.0.1** — 修复 2.0.0 界面重构时丢失的自动记录写入：现在设备输出从会话第一个字节起就写进日志，本地发送的命令以 `‹` 前缀一并记录；缓冲区每 1.2 秒落盘，进程被杀也不丢开头；只有文件头没有正文的空会话不再生成空记录。
+- **2.0.0** — 界面重构为全自绘深色 UI。
 
 ## 使用
 

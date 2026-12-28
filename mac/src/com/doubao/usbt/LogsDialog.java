@@ -30,7 +30,7 @@ public class LogsDialog extends Sheet {
         this.logs = main.logs;
         setBody(body());
         JPanel f = footer();
-        footerLeft().add(hint("自动记录与手动保存各保留最近 100 份"));
+        footerLeft().add(hint("自动记录完整保存整段会话，不受终端 6 万字符上限影响；各保留最近 100 份"));
         Btn close = new Btn("关闭", Btn.Variant.GHOST).height(34).padX(20);
         close.addActionListener(e -> dispose());
         Btn saveNow = new Btn("保存当前屏幕", Icons.Kind.DOC, Btn.Variant.PRIMARY).height(34).padX(14);
