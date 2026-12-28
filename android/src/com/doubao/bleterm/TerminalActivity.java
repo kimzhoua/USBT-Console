@@ -4082,7 +4082,7 @@ public class TerminalActivity extends Activity {
             if (c == 0x1B) {
                 int k = skipEscapeAt(s, i);
                 if (k < 0) return i;                       // 转义序列被拆包，等下一包补全
-                if (s.charAt(i + 1) == '[' && s.charAt(k) == 'K') eraseToLineEnd();   // 擦到行尾
+                applyEscape(s, i, k);
                 i = k;
                 continue;
             }
@@ -4203,6 +4203,124 @@ public class TerminalActivity extends Activity {
     }
 
     /** 不完整 ANSI 序列返回 -1，等下一包补全 */
+    /**
+     * 处理 CSI 序列：设备重画一行时常用「光标左移 / 上移 + 重写」，只顾着写字不跟着挪光标，
+     * 回显就会一行行往下叠（按 ↑ 调历史命令最明显）。
+     */
+    private void applyEscape(String s, int i, int k) {
+        if (s.charAt(i + 1) != '[') return;
+        char fin = s.charAt(k);
+        String body = s.substring(i + 2, k);
+        int n = 0;                        // 没有参数就是 0：ESC[K 默认擦到行尾，不能当成 1
+        int semi = body.indexOf(';');
+        String p0 = semi >= 0 ? body.substring(0, semi) : body;
+        try {
+            if (p0.trim().length() > 0) n = Integer.parseInt(p0.trim());
+        } catch (Throwable ignore) {
+        }
+        int step = Math.max(1, n);
+        switch (fin) {
+            case 'A':               // 上移
+                moveCaretLine(-step);
+                break;
+            case 'B':               // 下移
+                moveCaretLine(step);
+                break;
+            case 'C': {             // 右移
+                int end = lineEndOf(caretPos);
+                caretPos = Math.min(end, caretPos + step);
+                break;
+            }
+            case 'D': {             // 左移（回声重画全靠它回到行首）
+                int start = lineStartOf(caretPos);
+                caretPos = Math.max(start, caretPos - step);
+                break;
+            }
+            case 'E':               // 到下面第 n 行行首
+                moveCaretLine(step);
+                caretPos = lineStartOf(caretPos);
+                break;
+            case 'F':               // 到上面第 n 行行首
+                moveCaretLine(-step);
+                caretPos = lineStartOf(caretPos);
+                break;
+            case 'G':               // 定位到本行第 n 列
+                caretPos = Math.min(lineEndOf(caretPos), lineStartOf(caretPos) + step - 1);
+                break;
+            case 'K':               // 擦行：0/缺省 擦到行尾，1 擦到行首，2 整行
+                eraseLine(n >= 2 ? 2 : (n == 1 ? 1 : 0));
+                break;
+            case 'J':               // 擦屏
+                eraseDisplay(n >= 2 ? 2 : (n == 1 ? 1 : 0));
+                break;
+            default:
+                break;              // H/f 这种绝对定位在带滚动的缓冲里没有意义，忽略
+        }
+    }
+
+    private int lineStartOf(int pos) {
+        int k = screen.lastIndexOf("\n", Math.max(0, pos - 1));
+        return k + 1;
+    }
+
+    private int lineEndOf(int pos) {
+        int k = screen.indexOf("\n", Math.max(0, pos));
+        return k < 0 ? screen.length() : k;
+    }
+
+    /** 光标上下挪 n 行，尽量保持原来的列 */
+    private void moveCaretLine(int delta) {
+        int col = caretPos - lineStartOf(caretPos);
+        int p = caretPos;
+        if (delta < 0) {
+            for (int t = 0; t < -delta; t++) {
+                int start = lineStartOf(p);
+                if (start <= 0) break;
+                p = lineStartOf(start - 1);
+            }
+        } else {
+            for (int t = 0; t < delta; t++) {
+                int end = lineEndOf(p);
+                if (end >= screen.length()) break;
+                p = end + 1;
+            }
+        }
+        int start = lineStartOf(p);
+        caretPos = Math.min(lineEndOf(p), start + col);
+    }
+
+    /** ESC[K：0 擦到行尾，1 擦到行首（补空格），2 整行清掉 */
+    private void eraseLine(int mode) {
+        int start = lineStartOf(caretPos);
+        int end = lineEndOf(caretPos);
+        if (mode == 2) {
+            screen.delete(start, end);
+            caretPos = start;
+        } else if (mode == 1) {
+            for (int p = start; p < caretPos && p < screen.length(); p++) {
+                if (screen.charAt(p) != '\n') screen.setCharAt(p, ' ');
+            }
+        } else {
+            if (end > caretPos) screen.delete(caretPos, end);
+        }
+    }
+
+    /** ESC[J：0 从光标擦到屏幕末尾，1 从开头擦到光标，2 全部清空 */
+    private void eraseDisplay(int mode) {
+        if (mode == 2) {
+            screen.setLength(0);
+            caretPos = 0;
+            ownStart = -1;
+        } else if (mode == 1) {
+            for (int p = 0; p < caretPos && p < screen.length(); p++) {
+                if (screen.charAt(p) != '\n') screen.setCharAt(p, ' ');
+            }
+        } else if (caretPos < screen.length()) {
+            screen.delete(caretPos, screen.length());
+        }
+        trimScreen();
+    }
+
     private int skipEscapeAt(String s, int i) {
         if (i + 1 >= s.length()) return -1;
         char n = s.charAt(i + 1);
