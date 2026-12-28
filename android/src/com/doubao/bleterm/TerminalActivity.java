@@ -6068,39 +6068,103 @@ public class TerminalActivity extends Activity {
         tail(list);
     }
 
+    /** 日志页能占的最大高度：删完变短时要按它收窄，不能一直挂着原来的高度 */
+    private int logsListMax;
+
     private void showLogsSheet() {
         sheetGlass = false;
         adoptOrphanAutoLogs();
-        final List<String[]> idx = logIndex();
+        openSheet("日志记录", new Runnable() {
+            @Override
+            public void run() {
+                showSheet();
+            }
+        });
+        logsListMax = sheetScroll != null ? sheetScroll.getLayoutParams().height : 0;
+        fillLogSheet();
+    }
+
+    private void fillLogSheet() {
+        if (sheetList == null) return;
+        sheetList.removeAllViews();
+        List<String[]> idx = logIndex();
+        if (idx.isEmpty()) {
+            sheetList.addView(emptyState("doc", "还没有日志",
+                    "连上设备后这里会自动记一份；\n也可以在设置里点「保存日志」存当前屏幕"));
+            tail(sheetList);
+            clampLogSheet();
+            return;
+        }
         List<String[]> autos = new ArrayList<String[]>();
         List<String[]> mans = new ArrayList<String[]>();
         for (String[] e : idx) {
             if (isAutoEntry(e)) autos.add(e);
             else mans.add(e);
         }
-        LinearLayout list = openSheet("日志记录", new Runnable() {
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(12), dp(2), dp(6), dp(8));
+        TextView hint = label("上面是自动记的，下面是你手动存的", 10.5f, p.hint, false);
+        bar.addView(hint, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView purge = label("全部删除", 11f, p.danger, true);
+        purge.setPadding(dp(10), dp(6), dp(10), dp(6));
+        purge.setBackground(Ui.tap(this, p, fieldBg(), 12));
+        purge.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void run() {
-                showSheet();
+            public void onClick(View v) {
+                showPurgeSheet();
             }
         });
-
-        if (idx.isEmpty()) {
-            list.addView(emptyState("doc", "还没有日志",
-                    "连上设备后这里会自动记一份；\n也可以在设置里点「保存日志」存当前屏幕"));
-            return;
-        }
-        sheetHint(list, "上面是每连一次自动记的，下面是你手动存的；都能预览、分享、导出");
+        bar.addView(purge);
+        sheetList.addView(bar);
 
         if (!autos.isEmpty()) {
-            list.addView(sectionLabel("自动记录 · 每次连上设备自动存一份"));
-            for (String[] e : autos) list.addView(logRow(e[0], e[1], e[2], true), logRowLp());
+            sheetList.addView(sectionLabel("自动记录 · 每次连上设备自动存一份"));
+            for (String[] e : autos) sheetList.addView(logRow(e[0], e[1], e[2], true), logRowLp());
         }
         if (!mans.isEmpty()) {
-            list.addView(sectionLabel("手动保存 · 点「保存日志」才有"));
-            for (String[] e : mans) list.addView(logRow(e[0], e[1], e[2], false), logRowLp());
+            sheetList.addView(sectionLabel("手动保存 · 点「保存日志」才有"));
+            for (String[] e : mans) sheetList.addView(logRow(e[0], e[1], e[2], false), logRowLp());
         }
-        tail(list);
+        tail(sheetList);
+        clampLogSheet();
+    }
+
+    /** 删一条就地重填，别把整张面板拆了重建（拆建之间会闪一帧空白） */
+    private void refreshLogSheet() {
+        if (sheetList == null || sheetView == null) {
+            showLogsSheet();
+            return;
+        }
+        adoptOrphanAutoLogs();
+        fillLogSheet();
+    }
+
+    private void clampLogSheet() {
+        if (sheetScroll == null || sheetList == null) return;
+        final int maxH = logsListMax > 0 ? logsListMax
+                : Math.max(dp(120), sheetScroll.getLayoutParams().height);
+        ViewGroup.LayoutParams lp = sheetScroll.getLayoutParams();
+        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+        sheetScroll.setLayoutParams(lp);
+        sheetList.getViewTreeObserver().addOnPreDrawListener(
+                new android.view.ViewTreeObserver.OnPreDrawListener() {
+                    @Override
+                    public boolean onPreDraw() {
+                        android.view.ViewTreeObserver vto = sheetList.getViewTreeObserver();
+                        if (vto.isAlive()) vto.removeOnPreDrawListener(this);
+                        int h = sheetList.getHeight();
+                        if (h > 0) {
+                            ViewGroup.LayoutParams l = sheetScroll.getLayoutParams();
+                            l.height = Math.min(h, maxH);
+                            sheetScroll.setLayoutParams(l);
+                        }
+                        return true;
+                    }
+                });
     }
 
     private TextView sectionLabel(String t) {
@@ -6108,6 +6172,178 @@ public class TerminalActivity extends Activity {
         v.setLetterSpacing(0.05f);
         v.setPadding(dp(16), dp(12), dp(16), dp(2));
         return v;
+    }
+
+    // ---------- 全部删除 ----------
+
+    private int[] logCounts() {
+        int a = 0, m = 0;
+        for (String[] e : logIndex()) {
+            if (isAutoEntry(e)) a++;
+            else m++;
+        }
+        return new int[]{a, m};
+    }
+
+    private void showPurgeSheet() {
+        if (!(sheetView instanceof FrameLayout)) return;
+        final FrameLayout wrap = (FrameLayout) sheetView;
+        final FrameLayout layer = new FrameLayout(this);
+        // 面板自带 elevation 14，遮罩层必须压过它，否则确认卡片会被盖住
+        if (Build.VERSION.SDK_INT >= 21) layer.setElevation(dp(30));
+        View scrim = new View(this);
+        scrim.setBackgroundColor(p.scrim);
+        scrim.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                wrap.removeView(layer);
+            }
+        });
+        layer.addView(scrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        final LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.box(this, p.card, 22, p.line));
+        card.setPadding(dp(16), dp(16), dp(16), dp(12));
+        if (Build.VERSION.SDK_INT >= 21) card.setElevation(dp(14));
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.gravity = Gravity.CENTER;
+        clp.leftMargin = dp(18);
+        clp.rightMargin = dp(18);
+        layer.addView(card, clp);
+        wrap.addView(layer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        purgeChoose(card, wrap, layer);
+    }
+
+    private void purgeChoose(final LinearLayout card, final FrameLayout wrap, final FrameLayout layer) {
+        card.removeAllViews();
+        int[] n = logCounts();
+        TextView t = label("删除日志", 15f, p.text, true);
+        card.addView(t);
+        TextView sub = label("先选一类。删掉就找不回来了。", 11.5f, p.sub, false);
+        sub.setPadding(0, dp(5), 0, dp(10));
+        card.addView(sub);
+        card.addView(purgeRow("自动记录的日志", n[0] + " 条", p.text, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                purgeConfirm(card, wrap, layer, "a");
+            }
+        }));
+        card.addView(purgeRow("手动保存的日志", n[1] + " 条", p.text, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                purgeConfirm(card, wrap, layer, "m");
+            }
+        }));
+        card.addView(purgeRow("全部日志", (n[0] + n[1]) + " 条", p.danger, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                purgeConfirm(card, wrap, layer, "all");
+            }
+        }));
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        blp.topMargin = dp(12);
+        card.addView(btns, blp);
+        btns.addView(flatBtn("取消", p.text, fieldBg(), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                wrap.removeView(layer);
+            }
+        }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void purgeConfirm(final LinearLayout card, final FrameLayout wrap, final FrameLayout layer,
+                              final String scope) {
+        card.removeAllViews();
+        int[] n = logCounts();
+        final int count = "a".equals(scope) ? n[0] : ("m".equals(scope) ? n[1] : n[0] + n[1]);
+        String what = "a".equals(scope) ? "自动记录的日志"
+                : ("m".equals(scope) ? "手动保存的日志" : "全部日志");
+        card.addView(label("确定删除？", 15f, p.text, true));
+        TextView sub = label("将删除 " + count + " 条" + what + "，删掉后无法恢复。", 11.5f, p.sub, false);
+        sub.setLineSpacing(dp(3), 1f);
+        sub.setPadding(0, dp(6), 0, dp(12));
+        card.addView(sub);
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        card.addView(btns, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
+        btns.addView(flatBtn("取消", p.text, fieldBg(), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                purgeChoose(card, wrap, layer);
+            }
+        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        LinearLayout.LayoutParams okp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        okp.leftMargin = dp(10);
+        btns.addView(flatBtn("删除", 0xFFFFFFFF, p.danger, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int gone = purgeByScope(scope);
+                wrap.removeView(layer);
+                refreshLogSheet();
+                toast("已删除 " + gone + " 条日志");
+            }
+        }), okp);
+    }
+
+    private LinearLayout purgeRow(String name, String count, int color, View.OnClickListener l) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), 0, dp(14), 0);
+        row.setBackground(Ui.tap(this, p, fieldBg(), 14));
+        row.setOnClickListener(l);
+        row.addView(label(name, 13f, color, true), new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(label(count, 11.5f, p.hint, false));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        lp.topMargin = dp(8);
+        row.setLayoutParams(lp);
+        return row;
+    }
+
+    private TextView flatBtn(String text, int color, int bg, View.OnClickListener l) {
+        TextView b = new TextView(this);
+        b.setText(text);
+        b.setTextSize(13.5f);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setGravity(Gravity.CENTER);
+        b.setTextColor(color);
+        b.setBackground(Ui.tap(this, p, bg, 13));
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private int purgeByScope(String scope) {
+        List<String[]> idx = logIndex();
+        List<String[]> keep = new ArrayList<String[]>();
+        int gone = 0;
+        for (String[] e : idx) {
+            boolean auto = isAutoEntry(e);
+            boolean hit = "all".equals(scope) || (auto ? "a".equals(scope) : "m".equals(scope));
+            if (hit) {
+                try {
+                    File f = new File(logDir(), e.length > 2 ? e[2] : logFileName(e[0]));
+                    if (f.exists()) f.delete();
+                } catch (Throwable ignore) {
+                }
+                gone++;
+            } else {
+                keep.add(e);
+            }
+        }
+        writeLogIndex(keep);
+        return gone;
     }
 
     private LinearLayout.LayoutParams logRowLp() {
@@ -6164,7 +6400,8 @@ public class TerminalActivity extends Activity {
         });
         row.addView(share, new LinearLayout.LayoutParams(dp(32), dp(32)));
 
-        FrameLayout del = miniBtn("trash", p.hint, 32);
+        FrameLayout del = miniBtn("trash", p.sub, 32);
+        del.setBackground(Ui.tap(this, p, p.press, 12));
         del.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -6179,7 +6416,7 @@ public class TerminalActivity extends Activity {
                 }
                 writeLogIndex(cur);
                 toast("已删除");
-                showLogsSheet();
+                refreshLogSheet();
             }
         });
         row.addView(del, new LinearLayout.LayoutParams(dp(32), dp(32)));
