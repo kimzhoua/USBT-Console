@@ -2989,7 +2989,7 @@ public class TerminalActivity extends Activity {
         for (int i = 0; i < quickCmds.size(); i++) {
             final String[] e = quickCmds.get(i);
             if (!e[0].equals(vendor)) continue;
-            String title = e[1].length() == 0 ? e[2] : e[1];
+            String title = e[1].length() == 0 ? qcFirstLine(e[2]) : e[1];
             if (query.length() > 0
                     && !title.toLowerCase().contains(query)
                     && !e[2].toLowerCase().contains(query)) continue;
@@ -3027,7 +3027,7 @@ public class TerminalActivity extends Activity {
                     return;
                 }
                 sendQuick(e[2]);
-                toast("已发送：" + (e[1].length() == 0 ? e[2] : e[1]));
+                toast("已发送：" + (e[1].length() == 0 ? qcFirstLine(e[2]) : e[1]));
             }
 
             @Override
@@ -3069,7 +3069,7 @@ public class TerminalActivity extends Activity {
 
     /** 网格里的一个方框：一行 4 个；点=发送、长按=拖动排序、双击=菜单（手势由 QcGrid 统一处理） */
     private View qcCell(final String[] e) {
-        String titleText = e[1].length() == 0 ? e[2] : e[1];
+        String titleText = e[1].length() == 0 ? qcFirstLine(e[2]) : e[1];
         boolean same = e[2].trim().equalsIgnoreCase(titleText.trim());
 
         LinearLayout cell = new LinearLayout(this);
@@ -3104,7 +3104,7 @@ public class TerminalActivity extends Activity {
         });
 
         if (!same) {
-            TextView cmd = label(e[2].replace(QC_MULTI, ' '), 7.5f, p.hint, false);
+            TextView cmd = label(e[2].replace(QC_MULTI, '\u23ce'), 7.5f, p.hint, false);
             cmd.setTypeface(Typeface.MONOSPACE);
             cmd.setGravity(Gravity.CENTER);
             cmd.setSingleLine(true);
@@ -3483,7 +3483,7 @@ public class TerminalActivity extends Activity {
                 showQuickList(vendor);
             }
         };
-        sheetHint(list, (e[1].length() == 0 ? e[2] : e[1]));
+        sheetHint(list, (e[1].length() == 0 ? qcFirstLine(e[2]) : e[1]));
 
         LinearLayout g = sheetGroup(list, "");
         sheetRow(g, "bolt", "立即发送", null, true, new Runnable() {
@@ -3819,8 +3819,15 @@ public class TerminalActivity extends Activity {
         nlp.rightMargin = dp(12);
         list.addView(name, nlp);
 
-        final EditText body = field("命令内容，例如 display version",
-                isNew ? "" : quickCmds.get(idx)[2]);
+        final EditText body = field("命令内容，一行一条，例如 display version",
+                isNew ? "" : quickCmds.get(idx)[2].replace(QC_MULTI, '\n'));
+        body.setSingleLine(false);            // 一行一条命令：发送时按行依次下发
+        body.setMinLines(2);
+        body.setMaxLines(6);
+        body.setGravity(Gravity.TOP | Gravity.START);
+        body.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.leftMargin = dp(12);
@@ -3828,7 +3835,9 @@ public class TerminalActivity extends Activity {
         blp.topMargin = dp(10);
         list.addView(body, blp);
 
-        TextView note = label("命令会原样发给设备，结尾符（" + termName() + "）自动补在后面", 10, p.hint, false);
+        TextView note = label("一行一条命令，按顺序一条条发（间隔约 0.45 秒）；结尾符（"
+                + termName() + "）每条后面自动补", 10, p.hint, false);
+        note.setLineSpacing(dp(3), 1f);
         note.setPadding(dp(16), dp(8), dp(16), 0);
         list.addView(note);
 
@@ -3842,7 +3851,7 @@ public class TerminalActivity extends Activity {
         save.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                String t = body.getText().toString().trim();
+                String t = joinQuickLines(body.getText().toString());
                 if (t.length() == 0) {
                     toast("命令内容不能为空");
                     return;
@@ -3890,6 +3899,25 @@ public class TerminalActivity extends Activity {
                 if (im != null) im.showSoftInput(body, InputMethodManager.SHOW_IMPLICIT);
             }
         }, 220);
+    }
+
+    /** 把编辑框里的多行折成「\u0003 分隔」的单串，空行丢掉 */
+    private static String joinQuickLines(String raw) {
+        StringBuilder b = new StringBuilder();
+        for (String line : String.valueOf(raw).split("[\\r\\n]+")) {
+            String l = line.trim();
+            if (l.length() == 0) continue;
+            if (b.length() > 0) b.append(QC_MULTI);
+            b.append(l);
+        }
+        return b.toString();
+    }
+
+    /** 多行命令在列表里只显示第一条，别把整串都摊出来 */
+    private static String qcFirstLine(String cmd) {
+        if (cmd == null) return "";
+        int k = cmd.indexOf(QC_MULTI);
+        return k < 0 ? cmd : cmd.substring(0, k);
     }
 
     private void sendQuick(String text) {
