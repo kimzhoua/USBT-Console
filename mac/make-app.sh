@@ -8,7 +8,7 @@ JDK=/home/user/toolchain/jdk-17.0.10+7
 export PATH="$JDK/bin:$PATH"
 
 APP="USBT Console.app"
-VERSION="2.1.0"
+VERSION="2.1.1"
 JRE_DIR=$(ls -d build/jre/jdk-*-jre 2>/dev/null | head -1)
 
 echo "[1/5] 编译 Java 源码"
@@ -51,6 +51,8 @@ cat > "build/$APP/Contents/Info.plist" <<PLIST
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>LSMinimumSystemVersion</key><string>11.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+	<key>NSBluetoothAlwaysUsageDescription</key><string>用于扫描并连接 BLE 串口适配器（Nordic UART 等），把手机端的蓝牙终端接到这台 Mac</string>
+	<key>NSBluetoothPeripheralUsageDescription</key><string>用于扫描并连接 BLE 串口适配器（Nordic UART 等）</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSRequiresAquaSystemAppearance</key><false/>
 </dict>

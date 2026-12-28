@@ -43,6 +43,11 @@ public class Main extends JFrame {
 
     public Main() {
         super("USBT Console");
+        // 兜底：任何没被接住的异常都落到 crash.log，别只剩一个闪退
+        Thread.setDefaultUncaughtExceptionHandler((th, t) -> {
+            logCrash("线程 " + th.getName(), t);
+            System.err.println("未捕获异常：" + t);
+        });
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setMinimumSize(new Dimension(1040, 660));
         setSize(new Dimension(1180, 780));
@@ -771,7 +776,32 @@ public class Main extends JFrame {
     // ================= 面板入口 =================
 
     private void openBle() {
-        new BleDialog(this).setVisible(true);
+        try {
+            new BleDialog(this).setVisible(true);
+        } catch (Throwable t) {
+            // 蓝牙初始化牵扯系统权限，出问题别让窗口直接没：把原因弹出来，同时记一份日志
+            logCrash("打开 BLE 设备面板", t);
+            String msg = String.valueOf(t);
+            JOptionPane.showMessageDialog(this,
+                    "蓝牙不可用：\n" + msg
+                            + "\n\n如果是首次使用，请到「系统设置 → 隐私与安全性 → 蓝牙」里给 USBT Console 授权后重开。",
+                    "BLE 设备", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    /** 意外异常写进 ~/Library/Application Support/USBT Console/crash.log，方便回查 */
+    public static void logCrash(String where, Throwable t) {
+        try {
+            java.io.File dir = Prefs.dataDir();
+            if (!dir.exists()) dir.mkdirs();
+            java.io.File f = new java.io.File(dir, "crash.log");
+            java.io.PrintWriter w = new java.io.PrintWriter(
+                    new java.io.FileWriter(f, true));
+            w.println("=== " + new java.util.Date() + "  " + where);
+            t.printStackTrace(w);
+            w.close();
+        } catch (Throwable ignored) {
+        }
     }
 
     private void openQuick() {
