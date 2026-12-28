@@ -1608,6 +1608,13 @@ public class TerminalActivity extends Activity {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     dismissSheet();
                     sendRaw(new byte[]{(byte) code});
+                    // 控制字符发完、卡片收起后，把输入法再叫回来，直接接着敲命令
+                    ui.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (sheetView == null) focusInput();
+                        }
+                    }, 180);
                 }
             });
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
