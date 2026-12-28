@@ -1239,6 +1239,8 @@ public class MainActivity extends Activity {
         if (!(settingsView instanceof FrameLayout)) return;
         final FrameLayout wrap = (FrameLayout) settingsView;
         final FrameLayout layer = new FrameLayout(this);
+        // 日志面板本身带 elevation，光靠后加进来压不住它，得把这一层的 elevation 提上去
+        if (Build.VERSION.SDK_INT >= 21) layer.setElevation(dp(30));
         View scrim = new View(this);
         scrim.setBackgroundColor(p.scrim);
         scrim.setOnClickListener(new View.OnClickListener() {
