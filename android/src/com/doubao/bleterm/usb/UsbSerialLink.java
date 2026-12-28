@@ -45,8 +45,8 @@ public class UsbSerialLink implements Link {
     private volatile boolean connected;
     private volatile boolean closed;
     private Thread reader;
-    /** 收发共用一条连接，底层的 bulkTransfer 别并发调，容易互相顶掉 */
-    private final Object ioLock = new Object();
+    /** 发送串行化用；读取绝不能等这把锁，否则芯片 32 字节缓冲会溢出丢字节 */
+    private final Object outLock = new Object();
 
     public UsbSerialLink(Context c, UsbDevice d, int baud, Listener l) {
         this.ctx = c.getApplicationContext();
@@ -407,29 +407,45 @@ public class UsbSerialLink implements Link {
         reader = new Thread(new Runnable() {
             @Override
             public void run() {
-                byte[] buf = new byte[8192];
                 int pkt = epIn.getMaxPacketSize();
-                java.io.ByteArrayOutputStream acc = new java.io.ByteArrayOutputStream(4096);
+                if (pkt <= 0) pkt = 32;
+                // 一次只申请一包的量（CH340 是 32 字节）。
+                // 以前一次要 8192 字节：9600 波特下要 8 秒才凑满，超时（URB 被取消）时
+                // 内核里已经收到的半截数据会被整段丢弃 —— 屏幕和日志同时缺那一段字就是这么来的。
+                final int rd = pkt > 64 ? 64 : pkt;
+                byte[] buf = new byte[rd];
+                java.io.ByteArrayOutputStream acc = new java.io.ByteArrayOutputStream(2048);
                 long lastPost = 0;
+                int errs = 0;
+                try {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO);
+                } catch (Throwable ignore) {
+                }
                 while (!closed) {
                     int n;
                     try {
-                        synchronized (ioLock) {
-                            n = conn.bulkTransfer(epIn, buf, buf.length, 120);
-                        }
+                        n = conn.bulkTransfer(epIn, buf, rd, 250);
+                        errs = 0;
                     } catch (Throwable e) {
-                        break;
+                        if (closed) break;
+                        errs++;
+                        if (errs == 1) postState("error", "USB 读取异常，正在重试：" + msg(e));
+                        if (errs > 200) break;
+                        try {
+                            Thread.sleep(20);
+                        } catch (InterruptedException ie) {
+                            break;
+                        }
+                        continue;
                     }
                     if (n > 0) {
-                        if (kind == KIND_FTDI && n > 2) {
-                            n = ftdiFilter(buf, n, pkt);
-                        }
+                        if (kind == KIND_FTDI && n > 2) n = ftdiFilter(buf, n, pkt);
                         if (n > 0) acc.write(buf, 0, n);
                     }
-                    // 攒一小把再交给界面：9600 波特下每 32 字节一包，逐包上屏会把主线程压死
+                    // 攒一小把再交给界面，减少主线程重绘次数
                     long now = SystemClock.uptimeMillis();
                     int size = acc.size();
-                    if (size > 0 && (n <= 0 || size >= 1024 || now - lastPost >= 20)) {
+                    if (size > 0 && (n <= 0 || size >= 512 || now - lastPost >= 15)) {
                         byte[] outd = acc.toByteArray();
                         acc.reset();
                         lastPost = now;
@@ -470,7 +486,7 @@ public class UsbSerialLink implements Link {
             byte[] part = new byte[len];
             System.arraycopy(data, off, part, 0, len);
             int n;
-            synchronized (ioLock) {
+            synchronized (outLock) {
                 n = conn.bulkTransfer(epOut, part, len, 2000);
             }
             if (n <= 0) {
@@ -485,6 +501,15 @@ public class UsbSerialLink implements Link {
     public void close() {
         closed = true;
         connected = false;
+        // 先把读线程停干净，再关连接：两个读线程同时读同一个设备会互相抢包，抢不到的包就没了
+        Thread t = reader;
+        reader = null;
+        if (t != null && t != Thread.currentThread()) {
+            try {
+                t.join(400);
+            } catch (Throwable ignore) {
+            }
+        }
         try {
             if (conn != null) {
                 for (UsbInterface it : claimed) {
@@ -501,7 +526,7 @@ public class UsbSerialLink implements Link {
         } catch (Throwable ignore) {
         }
         conn = null;
-        if (reader != null) reader = null;
+        claimed.clear();
     }
 
     /** 列出当前插着的、认识的串口设备 */
