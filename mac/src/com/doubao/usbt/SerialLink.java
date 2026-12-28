@@ -65,9 +65,11 @@ public class SerialLink implements Link {
         public void run() {
             InputStream in = port.getInputStream();
             byte[] buf = new byte[1024];
+            int errs = 0;
             while (open) {
                 try {
                     int n = in.read(buf);
+                    errs = 0;
                     if (n > 0) {
                         byte[] copy = new byte[n];
                         System.arraycopy(buf, 0, copy, 0, n);
@@ -76,8 +78,17 @@ public class SerialLink implements Link {
                         break;
                     }
                 } catch (Throwable e) {
-                    if (open) listener.onState("error", e.getMessage());
-                    break;
+                    if (!open) break;
+                    // 偶发读异常不该直接判死：重试几次，真断了再报
+                    if (++errs > 200) {
+                        listener.onState("error", e.getMessage());
+                        break;
+                    }
+                    try {
+                        Thread.sleep(20);
+                    } catch (InterruptedException ie) {
+                        break;
+                    }
                 }
             }
             open = false;

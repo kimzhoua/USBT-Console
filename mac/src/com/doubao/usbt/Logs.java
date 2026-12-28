@@ -258,6 +258,34 @@ public final class Logs {
         writeIndex(idx);
     }
 
+    /** 按范围删日志：a=自动、m=手动、all=全部；返回删掉的条数 */
+    public int purge(String scope) {
+        List<String[]> idx = index();
+        List<String[]> keep = new ArrayList<String[]>();
+        int gone = 0;
+        for (String[] e : idx) {
+            boolean auto = isAuto(e);
+            boolean hit = "all".equals(scope) || (auto ? "a".equals(scope) : "m".equals(scope));
+            if (hit) {
+                dropFile(e);
+                gone++;
+            } else {
+                keep.add(e);
+            }
+        }
+        writeIndex(keep);
+        return gone;
+    }
+
+    public int[] counts() {
+        int a = 0, m = 0;
+        for (String[] e : index()) {
+            if (isAuto(e)) a++;
+            else m++;
+        }
+        return new int[]{a, m};
+    }
+
     public String sizeText(long n) {
         if (n < 1024) return n + " B";
         if (n < 1024 * 1024) return String.format(Locale.CHINA, "%.1f KB", n / 1024f);

@@ -613,7 +613,10 @@ public class Main extends JFrame {
                 SwingUtilities.invokeLater(() -> {
                     // 本地输入也进自动记录，用 « 标记，方便回看当时敲了什么
                     logs.appendIn("\u2039 " + shown + "\n");
-                    if (own()) appendTx(shown);
+                    if (own()) {
+                        appendTx(shown);
+                        echoAhead(line);          // 设备会把这行回声回来，登记好等着抵消
+                    }
                 });
                 if (i < parts.length - 1) {
                     try {
@@ -689,8 +692,31 @@ public class Main extends JFrame {
         }
     }
 
+    /** 待抵消的本地回显：设备把刚发出去的命令回显回来时逐字吃掉，免得屏幕上出现两遍 */
+    private final StringBuilder echoPending = new StringBuilder();
+    private long echoPendingAt;
+
+    private void echoAhead(String s) {
+        if (s == null || s.isEmpty()) return;
+        echoPending.setLength(0);
+        echoPending.append(s);
+        echoPendingAt = System.currentTimeMillis();
+    }
+
     void appendRx(String text) {
-        appendText(text);
+        if (text == null || text.isEmpty()) return;
+        if (echoPending.length() > 0 && System.currentTimeMillis() - echoPendingAt > 2500) {
+            echoPending.setLength(0);            // 设备压根不回显，作废，别去吃后面的真输出
+        }
+        int i = 0;
+        while (i < text.length() && echoPending.length() > 0
+                && text.charAt(i) == echoPending.charAt(0)) {
+            echoPending.deleteCharAt(0);
+            i++;
+        }
+        if (echoPending.length() > 0 && i < text.length()) echoPending.setLength(0);
+        String rest = text.substring(i);
+        if (!rest.isEmpty()) appendText(rest);
     }
 
     void appendTx(String text) {

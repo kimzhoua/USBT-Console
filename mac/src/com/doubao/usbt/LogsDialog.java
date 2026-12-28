@@ -33,9 +33,12 @@ public class LogsDialog extends Sheet {
         footerLeft().add(hint("自动记录完整保存整段会话，不受终端 6 万字符上限影响；各保留最近 100 份"));
         Btn close = new Btn("关闭", Btn.Variant.GHOST).height(34).padX(20);
         close.addActionListener(e -> dispose());
+        Btn purge = new Btn("全部删除", Icons.Kind.TRASH, Btn.Variant.DANGER).height(34).padX(14);
+        purge.addActionListener(e -> purgeAll());
         Btn saveNow = new Btn("保存当前屏幕", Icons.Kind.DOC, Btn.Variant.PRIMARY).height(34).padX(14);
         saveNow.addActionListener(e -> saveNow());
         f.add(saveNow);
+        f.add(purge);
         f.add(close);
         refresh();
     }
@@ -149,10 +152,41 @@ public class LogsDialog extends Sheet {
             if (logs.isAuto(e)) autoModel.addElement(e);
             else manModel.addElement(e);
         }
+        updateCounts();
+    }
+
+    private void updateCounts() {
         autoCount.setText("· " + autoModel.size());
         manCount.setText("· " + manModel.size());
         emptyAuto.setVisible(autoModel.isEmpty());
         emptyMan.setVisible(manModel.isEmpty());
+    }
+
+    /** 全部删除：先选范围，再确认一次 */
+    private void purgeAll() {
+        int[] n = logs.counts();
+        if (n[0] + n[1] == 0) {
+            Toast.show(this, "没有日志可删");
+            return;
+        }
+        Object[] opts = {
+                "自动记录的日志 · " + n[0] + " 条",
+                "手动保存的日志 · " + n[1] + " 条",
+                "全部日志 · " + (n[0] + n[1]) + " 条",
+                "取消"};
+        int pick = JOptionPane.showOptionDialog(this, "先选一类。删掉就找不回来了。", "删除日志",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, opts, opts[3]);
+        if (pick < 0 || pick == 3) return;
+        String scope = pick == 0 ? "a" : (pick == 1 ? "m" : "all");
+        int count = pick == 0 ? n[0] : (pick == 1 ? n[1] : n[0] + n[1]);
+        String what = pick == 0 ? "自动记录的日志" : (pick == 1 ? "手动保存的日志" : "全部日志");
+        int ok = JOptionPane.showConfirmDialog(this,
+                "将删除 " + count + " 条" + what + "，删掉后无法恢复。", "确定删除？",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (ok != JOptionPane.OK_OPTION) return;
+        int gone = logs.purge(scope);
+        refresh();
+        Toast.show(this, "已删除 " + gone + " 条日志");
     }
 
     private String[] selected(JList<String[]> l) {
@@ -175,7 +209,10 @@ public class LogsDialog extends Sheet {
             return;
         }
         JFileChooser fc = new JFileChooser();
-        fc.setSelectedFile(new File(e[1].replaceAll("[\\\\/:*?\"<>|]", "_") + ".txt"));
+        File dl = new File(System.getProperty("user.home"), "Downloads");
+        if (dl.isDirectory()) fc.setCurrentDirectory(dl);
+        String base = e[1].replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+        fc.setSelectedFile(new File(base + (base.toLowerCase().endsWith(".txt") ? "" : ".txt")));
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         try {
             Files.write(fc.getSelectedFile().toPath(),
@@ -195,7 +232,10 @@ public class LogsDialog extends Sheet {
         if (JOptionPane.showConfirmDialog(this, "删除日志「" + e[1] + "」？", "确认",
                 JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
             logs.delete(e[0], e[2]);
-            refresh();
+            // 只把这一行摘掉：整页重建会丢滚动位置，看起来就是闪一下
+            if (l == autoList) autoModel.removeElement(e);
+            else manModel.removeElement(e);
+            updateCounts();
         }
     }
 
