@@ -70,6 +70,7 @@ import com.doubao.bleterm.core.Crc16;
 import com.doubao.bleterm.core.Hex;
 import com.doubao.bleterm.core.IconView;
 import com.doubao.bleterm.core.Link;
+import com.doubao.bleterm.core.LogPager;
 import com.doubao.bleterm.core.Palette;
 import com.doubao.bleterm.core.SwitchView;
 import com.doubao.bleterm.core.Ui;
@@ -5652,8 +5653,6 @@ public class TerminalActivity extends Activity {
         list.addView(head);
 
         TextView body = new TextView(this);
-        String show = all.length() > 12000 ? all.substring(all.length() - 12000) : all;
-        body.setText(show);
         body.setTextSize(11);
         body.setTypeface(Typeface.MONOSPACE);
         body.setTextColor(p.termFg);
@@ -5661,6 +5660,22 @@ public class TerminalActivity extends Activity {
         body.setLineSpacing(dp(2), 1f);
         body.setBackground(Ui.box(this, p.termBg, 14));
         body.setPadding(dp(13), dp(12), dp(13), dp(12));
+
+        // 从第一页（会话最开头）看起，翻页控件常驻在正文上方
+        LogPager pager = new LogPager(this, p, all, body);
+        pager.setOnPageChanged(new Runnable() {
+            @Override
+            public void run() {
+                if (sheetScroll != null) sheetScroll.scrollTo(0, 0);
+            }
+        });
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.leftMargin = dp(10);
+        plp.rightMargin = dp(10);
+        plp.bottomMargin = dp(8);
+        list.addView(pager, plp);
+
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.leftMargin = dp(10);
@@ -5774,6 +5789,8 @@ public class TerminalActivity extends Activity {
             return;
         }
         String send = text.length() > 60000 ? text.substring(text.length() - 60000) : text;
+        if (text.length() > send.length())
+            toast("日志共 " + text.length() + " 字符，分享只带末尾 6 万；要全文请用「导出 txt」");
         Intent i = new Intent(Intent.ACTION_SEND);
         i.setType("text/plain");
         i.putExtra(Intent.EXTRA_SUBJECT, logTitleOf(ts) + " 会话日志");

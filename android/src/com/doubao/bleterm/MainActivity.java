@@ -41,6 +41,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.doubao.bleterm.core.IconView;
+import com.doubao.bleterm.core.LogPager;
 import com.doubao.bleterm.core.Palette;
 import com.doubao.bleterm.core.SwitchView;
 import com.doubao.bleterm.core.Ui;
@@ -1171,7 +1172,6 @@ public class MainActivity extends Activity {
         panel.addView(head);
 
         TextView body = new TextView(this);
-        body.setText(all.length() > 12000 ? all.substring(all.length() - 12000) : all);
         body.setTextSize(11);
         body.setTypeface(Typeface.MONOSPACE);
         body.setTextColor(p.termFg);
@@ -1179,6 +1179,23 @@ public class MainActivity extends Activity {
         body.setLineSpacing(dp(2), 1f);
         body.setBackground(Ui.box(this, p.termBg, 14));
         body.setPadding(dp(13), dp(12), dp(13), dp(12));
+
+        // 从第一页（会话最开头）看起，翻页控件常驻在正文上方
+        LogPager pager = new LogPager(this, p, all, body);
+        final ScrollView pageScroll = findScroll(panel);
+        pager.setOnPageChanged(new Runnable() {
+            @Override
+            public void run() {
+                if (pageScroll != null) pageScroll.scrollTo(0, 0);
+            }
+        });
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.leftMargin = dp(8);
+        plp.rightMargin = dp(8);
+        plp.bottomMargin = dp(8);
+        panel.addView(pager, plp);
+
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.leftMargin = dp(8);
@@ -1209,6 +1226,19 @@ public class MainActivity extends Activity {
         panel.addView(btns, blp2);
     }
 
+    private static ScrollView findScroll(View v) {
+        if (v == null) return null;
+        if (v instanceof ScrollView) return (ScrollView) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                ScrollView r = findScroll(g.getChildAt(i));
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
+
     private void shareLog(String file, String title) {
         String text = readLog(file);
         if (text.length() == 0) {
@@ -1216,6 +1246,9 @@ public class MainActivity extends Activity {
             return;
         }
         String send = text.length() > 60000 ? text.substring(text.length() - 60000) : text;
+        if (text.length() > send.length())
+            Toast.makeText(this, "日志共 " + text.length() + " 字符，分享只带末尾 6 万；全文请从终端日志页导出 txt",
+                    Toast.LENGTH_LONG).show();
         Intent i = new Intent(Intent.ACTION_SEND);
         i.setType("text/plain");
         i.putExtra(Intent.EXTRA_SUBJECT, title + " 会话日志");
