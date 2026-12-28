@@ -1022,6 +1022,7 @@ public class MainActivity extends Activity {
     }
 
     private void showLogs() {
+        adoptOrphanAutoLogs();
         final List<String[]> idx = logIndex();
         LinearLayout panel = sheet("日志记录", true, new Runnable() {
             @Override
@@ -1033,117 +1034,180 @@ public class MainActivity extends Activity {
 
         if (idx.isEmpty()) {
             panel.addView(emptyState("doc", "还没有日志",
-                    "在终端页设置里点「保存日志」，\n当前屏幕内容就会存到这里"));
+                    "连上设备后这里会自动记一份；\n也可以在设置里点「保存日志」存当前屏幕"));
             return;
         }
 
-        List<String[]> autos = new ArrayList<String[]>();
-        List<String[]> mans = new ArrayList<String[]>();
+        ArrayList<String[]> autos = new ArrayList<String[]>();
+        ArrayList<String[]> mans = new ArrayList<String[]>();
         for (String[] e : idx) {
             if (e.length > 3 && "a".equals(e[3])) autos.add(e);
             else mans.add(e);
         }
+
+        TextView hint = label("上面是每连一次自动记的，下面是你手动存的；都能预览、分享、导出",
+                10.5f, p.hint, false);
+        hint.setPadding(dp(16), dp(2), dp(16), dp(8));
+        panel.addView(hint);
+
         if (!autos.isEmpty()) {
-            TextView h = label("自动记录 · 每次连上设备自动存一份", 10, p.hint, true);
-            h.setLetterSpacing(0.05f);
-            h.setPadding(dp(16), dp(6), dp(16), dp(2));
-            panel.addView(h);
+            panel.addView(logSectionLabel("自动记录 · 每次连上设备自动存一份"));
+            for (String[] e : autos) panel.addView(logRow(e, true), logRowLp());
         }
-        for (int i = 0; i < idx.size(); i++) {
-            final String[] e = idx.get(i);
-            final boolean auto = e.length > 3 && "a".equals(e[3]);
-            if (!auto && !autos.isEmpty() && i > 0
-                    && (idx.get(i - 1).length > 3 && "a".equals(idx.get(i - 1)[3]))) {
-                TextView h2 = label("手动保存 · 点「保存日志」才有", 10, p.hint, true);
-                h2.setLetterSpacing(0.05f);
-                h2.setPadding(dp(16), dp(10), dp(16), dp(2));
-                panel.addView(h2);
-            }
-            File f = new File(logsDir(), e[2]);
-            long size = f.exists() ? f.length() : 0;
-
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(10), 0, dp(4), 0);
-            row.setBackground(Ui.tap(this, p, p.field, 15));
-
-            LinearLayout icWrap = new LinearLayout(this);
-            icWrap.setGravity(Gravity.CENTER);
-            icWrap.setBackground(Ui.box(this, p.accentSoft, 11));
-            icWrap.setBackground(Ui.box(this, auto ? p.press : p.accentSoft, 11));
-            icWrap.addView(new IconView(this, auto ? "clock" : "doc", auto ? p.sub : p.accent),
-                    new LinearLayout.LayoutParams(dp(15), dp(15)));
-            row.addView(icWrap, new LinearLayout.LayoutParams(dp(32), dp(32)));
-
-            LinearLayout texts = new LinearLayout(this);
-            texts.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            tlp.leftMargin = dp(10);
-            TextView nm = label(e[1], 12.5f, p.text, true);
-            nm.setSingleLine(true);
-            nm.setEllipsize(TextUtils.TruncateAt.END);
-            texts.addView(nm);
-            TextView sub = label((auto ? "自动记录 · " : "") + e[2] + " · " + sizeText(size), 10, p.hint, false);
-            sub.setSingleLine(true);
-            sub.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-            sub.setPadding(0, dp(2), 0, 0);
-            texts.addView(sub);
-            row.addView(texts, tlp);
-
-            FrameLayout share = miniIcon("share", p.accent);
-            share.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    shareLog(e[2], e[1]);
-                }
-            });
-            row.addView(share, new LinearLayout.LayoutParams(dp(32), dp(32)));
-
-            FrameLayout del = miniIcon("trash", p.hint);
-            del.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    File df = new File(logsDir(), e[2]);
-                    if (df.exists()) df.delete();
-                    List<String[]> cur = logIndex();
-                    for (int k = 0; k < cur.size(); k++) {
-                        if (cur.get(k)[0].equals(e[0])) {
-                            cur.remove(k);
-                            break;
-                        }
-                    }
-                    StringBuilder b = new StringBuilder();
-                    for (String[] c : cur) {
-                        if (b.length() > 0) b.append('\n');
-                        b.append(c[0]).append('\u0001').append(c[1]).append('\u0001').append(c[2])
-                                .append('\u0001').append(c.length > 3 ? c[3] : "");
-                    }
-                    getSharedPreferences("bleterm", MODE_PRIVATE).edit()
-                            .putString("logidx", b.toString()).apply();
-                    Toast.makeText(MainActivity.this, "已删除", Toast.LENGTH_SHORT).show();
-                    dismissSettings();
-                    showLogs();
-                }
-            });
-            row.addView(del, new LinearLayout.LayoutParams(dp(32), dp(32)));
-
-            row.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    showLogPreview(e[2], e[1]);
-                }
-            });
-
-            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
-            rl.leftMargin = dp(8);
-            rl.rightMargin = dp(8);
-            rl.topMargin = dp(6);
-            panel.addView(row, rl);
+        if (!mans.isEmpty()) {
+            panel.addView(logSectionLabel("手动保存 · 点「保存日志」才有"));
+            for (String[] e : mans) panel.addView(logRow(e, false), logRowLp());
         }
         tail(panel);
+    }
+
+    private TextView logSectionLabel(String t) {
+        TextView v = label(t, 10, p.hint, true);
+        v.setLetterSpacing(0.05f);
+        v.setPadding(dp(16), dp(12), dp(16), dp(2));
+        return v;
+    }
+
+    private LinearLayout.LayoutParams logRowLp() {
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
+        rl.leftMargin = dp(8);
+        rl.rightMargin = dp(8);
+        rl.topMargin = dp(6);
+        return rl;
+    }
+
+    private LinearLayout logRow(final String[] e, boolean auto) {
+        final String ts = e[0];
+        final String title = e[1];
+        final String fn = e[2];
+        File f = new File(logsDir(), fn);
+        long size = f.exists() ? f.length() : 0;
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), 0, dp(4), 0);
+        row.setBackground(Ui.tap(this, p, p.field, 15));
+
+        LinearLayout icWrap = new LinearLayout(this);
+        icWrap.setGravity(Gravity.CENTER);
+        icWrap.setBackground(Ui.box(this, auto ? p.press : p.accentSoft, 11));
+        icWrap.addView(new IconView(this, auto ? "clock" : "doc", auto ? p.sub : p.accent),
+                new LinearLayout.LayoutParams(dp(15), dp(15)));
+        row.addView(icWrap, new LinearLayout.LayoutParams(dp(32), dp(32)));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.leftMargin = dp(10);
+        tlp.rightMargin = dp(4);
+        TextView nm = label(title, 12.5f, p.text, true);
+        nm.setSingleLine(true);
+        nm.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(nm);
+        TextView sub = label((auto ? "自动记录 · " : "") + fn + " · " + sizeText(size),
+                10, p.hint, false);
+        sub.setSingleLine(true);
+        sub.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        sub.setPadding(0, dp(2), 0, 0);
+        texts.addView(sub);
+        row.addView(texts, tlp);
+
+        FrameLayout share = miniIcon("share", p.accent);
+        share.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                shareLog(fn, title);
+            }
+        });
+        row.addView(share, new LinearLayout.LayoutParams(dp(32), dp(32)));
+
+        FrameLayout del = miniIcon("trash", p.hint);
+        del.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                File df = new File(logsDir(), fn);
+                if (df.exists()) df.delete();
+                List<String[]> cur = logIndex();
+                for (int k = 0; k < cur.size(); k++) {
+                    if (cur.get(k)[0].equals(ts)) {
+                        cur.remove(k);
+                        break;
+                    }
+                }
+                writeLogIndex(cur);
+                Toast.makeText(MainActivity.this, "已删除", Toast.LENGTH_SHORT).show();
+                dismissSettings();
+                showLogs();
+            }
+        });
+        row.addView(del, new LinearLayout.LayoutParams(dp(32), dp(32)));
+
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showLogPreview(fn, title);
+            }
+        });
+        return row;
+    }
+
+    private void writeLogIndex(List<String[]> idx) {
+        StringBuilder b = new StringBuilder();
+        for (String[] c : idx) {
+            if (b.length() > 0) b.append('\n');
+            b.append(c[0]).append('\u0001').append(c[1]).append('\u0001').append(c[2])
+                    .append('\u0001').append(c.length > 3 ? c[3] : "");
+        }
+        getSharedPreferences("bleterm", MODE_PRIVATE).edit()
+                .putString("logidx", b.toString()).apply();
+    }
+
+    /** 给首页补上终端那边才有的「孤儿自动日志」收养，免得两边看到的条数不一样 */
+    private void adoptOrphanAutoLogs() {
+        File[] fs = logsDir().listFiles();
+        if (fs == null || fs.length == 0) return;
+        List<String[]> idx = logIndex();
+        boolean changed = false;
+        for (File f : fs) {
+            String fn = f.getName();
+            if (!fn.startsWith("auto_") || !fn.endsWith(".txt")) continue;
+            if (f.length() < 24) continue;
+            boolean has = false;
+            for (String[] e : idx) {
+                if (e.length > 2 && fn.equals(e[2])) {
+                    has = true;
+                    break;
+                }
+            }
+            if (has) continue;
+            long ts = f.lastModified();
+            String[] item = new String[]{String.valueOf(ts), "上次会话 · " + logTimeText(ts),
+                    fn, "a"};
+            int at = idx.size();
+            for (int i = 0; i < idx.size(); i++) {
+                long t;
+                try {
+                    t = Long.parseLong(idx.get(i)[0]);
+                } catch (Throwable ex) {
+                    t = 0;
+                }
+                if (ts > t) {
+                    at = i;
+                    break;
+                }
+            }
+            idx.add(at, item);
+            changed = true;
+        }
+        if (changed) writeLogIndex(idx);
+    }
+
+    private String logTimeText(long ms) {
+        return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
+                .format(new java.util.Date(ms));
     }
 
     private FrameLayout miniIcon(String icon, int tint) {
