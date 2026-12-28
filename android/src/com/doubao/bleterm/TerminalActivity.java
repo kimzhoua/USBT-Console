@@ -120,6 +120,7 @@ public class TerminalActivity extends Activity {
     /** 本行里「用户自己打的字」的起点；-1 表示这一行还没打过字（比如刚回来的 H3C 提示符） */
     private int ownStart = -1;
     private boolean lineLocked;    // 这一行是我们自己画的，设备回声整行丢掉，避免重复
+    private long echoAheadAt;      // 记下待抵消字符的时刻：设备不及时回声就作废，别拿去吃真输出
     private long lineLockedAt;     // 锁上的时刻：万一设备没回换行，超时自己解开，别把真输出吃掉
     private boolean renderPosted;  // 已经排队重绘：一帧最多刷一次，速度快时不跟设备抢主线程
     private long swallowUntil;     // 这段时间内设备回的「退格/空格」不算数，本地已经删过了
@@ -3913,9 +3914,9 @@ public class TerminalActivity extends Activity {
 
     private void sendQuickOne(String text) {
         boolean enter = qcSendEnter();
-        lineLocked = true;          // 这一行我们自己上屏，设备的回声丢掉
-        lineLockedAt = SystemClock.uptimeMillis();
-        appendLocal(enter ? text + "\n" : text);
+        // 和手敲一样上屏并登记到「待抵消」队列：设备把这条命令回声回来时逐字吃掉，
+        // 否则我们自己画一遍、设备再回一遍，就是两条一样的命令
+        echoText(text);
         byte[] body = text.getBytes(java.nio.charset.Charset.forName("UTF-8"));
         byte[] tail = enter ? termBytes() : new byte[0];
         byte[] all = new byte[body.length + tail.length];
@@ -4069,6 +4070,9 @@ public class TerminalActivity extends Activity {
     private int processStream(String s) {
         // 设备没按套路回换行时，回声抑制别一直挂着把后面的真输出当回声吃掉
         if (lineLocked && SystemClock.uptimeMillis() - lineLockedAt > 1500) lineLocked = false;
+        if (echoAhead.length() > 0 && SystemClock.uptimeMillis() - echoAheadAt > 1500) {
+            echoAhead.setLength(0);      // 设备没回声（关了本地回显）：待抵消的字符作废，别拿去吃后面的真输出
+        }
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             if (SystemClock.uptimeMillis() < swallowUntil
@@ -4328,6 +4332,7 @@ public class TerminalActivity extends Activity {
         }
         trimScreen();
         echoAhead.append(s);
+        echoAheadAt = SystemClock.uptimeMillis();
         if (echoAhead.length() > 400) echoAhead.delete(0, echoAhead.length() - 200);
         renderScreen();
         scrollToBottom();
