@@ -2,16 +2,18 @@ package com.doubao.usbt;
 
 import com.doubao.usbt.core.Crc16;
 import com.doubao.usbt.core.Hex;
+import com.doubao.usbt.ui.*;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.event.*;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.RoundRectangle2D;
 import java.nio.charset.Charset;
 import java.util.Arrays;
-import java.util.List;
 
-/** USBT Console 桌面端主窗口（USB 串口先行，BLE 第二阶段）。 */
+/** USBT Console 桌面端主窗口：USB 串口 + BLE 终端。 */
 public class Main extends JFrame {
 
     private static final String[] BAUDS = {"9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600"};
@@ -24,127 +26,325 @@ public class Main extends JFrame {
     private Link link;
     private boolean ctrlHeld;
 
-    private JComboBox<String> portCombo;
-    private JComboBox<String> baudCombo;
-    private JButton connectBtn;
-    private JButton ctrlBtn;
-    private JLabel statusLabel;
+    private Drop<String> portDrop;
+    private Drop<String> baudDrop;
+    private Btn connectBtn;
+    private Btn ctrlBtn;
+    private Pill pill;
+    private JLabel deviceLabel;
+    private Dot statusDot;
+
     private JTextArea term;
-    private JTextField input;
-    private JPanel keyRow;
+    private Field input;
+    private Chip encChip, eolChip, crcChip, byteChip;
+    private JPanel hintPanel;
+
+    private long rxBytes, txBytes;
 
     public Main() {
         super("USBT Console");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(920, 620));
-        setLocationByPlatform(true);
-        buildToolbar();
-        buildTerminal();
-        buildKeyRow();
-        buildInput();
+        setMinimumSize(new Dimension(1040, 660));
+        setSize(new Dimension(1180, 780));
+        setLocationRelativeTo(null);
+        setContentPane(buildRoot());
+
         logs.adoptOrphans();
         refreshPorts();
-        getRootPane().setBackground(Ui.BG);
-        setBackground(Ui.BG);
+        refreshMeta();
+        updateHint();
+
+        if (Boolean.getBoolean("usbt.demo")) SwingUtilities.invokeLater(this::demoFill);
+        String demoDialog = System.getProperty("usbt.dialog");
+        if (demoDialog != null) {
+            SwingUtilities.invokeLater(() -> {
+                switch (demoDialog) {
+                    case "settings": openSettings(); break;
+                    case "quick": openQuick(); break;
+                    case "account": openAccounts(); break;
+                    case "logs": openLogs(); break;
+                    case "ble": openBle(); break;
+                    default: break;
+                }
+            });
+        }
     }
 
-    // ---------------- 界面搭建 ----------------
+    // ================= 界面骨架 =================
 
-    private void buildToolbar() {
-        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 8));
-        bar.setBackground(Ui.BG);
+    private JComponent buildRoot() {
+        JPanel root = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g0) {
+                Graphics2D g = Ui.quality(g0);
+                int w = getWidth(), h = getHeight();
+                g.setPaint(new GradientPaint(0, 0, Ui.BG_TOP, 0, Math.max(1, h), Ui.BG));
+                g.fillRect(0, 0, w, h);
+                Graphics2D glow = Ui.quality(g);
+                glow.setPaint(new RadialGradientPaint(
+                        new Point((int) (w * 0.22), (int) (-h * 0.18)), (float) (w * 0.85f),
+                        new float[]{0f, 1f},
+                        new Color[]{new Color(76, 141, 255, 40), new Color(76, 141, 255, 0)}));
+                glow.fillRect(0, 0, w, h);
+                glow.dispose();
+                g.dispose();
+            }
+        };
+        root.setOpaque(false);
+        root.add(buildHeader(), BorderLayout.NORTH);
 
-        bar.add(Ui.label("串口", 13, Ui.TEXT));
-        portCombo = new JComboBox<>();
-        portCombo.setPreferredSize(new Dimension(170, 30));
-        styleCombo(portCombo);
-        bar.add(portCombo);
+        JPanel center = new JPanel(new BorderLayout());
+        center.setOpaque(false);
+        center.setBorder(new EmptyBorder(12, 16, 0, 16));
+        center.add(buildTerminalCard(), BorderLayout.CENTER);
+        root.add(center, BorderLayout.CENTER);
 
-        JButton refresh = Ui.button("↻", Ui.SUB);
-        refresh.setPreferredSize(new Dimension(36, 30));
+        JPanel south = new JPanel(new BorderLayout());
+        south.setOpaque(false);
+        south.setBorder(new EmptyBorder(10, 16, 14, 16));
+        south.add(buildComposer(), BorderLayout.CENTER);
+        root.add(south, BorderLayout.SOUTH);
+        return root;
+    }
+
+    private JComponent buildHeader() {
+        JPanel header = new JPanel(new BorderLayout(0, 10));
+        header.setOpaque(false);
+        header.setBorder(new EmptyBorder(14, 16, 0, 16));
+
+        JPanel row = new JPanel(new BorderLayout());
+        row.setOpaque(false);
+        row.add(new Brand("USBT Console", "串口 · 蓝牙终端"), BorderLayout.WEST);
+
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        right.setOpaque(false);
+        pill = new Pill("未连接");
+        right.add(pill);
+        right.add(vspace(6));
+        right.add(toolButton("快捷命令", Icons.Kind.BOLT, this::openQuick));
+        right.add(toolButton("账号", Icons.Kind.USER, this::openAccounts));
+        right.add(toolButton("日志", Icons.Kind.DOC, this::openLogs));
+        right.add(toolButton("设置", Icons.Kind.SLIDERS, this::openSettings));
+        row.add(right, BorderLayout.EAST);
+        header.add(row, BorderLayout.NORTH);
+
+        Card conn = new Card(new GridBagLayout()).radius(11);
+        conn.setBorder(new EmptyBorder(8, 12, 8, 12));
+        GridBagConstraints c = new GridBagConstraints();
+        c.gridy = 0;
+        c.insets = new Insets(0, 0, 0, 8);
+        c.anchor = GridBagConstraints.WEST;
+
+        conn.add(caption("端口"), c);
+        portDrop = new Drop<String>("没有发现串口");
+        portDrop.height(34);
+        portDrop.setPreferredSize(new Dimension(230, 34));
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.weightx = 1;
+        conn.add(portDrop, c);
+
+        c.fill = GridBagConstraints.NONE;
+        c.weightx = 0;
+        conn.add(caption("速率"), c);
+        baudDrop = new Drop<String>("115200").height(34);
+        baudDrop.setPreferredSize(new Dimension(112, 34));
+        baudDrop.setItems(Arrays.asList(BAUDS));
+        baudDrop.setSelected(Prefs.getString("usbBaud", "115200"));
+        baudDrop.onChange(v -> Prefs.set("usbBaud", v));
+        conn.add(baudDrop, c);
+
+        Btn refresh = new Btn("", Icons.Kind.REFRESH, Btn.Variant.GHOST).height(34);
+        refresh.padX(9);
+        refresh.setToolTipText("刷新串口列表");
         refresh.addActionListener(e -> refreshPorts());
-        bar.add(refresh);
+        conn.add(refresh, c);
 
-        bar.add(Ui.label("波特率", 13, Ui.TEXT));
-        baudCombo = new JComboBox<>(BAUDS);
-        baudCombo.setSelectedItem(Prefs.getString("usbBaud", "115200"));
-        baudCombo.setPreferredSize(new Dimension(110, 30));
-        styleCombo(baudCombo);
-        baudCombo.addActionListener(e -> Prefs.set("usbBaud", (String) baudCombo.getSelectedItem()));
-        bar.add(baudCombo);
-
-        connectBtn = Ui.accentButton("连接");
+        connectBtn = new Btn("连接", Icons.Kind.POWER, Btn.Variant.PRIMARY).height(34).bold();
+        connectBtn.padX(16);
         connectBtn.addActionListener(e -> onConnectToggle());
-        bar.add(connectBtn);
+        conn.add(connectBtn, c);
 
-        JButton bleBtn = Ui.button("BLE 设备", Ui.ACCENT);
-        bleBtn.addActionListener(e -> openBle());
-        bar.add(bleBtn);
+        Btn ble = new Btn("BLE 设备", Icons.Kind.BT, Btn.Variant.GHOST).height(34);
+        ble.addActionListener(e -> openBle());
+        conn.add(ble, c);
 
-        statusLabel = Ui.label("未连接", 13, Ui.SUB);
-        bar.add(statusLabel);
-
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
-        right.setBackground(Ui.BG);
-        right.add(Ui.button("快捷命令", Ui.ACCENT));
-        right.add(Ui.button("账号", Ui.ACCENT));
-        right.add(Ui.button("日志", Ui.ACCENT));
-        right.add(Ui.button("设置", Ui.ACCENT));
-        ((JButton) right.getComponent(0)).addActionListener(e -> openQuick());
-        ((JButton) right.getComponent(1)).addActionListener(e -> openAccounts());
-        ((JButton) right.getComponent(2)).addActionListener(e -> openLogs());
-        ((JButton) right.getComponent(3)).addActionListener(e -> openSettings());
-
-        JPanel top = new JPanel(new BorderLayout());
-        top.setBackground(Ui.BG);
-        top.add(bar, BorderLayout.WEST);
-        top.add(right, BorderLayout.EAST);
-        add(top, BorderLayout.NORTH);
+        header.add(conn, BorderLayout.CENTER);
+        return header;
     }
 
-    private void styleCombo(JComboBox<String> c) {
-        c.setBackground(Ui.CARD);
-        c.setForeground(Ui.TEXT);
-        c.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+    private JComponent vspace(int w) {
+        JPanel p = new JPanel();
+        p.setOpaque(false);
+        p.setPreferredSize(new Dimension(w, 1));
+        return p;
     }
 
-    private void buildTerminal() {
+    private JLabel caption(String s) {
+        JLabel l = new JLabel(s);
+        l.setFont(Ui.sans(12));
+        l.setForeground(Ui.SUB);
+        return l;
+    }
+
+    private Btn toolButton(String text, Icons.Kind icon, Runnable action) {
+        Btn b = new Btn(text, icon, Btn.Variant.QUIET).height(30).padX(10);
+        b.addActionListener(e -> action.run());
+        return b;
+    }
+
+    private JComponent buildTerminalCard() {
+        Card card = new Card(new BorderLayout()).radius(13);
+
+        JPanel strip = new JPanel(new BorderLayout());
+        strip.setOpaque(false);
+        strip.setBorder(new EmptyBorder(10, 14, 6, 12));
+
+        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        left.setOpaque(false);
+        statusDot = new Dot(Ui.FAINT);
+        left.add(statusDot);
+        deviceLabel = new JLabel("未选择设备");
+        deviceLabel.setFont(Ui.sans(12));
+        deviceLabel.setForeground(Ui.SUB);
+        left.add(deviceLabel);
+        strip.add(left, BorderLayout.WEST);
+
+        JPanel chips = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        chips.setOpaque(false);
+        encChip = new Chip("UTF-8");
+        eolChip = new Chip("LF");
+        crcChip = new Chip("无校验");
+        byteChip = new Chip("RX 0 B  ·  TX 0 B");
+        byteChip.height(20);
+        chips.add(encChip);
+        chips.add(eolChip);
+        chips.add(crcChip);
+        chips.add(byteChip);
+        strip.add(chips, BorderLayout.EAST);
+
+        JPanel head = new JPanel(new BorderLayout());
+        head.setOpaque(false);
+        head.add(strip, BorderLayout.CENTER);
+        head.add(Ui.hairline(), BorderLayout.SOUTH);
+        card.add(head, BorderLayout.NORTH);
+
         term = new JTextArea();
-        term.setBackground(Ui.TERM_BG);
+        term.setFont(Ui.mono(fontSize()));
         term.setForeground(Ui.TERM_FG);
         term.setCaretColor(Ui.TERM_FG);
-        term.setFont(Ui.mono(fontSize()));
+        term.setSelectionColor(new Color(0x2C4B80));
+        term.setSelectedTextColor(Color.WHITE);
+        term.setOpaque(false);
         term.setEditable(false);
         term.setLineWrap(true);
         term.setWrapStyleWord(false);
-        term.setBorder(new EmptyBorder(10, 12, 10, 12));
+        term.setBorder(new EmptyBorder(4, 12, 12, 10));
+
         JScrollPane sp = new JScrollPane(term);
-        sp.setBackground(Ui.TERM_BG);
-        sp.getViewport().setBackground(Ui.TERM_BG);
-        sp.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
-        add(sp, BorderLayout.CENTER);
+        sp.setOpaque(false);
+        sp.getViewport().setOpaque(false);
+        sp.setBorder(new EmptyBorder(0, 2, 8, 2));
+        sp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        Ui.slimScroll(sp, new Color(0, 0, 0, 0));
+
+        hintPanel = buildHint();
+
+        JPanel stack = new JPanel(new GridBagLayout());
+        stack.setOpaque(false);
+        GridBagConstraints fill = new GridBagConstraints();
+        fill.gridx = 0; fill.gridy = 0; fill.gridwidth = 1; fill.gridheight = 1;
+        fill.weightx = 1; fill.weighty = 1; fill.fill = GridBagConstraints.BOTH;
+        stack.add(sp, fill);
+        GridBagConstraints center = new GridBagConstraints();
+        center.gridx = 0; center.gridy = 0;
+        center.anchor = GridBagConstraints.CENTER;
+        center.insets = new Insets(0, 0, 18, 0);
+        stack.add(hintPanel, center);
+        card.add(stack, BorderLayout.CENTER);
+
+        return card;
     }
 
-    private void buildKeyRow() {
-        keyRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 6));
-        keyRow.setBackground(Ui.BG);
-        String[] keys = {"Tab", "Esc", "Ctrl", "↑", "↓", "←", "→", "⏎", "⌫"};
-        for (String k : keys) {
-            JButton b = Ui.button(k, Ui.TEXT);
-            b.setPreferredSize(new Dimension(56, 34));
-            b.setFocusPainted(false);
+    private JPanel buildHint() {
+        JPanel p = new JPanel();
+        p.setOpaque(false);
+        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.setBorder(new EmptyBorder(0, 0, 40, 0));
+
+        JComponent glyph = new JComponent() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = Ui.quality(g);
+                int w = getWidth(), h = getHeight();
+                double s = 44;
+                double x = (w - s) / 2.0, y = (h - s) / 2.0;
+                g2.setColor(new Color(0x131A26));
+                g2.fill(new RoundRectangle2D.Double(x, y, s, s, 16, 16));
+                Ui.stroke(g2, x, y, s, s, 16, new Color(0x243044), 1f);
+                Icons.drawCenter(g2, Icons.Kind.TERM, w / 2, h / 2, 22, new Color(0x5A6A85));
+                g2.dispose();
+            }
+        };
+        glyph.setOpaque(false);
+        glyph.setPreferredSize(new Dimension(56, 56));
+        glyph.setMinimumSize(new Dimension(56, 56));
+        glyph.setMaximumSize(new Dimension(56, 56));
+        glyph.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        JLabel t = new JLabel("还没有连接设备");
+        t.setFont(Ui.sansBold(14));
+        t.setForeground(Ui.SUB);
+        t.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        JLabel s = new JLabel("在上方选择串口后点「连接」，或通过「BLE 设备」接入");
+        s.setFont(Ui.sans(12));
+        s.setForeground(Ui.FAINT);
+        s.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        JLabel k = new JLabel("提示：输入框里 Ctrl + 字母 可直接发送控制字符");
+        k.setFont(Ui.sans(11));
+        k.setForeground(new Color(0x55637A));
+        k.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        p.add(glyph);
+        p.add(Box.createVerticalStrut(12));
+        p.add(t);
+        p.add(Box.createVerticalStrut(6));
+        p.add(s);
+        p.add(Box.createVerticalStrut(14));
+        p.add(k);
+        return p;
+    }
+
+    private JComponent buildComposer() {
+        Card card = new Card(new BorderLayout(0, 6)).radius(13);
+
+        JPanel keys = new JPanel(new BorderLayout());
+        keys.setOpaque(false);
+        keys.setBorder(new EmptyBorder(8, 10, 0, 12));
+
+        JPanel caps = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        caps.setOpaque(false);
+        String[] labels = {"Tab", "Esc", "Ctrl", "↑", "↓", "←", "→", "⏎", "⌫"};
+        for (String k : labels) {
+            KeyCap b = new KeyCap(k);
             b.addActionListener(e -> onKey(k));
             if ("Ctrl".equals(k)) ctrlBtn = b;
-            keyRow.add(b);
+            caps.add(b);
         }
-        add(keyRow, BorderLayout.SOUTH);
-    }
+        keys.add(caps, BorderLayout.WEST);
 
-    private void buildInput() {
+        JLabel hint = new JLabel("Ctrl + 字母 直发控制字符");
+        hint.setFont(Ui.sans(11));
+        hint.setForeground(Ui.FAINT);
+        keys.add(hint, BorderLayout.EAST);
+        card.add(keys, BorderLayout.NORTH);
+
         JPanel row = new JPanel(new BorderLayout(8, 0));
-        row.setBackground(Ui.BG);
-        row.setBorder(new EmptyBorder(6, 8, 8, 8));
-        input = Ui.field("", 14);
+        row.setOpaque(false);
+        row.setBorder(new EmptyBorder(2, 10, 10, 10));
+
+        input = new Field("输入命令，回车发送", Ui.mono(Math.max(13, fontSize())), 38);
         input.addActionListener(e -> sendInputLine());
         input.addKeyListener(new KeyAdapter() {
             @Override
@@ -168,23 +368,55 @@ public class Main extends JFrame {
             im.put(KeyStroke.getKeyStroke(code, InputEvent.CTRL_DOWN_MASK), "none");
         }
         row.add(input, BorderLayout.CENTER);
-        JButton send = Ui.accentButton("发送");
+
+        Btn send = new Btn("发送", Icons.Kind.SEND, Btn.Variant.PRIMARY).height(38).bold();
+        send.padX(18);
         send.addActionListener(e -> sendInputLine());
         row.add(send, BorderLayout.EAST);
-        JPanel wrap = new JPanel(new BorderLayout());
-        wrap.setBackground(Ui.BG);
-        wrap.add(keyRow, BorderLayout.NORTH);
-        wrap.add(row, BorderLayout.SOUTH);
-        add(wrap, BorderLayout.SOUTH);
+        card.add(row, BorderLayout.CENTER);
+        return card;
     }
 
-    // ---------------- 连接 ----------------
+    /** 状态小圆点。 */
+    private static class Dot extends JComponent {
+        private Color color;
+
+        Dot(Color c) {
+            this.color = c;
+            setOpaque(false);
+        }
+
+        void set(Color c) {
+            this.color = c;
+            repaint();
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            return new Dimension(10, 10);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = Ui.quality(g);
+            double d = 7;
+            double x = (getWidth() - d) / 2.0, y = (getHeight() - d) / 2.0;
+            g2.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 55));
+            g2.fill(new Ellipse2D.Double(x - 3, y - 3, d + 6, d + 6));
+            g2.setColor(color);
+            g2.fill(new Ellipse2D.Double(x, y, d, d));
+            g2.dispose();
+        }
+    }
+
+    // ================= 连接 =================
 
     private void refreshPorts() {
-        String sel = (String) portCombo.getSelectedItem();
-        portCombo.removeAllItems();
-        for (String p : SerialLink.listPorts()) portCombo.addItem(p);
-        if (sel != null) portCombo.setSelectedItem(sel);
+        String sel = portDrop.getSelected();
+        java.util.List<String> ports = java.util.Arrays.asList(SerialLink.listPorts());
+        portDrop.setItems(ports);
+        if (sel != null && ports.contains(sel)) portDrop.setSelected(sel);
+        portDrop.setEnabled(!ports.isEmpty());
     }
 
     private void onConnectToggle() {
@@ -192,24 +424,24 @@ public class Main extends JFrame {
             detachLink();
             return;
         }
-        String port = (String) portCombo.getSelectedItem();
+        String port = portDrop.getSelected();
         if (port == null || port.isEmpty()) {
             warnNoConn();
             return;
         }
         int baud;
         try {
-            baud = Integer.parseInt(String.valueOf(baudCombo.getSelectedItem()));
+            baud = Integer.parseInt(String.valueOf(baudDrop.getSelected()));
         } catch (Throwable t) {
             baud = 115200;
         }
+        setStatus("连接中…", Ui.WARN, true);
         try {
             SerialLink sl = new SerialLink(port, baud, 0, linkListener());
             attachLink(sl, port + " @" + baud);
         } catch (Throwable t) {
             link = null;
-            statusLabel.setText("连接失败");
-            statusLabel.setForeground(Ui.DANGER);
+            setStatus("连接失败", Ui.DANGER, false);
             JOptionPane.showMessageDialog(this, "串口打开失败：" + t.getMessage(), "连接", JOptionPane.ERROR_MESSAGE);
         }
     }
@@ -233,10 +465,13 @@ public class Main extends JFrame {
         detachLink();
         link = l;
         String detail = name == null ? "" : name;
-        statusLabel.setText("已连接" + (detail.isEmpty() ? "" : " · " + detail));
-        statusLabel.setForeground(Ui.ACCENT);
+        setStatus("已连接", Ui.OK, true);
+        deviceLabel.setText(detail.isEmpty() ? "已连接" : detail);
+        deviceLabel.setForeground(Ui.TEXT);
         connectBtn.setText("断开");
+        connectBtn.setVariant(Btn.Variant.SOFT);
         if (autoLog()) logs.startAuto(detail);
+        updateHint();
     }
 
     public void detachLink() {
@@ -245,36 +480,90 @@ public class Main extends JFrame {
             link = null;
         }
         logs.stopAuto();
-        statusLabel.setText("未连接");
-        statusLabel.setForeground(Ui.SUB);
+        setStatus("未连接", Ui.FAINT, false);
+        deviceLabel.setText("未选择设备");
+        deviceLabel.setForeground(Ui.SUB);
         connectBtn.setText("连接");
+        connectBtn.setVariant(Btn.Variant.PRIMARY);
+        updateHint();
     }
 
     void onLinkState(String state, String detail) {
         SwingUtilities.invokeLater(() -> {
             if ("connected".equals(state)) {
-                statusLabel.setText("已连接" + (detail == null || detail.isEmpty() ? "" : " · " + detail));
-                statusLabel.setForeground(Ui.ACCENT);
+                setStatus("已连接", Ui.OK, true);
+                deviceLabel.setText(detail == null || detail.isEmpty() ? "已连接" : detail);
+                deviceLabel.setForeground(Ui.TEXT);
                 connectBtn.setText("断开");
+                connectBtn.setVariant(Btn.Variant.SOFT);
             } else if ("error".equals(state)) {
-                statusLabel.setText("错误：" + detail);
-                statusLabel.setForeground(Ui.DANGER);
+                setStatus("连接失败", Ui.DANGER, false);
+                deviceLabel.setText(detail == null || detail.isEmpty() ? "未选择设备" : detail);
+                deviceLabel.setForeground(Ui.DANGER);
                 connectBtn.setText("连接");
+                connectBtn.setVariant(Btn.Variant.PRIMARY);
                 link = null;
                 logs.stopAuto();
             } else {
-                statusLabel.setText("未连接");
-                statusLabel.setForeground(Ui.SUB);
+                setStatus("未连接", Ui.FAINT, false);
+                deviceLabel.setText("未选择设备");
+                deviceLabel.setForeground(Ui.SUB);
                 connectBtn.setText("连接");
+                connectBtn.setVariant(Btn.Variant.PRIMARY);
                 link = null;
                 logs.stopAuto();
             }
+            updateHint();
         });
     }
 
-    // ---------------- 收发 ----------------
+    private void setStatus(String text, Color color, boolean live) {
+        pill.set(text, color, live);
+        if (statusDot != null) statusDot.set(color);
+    }
+
+    private void updateHint() {
+        if (hintPanel == null || term == null) return;
+        hintPanel.setVisible(!connected() && term.getText().isEmpty());
+    }
+
+    /** 应用设置后刷新状态条与字号。 */
+    public void applySettings() {
+        term.setFont(Ui.mono(fontSize()));
+        input.setFont(Ui.mono(Math.max(13, fontSize())));
+        refreshMeta();
+    }
+
+    private void refreshMeta() {
+        encChip.setText(enc() == 1 ? "GBK" : "UTF-8");
+        switch (termMode()) {
+            case 1: eolChip.setText("CR"); break;
+            case 2: eolChip.setText("LF"); break;
+            case 3: eolChip.setText("CRLF"); break;
+            default: eolChip.setText("无结尾符"); break;
+        }
+        switch (crcMode()) {
+            case 1: crcChip.setText("CRC16 Modbus"); break;
+            case 2: crcChip.setText("CRC16 CCITT"); break;
+            default: crcChip.setText("无校验"); break;
+        }
+        updateByteChip();
+    }
+
+    private void updateByteChip() {
+        byteChip.setText("RX " + bytes(rxBytes) + "  ·  TX " + bytes(txBytes));
+    }
+
+    private static String bytes(long n) {
+        if (n < 1024) return n + " B";
+        if (n < 1024 * 1024) return String.format("%.1f KB", n / 1024.0);
+        return String.format("%.1f MB", n / (1024.0 * 1024.0));
+    }
+
+    // ================= 收发 =================
 
     void onRx(byte[] data) {
+        rxBytes += data.length;
         String text;
         try {
             text = new String(data, charset());
@@ -284,7 +573,7 @@ public class Main extends JFrame {
         final String out = text;
         SwingUtilities.invokeLater(() -> {
             appendRx(out);
-            logs.appendIn(Hex.clean(data));
+            updateByteChip();
         });
     }
 
@@ -294,6 +583,8 @@ public class Main extends JFrame {
             return;
         }
         link.send(data);
+        txBytes += data.length;
+        SwingUtilities.invokeLater(this::updateByteChip);
     }
 
     public boolean connected() {
@@ -372,9 +663,7 @@ public class Main extends JFrame {
 
     private void refreshCtrlButton() {
         if (ctrlBtn == null) return;
-        ctrlBtn.setSelected(ctrlHeld);
-        ctrlBtn.setBackground(ctrlHeld ? Ui.ACCENT : Ui.CARD2);
-        ctrlBtn.setForeground(ctrlHeld ? Color.WHITE : Ui.TEXT);
+        ctrlBtn.active(ctrlHeld);
     }
 
     /** 把 Ctrl 组合键映射成控制字符：A→0x01 … Z→0x1A，Ctrl+[→ESC，无法识别返回 -1。 */
@@ -394,21 +683,22 @@ public class Main extends JFrame {
     }
 
     void appendRx(String text) {
-        appendText(text, false);
+        appendText(text);
     }
 
     void appendTx(String text) {
-        appendText(text, true);
+        appendText("\u2039 " + text);
     }
 
-    private synchronized void appendText(String text, boolean tx) {
-        if (text == null) return;
-        if (term.getText().length() > MAX_TERM) {
-            term.replaceRange("", 0, Math.min(8000, term.getText().length() - MAX_TERM));
+    private void appendText(String text) {
+        if (text == null || text.isEmpty()) return;
+        String cur = term.getText();
+        if (cur.length() > MAX_TERM) {
+            term.replaceRange("", 0, Math.min(8000, cur.length() - MAX_TERM));
         }
         term.append(text);
-        if (!tx) logs.appendIn(Hex.clean(text.getBytes(charset())));
-        SwingUtilities.invokeLater(() -> term.setCaretPosition(term.getDocument().getLength()));
+        term.setCaretPosition(term.getDocument().getLength());
+        updateHint();
     }
 
     public String terminalText() {
@@ -416,9 +706,9 @@ public class Main extends JFrame {
     }
 
     public String deviceName() {
-        String p = (String) portCombo.getSelectedItem();
-        String b = String.valueOf(baudCombo.getSelectedItem());
-        return p + " @" + b;
+        String p = portDrop == null ? null : portDrop.getSelected();
+        String b = String.valueOf(baudDrop.getSelected());
+        return (p == null ? "未选择" : p) + " @" + b;
     }
 
     private void warnNoConn() {
@@ -426,7 +716,7 @@ public class Main extends JFrame {
         JOptionPane.showMessageDialog(this, "当前未连接设备", "提示", JOptionPane.INFORMATION_MESSAGE);
     }
 
-    // ---------------- 设置读取 ----------------
+    // ================= 设置读取 =================
 
     private Charset charset() {
         try {
@@ -445,7 +735,7 @@ public class Main extends JFrame {
     public boolean promptNoConn() { return Prefs.getBoolean("promptNoConn", true); }
     public int fontSize() { return Prefs.getInt("font", 13); }
 
-    // ---------------- 面板入口 ----------------
+    // ================= 面板入口 =================
 
     private void openBle() {
         new BleDialog(this).setVisible(true);
@@ -467,11 +757,46 @@ public class Main extends JFrame {
         new SettingsDialog(this).setVisible(true);
     }
 
+    // ================= 演示数据（仅 -Dusbt.demo 时用于截图） =================
+
+    private void demoFill() {
+        setStatus("已连接", Ui.OK, true);
+        deviceLabel.setText("/dev/cu.usbserial-1420 · 115200");
+        deviceLabel.setForeground(Ui.TEXT);
+        connectBtn.setText("断开");
+        connectBtn.setVariant(Btn.Variant.SOFT);
+        String s =
+                "<HUAWEI>S5735-L48T4X-A1\r\n" +
+                "<HUAWEI>display version\r\n" +
+                "Huawei Versatile Routing Platform Software\r\n" +
+                "VRP (R) software, Version 5.170 (S5735 V200R019C10SPC500)\r\n" +
+                "Copyright (C) 2012-2021 Huawei Technologies Co., Ltd.\r\n" +
+                "HUAWEI S5735-L48T4X-A1 uptime is 128 days, 6 hours, 3 minutes\r\n" +
+                "Patch Package: V200R019SPH032\r\n" +
+                "\r\n" +
+                "<HUAWEI>display interface brief\r\n" +
+                "PHY: Physical\r\n" +
+                "*down: Administratively down\r\n" +
+                "^down: standby\r\n" +
+                "Interface              PHY   Protocol  InUti OutUti   inErrors  outErrors\r\n" +
+                "GigabitEthernet0/0/1    up    up           1%     1%          0          0\r\n" +
+                "GigabitEthernet0/0/2    up    up           3%     2%          0          0\r\n" +
+                "GigabitEthernet0/0/3    down  down         0%     0%          0          0\r\n" +
+                "XGigabitEthernet0/0/1   up    up          12%     8%          0          0\r\n" +
+                "\r\n" +
+                "<HUAWEI>";
+        appendText(s);
+        rxBytes = 6142;
+        txBytes = 73;
+        refreshMeta();
+        updateHint();
+    }
+
+
     public static void main(String[] args) {
-        try {
-            UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-        } catch (Throwable ignored) {
-        }
+        System.setProperty("apple.awt.application.name", "USBT Console");
+        System.setProperty("apple.awt.application.appearance", "NSAppearanceNameDarkAqua");
+        Ui.installTheme();
         SwingUtilities.invokeLater(() -> new Main().setVisible(true));
     }
 }

@@ -1,99 +1,174 @@
 package com.doubao.usbt;
 
+import com.doubao.usbt.ui.*;
+
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 
-/** 设置面板：编码、结尾符、校验、本地回显、自动记录、提示与字号。 */
-public class SettingsDialog extends JDialog {
+/** 设置：编码、结尾符、校验、字号与本机行为。 */
+public class SettingsDialog extends Sheet {
 
     private final Main main;
+    private Drop<String> encDrop;
+    private Drop<String> eolDrop;
+    private Drop<String> crcDrop;
+    private int font;
+    private JLabel fontValue;
+    private Switch ownSw, logSw, promptSw;
 
     public SettingsDialog(Main main) {
-        super(main, "设置", false);
+        super(main, "设置", "终端解析方式与本机行为，保存后立即生效", 580, 660);
         this.main = main;
-        setSize(520, 480);
-        setLocationRelativeTo(main);
-        Ui.styleDialog(this);
-        build();
+        this.font = main.fontSize();
+        setBody(body());
+        JPanel f = footer();
+        Btn cancel = new Btn("取消", Btn.Variant.GHOST).height(34).padX(18);
+        cancel.addActionListener(e -> dispose());
+        Btn save = new Btn("保存", Btn.Variant.PRIMARY).height(34).padX(22).bold();
+        save.addActionListener(e -> save());
+        f.add(cancel);
+        f.add(save);
     }
 
-    private void build() {
-        JPanel root = new JPanel(new GridBagLayout());
-        root.setBackground(Ui.BG);
-        root.setBorder(new EmptyBorder(18, 20, 18, 20));
-        GridBagConstraints c = new GridBagConstraints();
-        c.insets = new Insets(8, 8, 8, 8);
-        c.fill = GridBagConstraints.HORIZONTAL;
-        c.gridx = 0;
-        c.weightx = 1;
+    private JComponent body() {
+        JPanel body = new JPanel(new GridBagLayout());
+        body.setOpaque(false);
+        GridBagConstraints gc = new GridBagConstraints();
+        gc.gridx = 0;
+        gc.weightx = 1;
+        gc.fill = GridBagConstraints.HORIZONTAL;
+        gc.anchor = GridBagConstraints.WEST;
 
-        c.gridy = 0;
-        root.add(Ui.label("编码", 14, Ui.TEXT), c);
-        String[] enc = {"UTF-8", "GBK"};
-        JComboBox<String> encBox = new JComboBox<>(enc);
-        encBox.setSelectedIndex(main.enc());
-        encBox.setBackground(Ui.CARD);
-        encBox.setForeground(Ui.TEXT);
-        c.gridy = 1;
-        root.add(encBox, c);
+        gc.gridy = 0; gc.insets = new Insets(0, 0, 8, 0);
+        body.add(sectionLabel("收发"), gc);
+        Card io = new Card();
+        io.setLayout(new BoxLayout(io, BoxLayout.Y_AXIS));
+        io.add(row("编码", "串口字节按此编码解析与发送", encDrop = new Drop<String>("UTF-8")));
+        io.add(line());
+        io.add(row("结尾符", "回车发送时追加的换行符", eolDrop = new Drop<String>("LF")));
+        io.add(line());
+        io.add(row("校验", "发送命令时附加的 CRC 校验", crcDrop = new Drop<String>("无校验")));
+        io.add(line());
+        io.add(row("字号", "终端与输入框的等宽字体大小", stepper()));
+        gc.gridy = 1; gc.insets = new Insets(0, 0, 20, 0);
+        body.add(io, gc);
 
-        c.gridy = 2;
-        root.add(Ui.label("结尾符", 14, Ui.TEXT), c);
-        String[] terms = {"无", "CR", "LF", "CRLF"};
-        JComboBox<String> termBox = new JComboBox<>(terms);
-        termBox.setSelectedIndex(main.termMode());
-        termBox.setBackground(Ui.CARD);
-        termBox.setForeground(Ui.TEXT);
-        c.gridy = 3;
-        root.add(termBox, c);
+        encDrop.setItems(java.util.Arrays.asList("UTF-8", "GBK"));
+        encDrop.setSelectedIndex(Math.min(1, Math.max(0, main.enc())));
+        encDrop.setPreferredSize(new Dimension(150, 34));
 
-        c.gridy = 4;
-        root.add(Ui.label("校验模式", 14, Ui.TEXT), c);
-        String[] crcs = {"不加校验", "CRC16 Modbus（小端）", "CRC16 CCITT（大端）"};
-        JComboBox<String> crcBox = new JComboBox<>(crcs);
-        crcBox.setSelectedIndex(main.crcMode());
-        crcBox.setBackground(Ui.CARD);
-        crcBox.setForeground(Ui.TEXT);
-        c.gridy = 5;
-        root.add(crcBox, c);
+        eolDrop.setItems(java.util.Arrays.asList("无", "CR", "LF", "CRLF"));
+        eolDrop.setSelectedIndex(Math.min(3, Math.max(0, main.termMode())));
+        eolDrop.setPreferredSize(new Dimension(150, 34));
 
-        c.gridy = 6;
-        root.add(Ui.label("字号", 14, Ui.TEXT), c);
-        JSpinner font = new JSpinner(new SpinnerNumberModel(main.fontSize(), 10, 22, 1));
-        font.setBackground(Ui.CARD);
-        font.setForeground(Ui.TEXT);
-        c.gridy = 7;
-        root.add(font, c);
+        crcDrop.setItems(java.util.Arrays.asList("不加校验", "CRC16 Modbus（小端）", "CRC16 CCITT（大端）"));
+        crcDrop.setSelectedIndex(Math.min(2, Math.max(0, main.crcMode())));
+        crcDrop.setPreferredSize(new Dimension(200, 34));
 
-        c.gridy = 8;
-        root.add(check("接管本行（本地回显）", main.own(), v -> Prefs.setBool("own", v)), c);
-        c.gridy = 9;
-        root.add(check("连接后自动记录会话", main.autoLog(), v -> Prefs.setBool("autolog", v)), c);
-        c.gridy = 10;
-        root.add(check("未连接时弹出提示", main.promptNoConn(), v -> Prefs.setBool("promptNoConn", v)), c);
+        gc.gridy = 2; gc.insets = new Insets(0, 0, 8, 0);
+        body.add(sectionLabel("行为"), gc);
+        Card behave = new Card();
+        behave.setLayout(new BoxLayout(behave, BoxLayout.Y_AXIS));
+        ownSw = new Switch(main.own());
+        logSw = new Switch(main.autoLog());
+        promptSw = new Switch(main.promptNoConn());
+        behave.add(row("接管本行（本地回显）", "发送的命令在终端里显示一行，便于对照设备回显", ownSw));
+        behave.add(line());
+        behave.add(row("连接后自动记录会话", "断开时归档到「日志」的自动记录", logSw));
+        behave.add(line());
+        behave.add(row("未连接时弹出提示", "在未连接状态下点按键或发送时提醒", promptSw));
+        gc.gridy = 3; gc.insets = new Insets(0, 0, 0, 0);
+        body.add(behave, gc);
+        gc.gridy = 4; gc.weighty = 1; gc.fill = GridBagConstraints.BOTH;
+        JPanel filler = new JPanel();
+        filler.setOpaque(false);
+        body.add(filler, gc);
+        return body;
+    }
 
-        JButton save = Ui.accentButton("保存");
-        save.addActionListener(e -> {
-            Prefs.setInt("enc", encBox.getSelectedIndex());
-            Prefs.setInt("term", termBox.getSelectedIndex());
-            Prefs.setInt("crc", crcBox.getSelectedIndex());
-            Prefs.setInt("font", (Integer) font.getValue());
-            JOptionPane.showMessageDialog(this, "设置已保存，重开终端后字号生效", "保存", JOptionPane.INFORMATION_MESSAGE);
-            dispose();
+    private JComponent stepper() {
+        JPanel p = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        p.setOpaque(false);
+        Btn minus = new Btn("－", Btn.Variant.GHOST).height(30).padX(10).mono();
+        Btn plus = new Btn("＋", Btn.Variant.GHOST).height(30).padX(10).mono();
+        fontValue = new JLabel(String.valueOf(font));
+        fontValue.setFont(Ui.monoBold(14));
+        fontValue.setForeground(Ui.TEXT);
+        fontValue.setPreferredSize(new Dimension(28, 30));
+        fontValue.setHorizontalAlignment(SwingConstants.CENTER);
+
+        minus.addActionListener(e -> {
+            font = Math.max(10, font - 1);
+            fontValue.setText(String.valueOf(font));
         });
-        c.gridy = 11;
-        root.add(save, c);
-
-        setContentPane(root);
+        plus.addActionListener(e -> {
+            font = Math.min(22, font + 1);
+            fontValue.setText(String.valueOf(font));
+        });
+        p.add(minus);
+        p.add(fontValue);
+        p.add(plus);
+        return p;
     }
 
-    private JCheckBox check(String text, boolean val, java.util.function.Consumer<Boolean> on) {
-        JCheckBox box = new JCheckBox(text, val);
-        box.setForeground(Ui.TEXT);
-        box.setBackground(Ui.BG);
-        box.setFocusPainted(false);
-        box.addActionListener(e -> on.accept(box.isSelected()));
-        return box;
+    private JComponent row(String title, String desc, JComponent control) {
+        JPanel p = new JPanel(new BorderLayout(14, 0));
+        p.setOpaque(false);
+        p.setBorder(new EmptyBorder(11, 14, 11, 12));
+
+        JPanel left = new JPanel();
+        left.setOpaque(false);
+        left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
+        JLabel t = new JLabel(title);
+        t.setFont(Ui.sans(13));
+        t.setForeground(Ui.TEXT);
+        t.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel d = new JLabel(desc);
+        d.setFont(Ui.sans(11));
+        d.setForeground(Ui.FAINT);
+        d.setAlignmentX(Component.LEFT_ALIGNMENT);
+        left.add(t);
+        left.add(Box.createVerticalStrut(3));
+        left.add(d);
+
+        p.add(left, BorderLayout.CENTER);
+        JPanel holder = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        holder.setOpaque(false);
+        holder.add(control);
+        p.add(holder, BorderLayout.EAST);
+        return p;
+    }
+
+    private JComponent line() {
+        JPanel wrap = new JPanel(new BorderLayout());
+        wrap.setOpaque(false);
+        wrap.setBorder(new EmptyBorder(0, 14, 0, 14));
+        JComponent l = new JComponent() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = Ui.quality(g);
+                g2.setColor(new Color(0x1C2635));
+                g2.fillRect(0, 0, getWidth(), 1);
+                g2.dispose();
+            }
+        };
+        l.setPreferredSize(new Dimension(1, 1));
+        l.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
+        wrap.add(l, BorderLayout.CENTER);
+        wrap.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
+        return wrap;
+    }
+
+    private void save() {
+        Prefs.setInt("enc", Math.max(0, encDrop.getSelectedIndex()));
+        Prefs.setInt("term", Math.max(0, eolDrop.getSelectedIndex()));
+        Prefs.setInt("crc", Math.max(0, crcDrop.getSelectedIndex()));
+        Prefs.setInt("font", font);
+        Prefs.setBool("own", ownSw.isSelected());
+        Prefs.setBool("autolog", logSw.isSelected());
+        Prefs.setBool("promptNoConn", promptSw.isSelected());
+        main.applySettings();
+        dispose();
     }
 }

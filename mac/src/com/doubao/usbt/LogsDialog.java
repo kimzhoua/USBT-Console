@@ -1,5 +1,7 @@
 package com.doubao.usbt;
 
+import com.doubao.usbt.ui.*;
+
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
@@ -8,8 +10,8 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.util.List;
 
-/** 日志面板：自动记录与手动保存分组，可查看、另存、删除。 */
-public class LogsDialog extends JDialog {
+/** 日志：自动记录与手动保存分开管理，可查看、另存、删除。 */
+public class LogsDialog extends Sheet {
 
     private final Main main;
     private final Logs logs;
@@ -17,81 +19,126 @@ public class LogsDialog extends JDialog {
     private JList<String[]> manList;
     private DefaultListModel<String[]> autoModel;
     private DefaultListModel<String[]> manModel;
+    private JLabel autoCount;
+    private JLabel emptyAuto;
+    private JLabel emptyMan;
+    private JLabel manCount;
 
     public LogsDialog(Main main) {
-        super(main, "日志", false);
+        super(main, "会话日志", "连接后自动记录，断开归档；双击条目可预览", 860, 580);
         this.main = main;
         this.logs = main.logs;
-        setSize(680, 540);
-        setLocationRelativeTo(main);
-        Ui.styleDialog(this);
-        build();
+        setBody(body());
+        JPanel f = footer();
+        footerLeft().add(hint("自动记录与手动保存各保留最近 100 份"));
+        Btn close = new Btn("关闭", Btn.Variant.GHOST).height(34).padX(20);
+        close.addActionListener(e -> dispose());
+        Btn saveNow = new Btn("保存当前屏幕", Icons.Kind.DOC, Btn.Variant.PRIMARY).height(34).padX(14);
+        saveNow.addActionListener(e -> saveNow());
+        f.add(saveNow);
+        f.add(close);
         refresh();
     }
 
-    private void build() {
-        JPanel root = new JPanel(new BorderLayout(10, 10));
-        root.setBackground(Ui.BG);
-        root.setBorder(new EmptyBorder(14, 16, 14, 16));
+    private JLabel hint(String s) {
+        JLabel l = new JLabel(s);
+        l.setFont(Ui.sans(11));
+        l.setForeground(Ui.FAINT);
+        l.setBorder(new EmptyBorder(8, 2, 0, 0));
+        return l;
+    }
 
+    private JComponent body() {
         autoModel = new DefaultListModel<>();
         manModel = new DefaultListModel<>();
         autoList = new JList<>(autoModel);
         manList = new JList<>(manModel);
-        styleList(autoList);
-        styleList(manList);
-        autoList.addMouseListener(new java.awt.event.MouseAdapter() {
-            public void mouseClicked(java.awt.event.MouseEvent e) {
-                if (e.getClickCount() == 2) preview(autoList);
-            }
-        });
-        manList.addMouseListener(new java.awt.event.MouseAdapter() {
-            public void mouseClicked(java.awt.event.MouseEvent e) {
-                if (e.getClickCount() == 2) preview(manList);
-            }
-        });
+        for (JList<String[]> l : new JList[]{autoList, manList}) {
+            Ui.styleList(l);
+            l.setFixedCellHeight(44);
+            l.setCellRenderer(new LogRenderer());
+            l.addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override
+                public void mouseClicked(java.awt.event.MouseEvent e) {
+                    if (e.getClickCount() == 2) preview(l);
+                }
+            });
+        }
 
-        JPanel left = new JPanel(new BorderLayout(6, 6));
-        left.setBackground(Ui.BG);
-        left.add(Ui.label("自动记录", 14, Ui.TEXT), BorderLayout.NORTH);
-        left.add(new JScrollPane(autoList), BorderLayout.CENTER);
+        autoCount = countLabel("");
+        manCount = countLabel("");
+        emptyAuto = emptyLabel("还没有自动记录，连接设备后自动开始");
+        emptyMan = emptyLabel("没有手动保存，点下方「保存当前屏幕」");
 
-        JPanel right = new JPanel(new BorderLayout(6, 6));
-        right.setBackground(Ui.BG);
-        right.add(Ui.label("手动保存", 14, Ui.TEXT), BorderLayout.NORTH);
-        right.add(new JScrollPane(manList), BorderLayout.CENTER);
-
-        JPanel lists = new JPanel(new GridLayout(1, 2, 10, 0));
-        lists.setBackground(Ui.BG);
-        lists.add(left);
-        lists.add(right);
-        root.add(lists, BorderLayout.CENTER);
-
-        JPanel btns = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        btns.setBackground(Ui.BG);
-        JButton view = Ui.accentButton("查看");
-        view.addActionListener(e -> preview(activeList()));
-        JButton export = Ui.button("另存", Ui.ACCENT);
-        export.addActionListener(e -> exportSelected());
-        JButton del = Ui.button("删除", Ui.DANGER);
-        del.addActionListener(e -> deleteSelected());
-        JButton saveNow = Ui.button("保存当前屏幕", Ui.TEXT);
-        saveNow.addActionListener(e -> saveNow());
-        btns.add(view);
-        btns.add(export);
-        btns.add(del);
-        btns.add(saveNow);
-        root.add(btns, BorderLayout.SOUTH);
-
-        setContentPane(root);
+        JPanel cols = new JPanel(new GridLayout(1, 2, 12, 0));
+        cols.setOpaque(false);
+        cols.add(column("自动记录", autoCount, autoList, true));
+        cols.add(column("手动保存", manCount, manList, false));
+        return cols;
     }
 
-    private void styleList(JList<String[]> l) {
-        l.setBackground(Ui.CARD);
-        l.setForeground(Ui.TEXT);
-        l.setSelectionBackground(Ui.ACCENT_SOFT);
-        l.setSelectionForeground(Ui.TEXT);
-        l.setCellRenderer(new Renderer());
+    private JLabel emptyLabel(String s) {
+        JLabel l = new JLabel(s);
+        l.setFont(Ui.sans(12));
+        l.setForeground(Ui.FAINT);
+        return l;
+    }
+
+    private JLabel countLabel(String s) {
+        JLabel l = new JLabel(s);
+        l.setFont(Ui.sans(11));
+        l.setForeground(Ui.FAINT);
+        return l;
+    }
+
+    private JComponent column(String title, JLabel count, JList<String[]> list, boolean auto) {
+        Card card = new Card(new BorderLayout()).radius(11);
+
+        JPanel head = new JPanel(new BorderLayout());
+        head.setOpaque(false);
+        head.setBorder(new EmptyBorder(10, 14, 8, 10));
+
+        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        left.setOpaque(false);
+        JLabel t = new JLabel(title);
+        t.setFont(Ui.sansBold(13));
+        t.setForeground(Ui.TEXT);
+        left.add(t);
+        left.add(count);
+        head.add(left, BorderLayout.WEST);
+
+        JPanel tools = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        tools.setOpaque(false);
+        Btn view = iconBtn(Icons.Kind.SEARCH, "查看");
+        view.addActionListener(e -> preview(list));
+        Btn export = iconBtn(Icons.Kind.COPY, "另存为文本");
+        export.addActionListener(e -> exportSelected(list));
+        Btn del = iconBtn(Icons.Kind.TRASH, "删除");
+        del.addActionListener(e -> deleteSelected(list));
+        tools.add(view);
+        tools.add(export);
+        tools.add(del);
+        head.add(tools, BorderLayout.EAST);
+        card.add(head, BorderLayout.NORTH);
+
+        JScrollPane sp = new JScrollPane(list);
+        sp.setBorder(BorderFactory.createEmptyBorder());
+        sp.setOpaque(false);
+        sp.getViewport().setOpaque(false);
+        Ui.slimScroll(sp, Ui.CARD);
+
+        JLabel empty = auto ? emptyAuto : emptyMan;
+        empty.setHorizontalAlignment(SwingConstants.LEFT);
+        empty.setBorder(new EmptyBorder(6, 14, 12, 12));
+        card.add(sp, BorderLayout.CENTER);
+        card.add(empty, BorderLayout.SOUTH);
+        return card;
+    }
+
+    private Btn iconBtn(Icons.Kind icon, String tip) {
+        Btn b = new Btn("", icon, Btn.Variant.QUIET).height(28).padX(8);
+        b.setToolTipText(tip);
+        return b;
     }
 
     private void refresh() {
@@ -102,50 +149,49 @@ public class LogsDialog extends JDialog {
             if (logs.isAuto(e)) autoModel.addElement(e);
             else manModel.addElement(e);
         }
+        autoCount.setText("· " + autoModel.size());
+        manCount.setText("· " + manModel.size());
+        emptyAuto.setVisible(autoModel.isEmpty());
+        emptyMan.setVisible(manModel.isEmpty());
     }
 
-    private JList<String[]> activeList() {
-        return autoList.getSelectedIndex() >= 0 ? autoList : manList;
-    }
-
-    private String[] selected() {
-        JList<String[]> l = activeList();
+    private String[] selected(JList<String[]> l) {
         return l.getSelectedValue();
     }
 
     private void preview(JList<String[]> l) {
-        String[] e = l.getSelectedValue();
-        if (e == null) return;
-        String text = logs.read(e[2]);
-        JTextArea area = new JTextArea(text);
-        area.setFont(Ui.mono(13));
-        area.setEditable(false);
-        area.setBackground(Ui.TERM_BG);
-        area.setForeground(Ui.TERM_FG);
-        JScrollPane sp = new JScrollPane(area);
-        sp.setPreferredSize(new Dimension(620, 420));
-        JOptionPane.showMessageDialog(this, sp, e[1], JOptionPane.PLAIN_MESSAGE);
+        String[] e = selected(l);
+        if (e == null) {
+            Toast.show(this, "先选择一个条目");
+            return;
+        }
+        new TextViewer(this, e[1], e[2], logs.read(e[2])).setVisible(true);
     }
 
-    private void exportSelected() {
-        String[] e = selected();
-        if (e == null) return;
+    private void exportSelected(JList<String[]> l) {
+        String[] e = selected(l);
+        if (e == null) {
+            Toast.show(this, "先选择一个条目");
+            return;
+        }
         JFileChooser fc = new JFileChooser();
         fc.setSelectedFile(new File(e[1].replaceAll("[\\\\/:*?\"<>|]", "_") + ".txt"));
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         try {
             Files.write(fc.getSelectedFile().toPath(),
                     logs.read(e[2]).getBytes(Charset.forName("UTF-8")));
-            JOptionPane.showMessageDialog(this, "已另存到：" + fc.getSelectedFile().getAbsolutePath(),
-                    "完成", JOptionPane.INFORMATION_MESSAGE);
+            Toast.show(this, "已另存到 " + fc.getSelectedFile().getName());
         } catch (Throwable t) {
             JOptionPane.showMessageDialog(this, "保存失败：" + t.getMessage(), "错误", JOptionPane.ERROR_MESSAGE);
         }
     }
 
-    private void deleteSelected() {
-        String[] e = selected();
-        if (e == null) return;
+    private void deleteSelected(JList<String[]> l) {
+        String[] e = selected(l);
+        if (e == null) {
+            Toast.show(this, "先选择一个条目");
+            return;
+        }
         if (JOptionPane.showConfirmDialog(this, "删除日志「" + e[1] + "」？", "确认",
                 JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
             logs.delete(e[0], e[2]);
@@ -156,29 +202,51 @@ public class LogsDialog extends JDialog {
     private void saveNow() {
         String text = main.terminalText();
         if (text.trim().isEmpty()) {
-            JOptionPane.showMessageDialog(this, "当前屏幕还没有内容", "提示", JOptionPane.INFORMATION_MESSAGE);
+            Toast.show(this, "当前屏幕还没有内容");
             return;
         }
         String name = JOptionPane.showInputDialog(this, "保存为（可留空用设备名）");
         String title = logs.saveManual(name, main.deviceName(), text);
-        if (title != null) JOptionPane.showMessageDialog(this, "已保存：" + title, "完成", JOptionPane.INFORMATION_MESSAGE);
-        refresh();
+        if (title != null) {
+            refresh();
+            Toast.show(this, "已保存：" + title);
+        }
     }
 
-    private static class Renderer extends JLabel implements ListCellRenderer<String[]> {
-        Renderer() {
-            setOpaque(true);
-            setBorder(new EmptyBorder(6, 8, 6, 8));
+    /** 日志行：文档图标 + 标题 + 序号说明。 */
+    private static class LogRenderer extends JComponent implements ListCellRenderer<String[]> {
+        private String[] entry;
+        private boolean selected;
+
+        LogRenderer() {
+            setFont(null);
         }
 
         @Override
-        public Component getListCellRendererComponent(JList<? extends String[]> list, String[] e,
+        public Component getListCellRendererComponent(JList<? extends String[]> list, String[] value,
                                                       int index, boolean sel, boolean focus) {
-            setText(e[1]);
-            setForeground(sel ? Ui.TEXT : Ui.TEXT);
-            setBackground(sel ? Ui.ACCENT_SOFT : Ui.CARD);
-            setToolTipText(e[2]);
+            this.entry = value;
+            this.selected = sel;
             return this;
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            return new Dimension(220, 44);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0) {
+            Graphics2D g = Ui.quality(g0);
+            int w = getWidth(), h = getHeight();
+            if (selected) Ui.fill(g, 4, 3, w - 8, h - 6, 8, Ui.ACCENT_SOFT);
+            Icons.draw(g, Icons.Kind.DOC, 12, h / 2.0 - 8, 16, selected ? Ui.ACCENT : Ui.FAINT);
+            g.setFont(Ui.sans(12));
+            FontMetrics fm = g.getFontMetrics();
+            g.setColor(selected ? Ui.TEXT : Ui.SUB);
+            g.drawString(Ui.ellipsize(entry[1], fm, w - 46), 36,
+                    (float) (h / 2.0 + (fm.getAscent() - fm.getDescent()) / 2.0));
+            g.dispose();
         }
     }
 }

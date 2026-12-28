@@ -1,166 +1,362 @@
 package com.doubao.usbt;
 
+import com.doubao.usbt.ui.*;
+
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import java.awt.event.*;
 import java.util.List;
 
 /** 快捷命令面板：按厂商分组，点按下发；右键编辑 / 删除 / 排序。 */
-public class QuickDialog extends JDialog {
+public class QuickDialog extends Sheet {
 
     private final Main main;
     private final QuickCommands qc;
-    private JComboBox<String> vendorCombo;
+    private Drop<String> vendorDrop;
     private JPanel grid;
     private String currentVendor;
+    private JLabel countLabel;
+    private boolean initialized;
 
     public QuickDialog(Main main) {
-        super(main, "快捷命令", false);
+        super(main, "快捷命令", "点按下发；右键可编辑、上移下移、删除", 880, 660);
         this.main = main;
         this.qc = main.qc;
-        setSize(760, 560);
-        setLocationRelativeTo(main);
-        Ui.styleDialog(this);
-        build();
+        setBody(body());
+        JPanel f = footer();
+        countLabel = new JLabel("");
+        countLabel.setFont(Ui.sans(12));
+        countLabel.setForeground(Ui.FAINT);
+        footerLeft().add(countLabel);
+        Btn close = new Btn("关闭", Btn.Variant.GHOST).height(34).padX(20);
+        close.addActionListener(e -> dispose());
+        f.add(close);
         refresh();
+        if (Boolean.getBoolean("usbt.demo.edit")) {
+            SwingUtilities.invokeLater(() -> editCommand(-1));
+        }
     }
 
-    private void build() {
-        JPanel root = new JPanel(new BorderLayout(10, 10));
-        root.setBackground(Ui.BG);
-        root.setBorder(new EmptyBorder(14, 16, 14, 16));
+    private JPanel body() {
+        JPanel body = new JPanel(new BorderLayout(0, 12));
+        body.setOpaque(false);
 
-        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
-        top.setBackground(Ui.BG);
-        top.add(Ui.label("厂商", 14, Ui.TEXT));
-        vendorCombo = new JComboBox<>();
-        List<String> vs = qc.vendorsAll();
-        for (String v : vs) vendorCombo.addItem(v);
-        String last = Prefs.getString("qcLast", "");
-        if (last != null && vs.contains(last)) vendorCombo.setSelectedItem(last);
-        vendorCombo.setPreferredSize(new Dimension(160, 32));
-        vendorCombo.setBackground(Ui.CARD);
-        vendorCombo.setForeground(Ui.TEXT);
-        vendorCombo.addActionListener(e -> {
-            currentVendor = (String) vendorCombo.getSelectedItem();
-            Prefs.set("qcLast", currentVendor == null ? "" : currentVendor);
+        Card bar = new Card(new FlowLayout(FlowLayout.LEFT, 10, 8)).radius(11);
+        vendorDrop = new Drop<String>("选择厂商");
+        vendorDrop.setPreferredSize(new Dimension(150, 34));
+        vendorDrop.onChange(v -> {
+            currentVendor = v;
+            Prefs.set("qcLast", v == null ? "" : v);
             refresh();
         });
-        top.add(vendorCombo);
+        bar.add(UiCaption("厂商"));
+        bar.add(vendorDrop);
 
-        JButton add = Ui.accentButton("新增命令");
+        Btn add = new Btn("新增命令", Icons.Kind.PLUS, Btn.Variant.PRIMARY).height(34).padX(14);
         add.addActionListener(e -> editCommand(-1));
-        top.add(add);
+        bar.add(add);
 
-        JCheckBox enter = new JCheckBox("发送命令后自动回车", main.qcEnter());
-        enter.setForeground(Ui.TEXT);
-        enter.setBackground(Ui.BG);
-        enter.setFocusPainted(false);
-        enter.addActionListener(e -> Prefs.setBool("qcEnter", enter.isSelected()));
-        top.add(enter);
+        bar.add(Box.createHorizontalStrut(4));
+        Switch enterSw = new Switch(main.qcEnter());
+        enterSw.onChange(v -> Prefs.setBool("qcEnter", v));
+        bar.add(enterSw);
+        JLabel enterLb = new JLabel("发送后自动回车");
+        enterLb.setFont(Ui.sans(12));
+        enterLb.setForeground(Ui.SUB);
+        bar.add(enterLb);
+        body.add(bar, BorderLayout.NORTH);
 
-        root.add(top, BorderLayout.NORTH);
+        grid = new JPanel(new GridLayout(0, 3, 10, 10));
+        grid.setOpaque(false);
+        grid.setBorder(new EmptyBorder(2, 0, 2, 0));
 
-        grid = new JPanel(new GridLayout(0, 4, 10, 10));
-        grid.setBackground(Ui.BG);
-        JScrollPane sp = new JScrollPane(grid);
-        sp.setBackground(Ui.BG);
-        sp.getViewport().setBackground(Ui.BG);
-        sp.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
-        root.add(sp, BorderLayout.CENTER);
+        JPanel holder = new Filler(new BorderLayout());
+        holder.setOpaque(false);
+        holder.add(grid, BorderLayout.NORTH);
 
-        setContentPane(root);
+        JScrollPane sp = new JScrollPane(holder);
+        sp.setOpaque(false);
+        sp.getViewport().setOpaque(false);
+        sp.setBorder(BorderFactory.createEmptyBorder());
+        sp.getVerticalScrollBar().setUnitIncrement(18);
+        Ui.slimScroll(sp, new Color(0, 0, 0, 0));
+        body.add(sp, BorderLayout.CENTER);
+        return body;
+    }
+
+    private JLabel UiCaption(String text) {
+        JLabel l = new JLabel(text);
+        l.setFont(Ui.sans(12));
+        l.setForeground(Ui.SUB);
+        return l;
     }
 
     private void refresh() {
-        currentVendor = (String) vendorCombo.getSelectedItem();
+        if (!initialized) {
+            initialized = true;
+            List<String> vs = qc.vendorsAll();
+            vendorDrop.setItems(vs);
+            String last = Prefs.getString("qcLast", "");
+            if (last != null && vs.contains(last)) {
+                vendorDrop.setSelected(last);
+                currentVendor = last;
+            } else {
+                currentVendor = vendorDrop.getSelected();
+            }
+        }
+        if (currentVendor == null) currentVendor = vendorDrop.getSelected();
+
         grid.removeAll();
         List<String[]> rows = qc.byVendor(currentVendor);
         if (rows.isEmpty()) {
-            grid.add(Ui.label("该厂商下还没有命令，点右上角「新增命令」", 13, Ui.SUB));
+            JLabel empty = new JLabel("这个厂商下还没有命令，点上方「新增命令」");
+            empty.setFont(Ui.sans(12));
+            empty.setForeground(Ui.FAINT);
+            grid.add(empty);
         }
         for (String[] e : rows) {
             int idx = qc.indexOf(e[0], e[1], e[2]);
-            JButton b = Ui.button(e[1].length() > 0 ? e[1] : e[2], Ui.TEXT);
-            b.setPreferredSize(new Dimension(160, 52));
-            b.setHorizontalAlignment(SwingConstants.LEFT);
-            b.addActionListener(ev -> main.sendCommand(e[2], main.qcEnter()));
-            b.addMouseListener(new MouseAdapter() {
-                @Override
-                public void mousePressed(MouseEvent ev) {
-                    if (ev.isPopupTrigger()) menu(ev, idx, e);
-                }
-
-                @Override
-                public void mouseReleased(MouseEvent ev) {
-                    if (ev.isPopupTrigger()) menu(ev, idx, e);
-                }
-            });
-            b.setToolTipText(e[2]);
-            grid.add(b);
+            grid.add(new CmdTile(e, idx));
         }
+        if (countLabel != null) countLabel.setText("共 " + rows.size() + " 条命令");
         grid.revalidate();
         grid.repaint();
     }
 
-    private void menu(MouseEvent ev, int idx, String[] e) {
+    /** 随视口宽度伸缩的容器，避免三列网格把内容撑出可视区。 */
+    private static class Filler extends JPanel implements Scrollable {
+        Filler(LayoutManager lm) { super(lm); }
+
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+
+        @Override public int getScrollableUnitIncrement(Rectangle visible, int orientation, int dir) { return 18; }
+
+        @Override public int getScrollableBlockIncrement(Rectangle visible, int orientation, int dir) {
+            return Math.max(1, visible.height - 40);
+        }
+
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
+    }
+
+    /** 单条命令卡片。 */
+    private class CmdTile extends JComponent {
+        private final String[] e;
+        private final int idx;
+        private boolean hover;
+
+        CmdTile(String[] e, int idx) {
+            this.e = e;
+            this.idx = idx;
+            setOpaque(false);
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setToolTipText("<html><body style='width:260px'>" + escape(e[2]).replace("\n", "<br>") + "</body></html>");
+            addMouseListener(new MouseAdapter() {
+                @Override public void mouseEntered(MouseEvent ev) { hover = true; repaint(); }
+                @Override public void mouseExited(MouseEvent ev) { hover = false; repaint(); }
+                @Override public void mousePressed(MouseEvent ev) {
+                    if (ev.isPopupTrigger()) {
+                        lastClickedBody = e[2];
+                        lastClickedIdx = idx;
+                        menu(ev);
+                    }
+                }
+                @Override public void mouseReleased(MouseEvent ev) {
+                    if (ev.isPopupTrigger()) {
+                        lastClickedBody = e[2];
+                        lastClickedIdx = idx;
+                        menu(ev);
+                    } else if (SwingUtilities.isLeftMouseButton(ev) && contains(ev.getPoint())) {
+                        main.sendCommand(e[2], main.qcEnter());
+                    }
+                }
+            });
+        }
+
+        private String escape(String s) {
+            return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            return new Dimension(240, 72);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0) {
+            Graphics2D g = Ui.quality(g0);
+            int w = getWidth(), h = getHeight();
+            Ui.fill(g, 0, 0, w, h, 10, hover ? Ui.CARD3 : Ui.CARD2);
+            Ui.stroke(g, 0, 0, w, h, 10, hover ? new Color(0x3A5C8F) : Ui.LINE, 1f);
+
+            Font nf = Ui.sansBold(13);
+            g.setFont(nf);
+            FontMetrics fm = g.getFontMetrics();
+            String name = e[1].isEmpty() ? e[2] : e[1];
+            g.setColor(Ui.TEXT);
+            g.drawString(Ui.ellipsize(name, fm, w - 26), 13, 26);
+
+            Font cf = Ui.mono(11);
+            g.setFont(cf);
+            FontMetrics cm = g.getFontMetrics();
+            g.setColor(Ui.FAINT);
+            String cmd = e[2].replace("\n", "  ;  ").replace("\r", "");
+            g.drawString(Ui.ellipsize(cmd, cm, w - 26), 13, 47);
+
+            Icons.draw(g, Icons.Kind.SEND, w - 26, h / 2 - 7, 14, hover ? Ui.ACCENT : new Color(0x3A465B));
+            g.dispose();
+        }
+    }
+
+    private void menu(MouseEvent ev) {
+        Component tile = ev.getComponent();
         JPopupMenu m = new JPopupMenu();
-        JMenuItem send = new JMenuItem("发送");
-        send.addActionListener(a -> main.sendCommand(e[2], main.qcEnter()));
-        JMenuItem edit = new JMenuItem("编辑");
-        edit.addActionListener(a -> editCommand(idx));
-        JMenuItem up = new JMenuItem("上移");
-        up.addActionListener(a -> { qc.move(idx, -1); refresh(); });
-        JMenuItem down = new JMenuItem("下移");
-        down.addActionListener(a -> { qc.move(idx, 1); refresh(); });
-        JMenuItem del = new JMenuItem("删除");
+        JMenuItem send = item("发送");
+        send.addActionListener(a -> main.sendCommand(lastClickedBody, main.qcEnter()));
+        JMenuItem edit = item("编辑");
+        edit.addActionListener(a -> editCommand(lastClickedIdx));
+        JMenuItem up = item("上移");
+        up.addActionListener(a -> {
+            qc.move(lastClickedIdx, -1);
+            refresh();
+        });
+        JMenuItem down = item("下移");
+        down.addActionListener(a -> {
+            qc.move(lastClickedIdx, 1);
+            refresh();
+        });
+        JMenuItem del = item("删除");
         del.setForeground(Ui.DANGER);
         del.addActionListener(a -> {
-            if (JOptionPane.showConfirmDialog(this, "删除这条命令？", "确认", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
-                qc.remove(idx);
+            if (JOptionPane.showConfirmDialog(this, "删除这条命令？", "确认", JOptionPane.YES_NO_OPTION)
+                    == JOptionPane.YES_OPTION) {
+                qc.remove(lastClickedIdx);
                 refresh();
             }
         });
         m.add(send);
+        m.addSeparator();
         m.add(edit);
         m.add(up);
         m.add(down);
+        m.addSeparator();
         m.add(del);
-        m.show(ev.getComponent(), ev.getX(), ev.getY());
+        m.show(tile, ev.getX(), ev.getY());
     }
+
+    private JMenuItem item(String text) {
+        JMenuItem it = new JMenuItem(text);
+        it.setFont(Ui.sans(13));
+        it.setForeground(Ui.TEXT);
+        it.setBorder(new EmptyBorder(6, 12, 6, 18));
+        return it;
+    }
+
+    private String lastClickedBody = "";
+    private int lastClickedIdx = -1;
 
     private void editCommand(int idx) {
         String[] cur = idx >= 0 ? qc.list().get(idx) : new String[]{currentVendor, "", ""};
-        JPanel p = new JPanel(new GridLayout(0, 1, 8, 8));
-        p.setBackground(Ui.BG);
-        JComboBox<String> v = new JComboBox<>();
-        for (String s : qc.vendorsAll()) v.addItem(s);
-        v.setSelectedItem(cur[0]);
-        JTextField name = Ui.field(cur[1], 13);
-        JTextArea body = new JTextArea(cur[2], 5, 20);
-        body.setFont(Ui.mono(13));
-        body.setForeground(Ui.TEXT);
-        body.setBackground(Ui.TERM_BG);
-        JScrollPane bp = new JScrollPane(body);
-        p.add(Ui.label("厂商", 13, Ui.TEXT));
-        p.add(v);
-        p.add(Ui.label("名称", 13, Ui.TEXT));
-        p.add(name);
-        p.add(Ui.label("命令（多行用 \\u0003 分隔，界面换行即可）", 13, Ui.TEXT));
-        p.add(bp);
+        EditSheet sheet = new EditSheet(cur, idx >= 0);
+        sheet.setVisible(true);
+        if (sheet.saved) refresh();
+    }
 
-        int ok = JOptionPane.showConfirmDialog(this, p, idx >= 0 ? "编辑命令" : "新增命令",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (ok != JOptionPane.OK_OPTION) return;
-        String vendor = (String) v.getSelectedItem();
-        String n = name.getText().trim();
-        String b = body.getText().trim();
-        if (b.isEmpty()) return;
-        if (n.isEmpty()) n = b.length() > 12 ? b.substring(0, 12) : b;
-        if (idx >= 0) qc.update(idx, vendor, n, b);
-        else qc.add(vendor, n, b);
-        refresh();
+    /** 新增 / 编辑命令的子弹窗。 */
+    private class EditSheet extends Sheet {
+        boolean saved;
+        private final Drop<String> vendor;
+        private final Field name;
+        private final JTextArea bodyArea;
+
+        EditSheet(String[] cur, boolean editing) {
+            super(QuickDialog.this, editing ? "编辑命令" : "新增命令",
+                    "一条命令内换行会依次下发，间隔 450ms", 560, 540);
+            vendor = new Drop<String>("厂商");
+            vendor.setPreferredSize(new Dimension(200, 34));
+            vendor.setItems(qc.vendorsAll());
+            vendor.setSelected(cur[0]);
+
+            name = new Field("名称（留空则取命令前 12 字）", Ui.sans(13), 34);
+            name.setText(cur[1]);
+
+            bodyArea = new JTextArea(cur[2]);
+            bodyArea.setFont(Ui.mono(13));
+            bodyArea.setForeground(Ui.TEXT);
+            bodyArea.setCaretColor(Ui.ACCENT);
+            bodyArea.setBackground(Ui.CARD2);
+            bodyArea.setSelectionColor(new Color(0x2C4B80));
+            bodyArea.setBorder(new EmptyBorder(10, 10, 10, 10));
+            bodyArea.setLineWrap(true);
+
+            JPanel v = new JPanel(new BorderLayout(0, 14));
+            v.setOpaque(false);
+            v.add(field("厂商", vendor), BorderLayout.NORTH);
+            JPanel mid = new JPanel(new BorderLayout(0, 6));
+            mid.setOpaque(false);
+            mid.add(caption("名称"), BorderLayout.NORTH);
+            mid.add(name, BorderLayout.CENTER);
+            v.add(mid, BorderLayout.CENTER);
+
+            JPanel area = new JPanel(new BorderLayout(0, 6));
+            area.setOpaque(false);
+            area.add(caption("命令"), BorderLayout.NORTH);
+            bodyArea.setBackground(Ui.CARD2);
+            bodyArea.setBorder(new EmptyBorder(8, 10, 8, 10));
+            JScrollPane sp = new JScrollPane(bodyArea);
+            sp.setBorder(BorderFactory.createEmptyBorder());
+            sp.setOpaque(false);
+            sp.getViewport().setOpaque(false);
+            Ui.slimScroll(sp, Ui.CARD2);
+
+            Card wrap = new Card(new BorderLayout()).radius(9).fill(Ui.CARD2).highlight(false);
+            wrap.setBorder(new EmptyBorder(1, 1, 1, 1));
+            wrap.add(sp, BorderLayout.CENTER);
+            area.add(wrap, BorderLayout.CENTER);
+
+            JPanel all = new JPanel(new BorderLayout(0, 14));
+            all.setOpaque(false);
+            all.add(v, BorderLayout.NORTH);
+            all.add(area, BorderLayout.CENTER);
+            setBody(all);
+
+            JPanel f = footer();
+            Btn cancel = new Btn("取消", Btn.Variant.GHOST).height(34).padX(18);
+            cancel.addActionListener(e -> dispose());
+            Btn ok = new Btn("保存", Btn.Variant.PRIMARY).height(34).padX(22).bold();
+            ok.addActionListener(e -> apply(cur));
+            f.add(cancel);
+            f.add(ok);
+        }
+
+        private JComponent field(String label, JComponent c) {
+            JPanel p = new JPanel(new BorderLayout(0, 6));
+            p.setOpaque(false);
+            p.add(caption(label), BorderLayout.NORTH);
+            p.add(c, BorderLayout.CENTER);
+            return p;
+        }
+
+        private JLabel caption(String t) {
+            JLabel l = new JLabel(t);
+            l.setFont(Ui.sans(12));
+            l.setForeground(Ui.SUB);
+            return l;
+        }
+
+        private void apply(String[] cur) {
+            String vendorName = vendor.getSelected();
+            String n = name.getText().trim();
+            String b = bodyArea.getText().trim();
+            if (b.isEmpty()) return;
+            if (n.isEmpty()) n = b.length() > 12 ? b.substring(0, 12) : b;
+            int idx = qc.indexOf(cur[0], cur[1], cur[2]);
+            if (idx >= 0) qc.update(idx, vendorName, n, b);
+            else qc.add(vendorName, n, b);
+            saved = true;
+            dispose();
+        }
     }
 }

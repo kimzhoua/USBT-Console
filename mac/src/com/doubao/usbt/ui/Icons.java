@@ -1,0 +1,197 @@
+package com.doubao.usbt.ui;
+
+import java.awt.*;
+import java.awt.geom.*;
+
+/** 矢量小图标：全部按 24×24 网格手绘，任意尺寸都清晰，不依赖字体里的符号。 */
+public final class Icons {
+
+    public enum Kind {
+        REFRESH, BT, BOLT, USER, DOC, SLIDERS, CHEVRON, SEND, TERM,
+        PLUS, TRASH, PLAY, STOP, SEARCH, INFO, CHECK, X, COPY, POWER, DOT
+    }
+
+    private Icons() {}
+
+    /** 在 (x,y) 处画一个 size×size 的图标。 */
+    public static void draw(Graphics2D g0, Kind k, double x, double y, double size, Color color) {
+        Graphics2D g = (Graphics2D) g0.create();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        g.translate(x, y);
+        g.scale(size / 24.0, size / 24.0);
+        g.setColor(color);
+        g.setStroke(new BasicStroke(1.9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+
+        switch (k) {
+            case REFRESH: {
+                g.draw(new Arc2D.Double(4.6, 4.6, 14.8, 14.8, 55, 285, Arc2D.OPEN));
+                // 箭头：在 55° 处的切线方向画一个小 V
+                double a = Math.toRadians(55);
+                double px = 12 + 7.4 * Math.cos(a), py = 12 - 7.4 * Math.sin(a);
+                Path2D p = new Path2D.Double();
+                p.moveTo(px - 3.4, py - 2.2);
+                p.lineTo(px, py);
+                p.lineTo(px - 0.4, py + 3.4);
+                g.draw(p);
+                break;
+            }
+            case BT: {
+                Path2D p = new Path2D.Double();
+                p.moveTo(6.6, 7.0);
+                p.lineTo(17.4, 17.0);
+                p.lineTo(12, 22);
+                p.lineTo(12, 2);
+                p.lineTo(17.4, 7.0);
+                p.lineTo(6.6, 17.0);
+                g.draw(p);
+                break;
+            }
+            case BOLT: {
+                Path2D p = new Path2D.Double();
+                p.moveTo(13.2, 1.8);
+                p.lineTo(4.6, 14.0);
+                p.lineTo(11.0, 14.0);
+                p.lineTo(10.2, 22.2);
+                p.lineTo(19.4, 10.0);
+                p.lineTo(13.0, 10.0);
+                p.closePath();
+                g.fill(p);
+                break;
+            }
+            case USER: {
+                g.draw(new Ellipse2D.Double(8.1, 4.4, 7.8, 7.8));
+                Path2D p = new Path2D.Double();
+                p.moveTo(4.6, 20.0);
+                p.curveTo(6.1, 15.6, 9.0, 13.9, 12, 13.9);
+                p.curveTo(15.0, 13.9, 17.9, 15.6, 19.4, 20.0);
+                g.draw(p);
+                break;
+            }
+            case DOC: {
+                g.draw(new RoundRectangle2D.Double(5.4, 3.2, 13.2, 17.6, 3.2, 3.2));
+                g.draw(new Line2D.Double(9.0, 8.6, 15.0, 8.6));
+                g.draw(new Line2D.Double(9.0, 12.2, 15.0, 12.2));
+                g.draw(new Line2D.Double(9.0, 15.8, 13.0, 15.8));
+                break;
+            }
+            case SLIDERS: {
+                g.draw(new Line2D.Double(3.6, 7.0, 7.4, 7.0));
+                g.draw(new Line2D.Double(10.6, 7.0, 20.4, 7.0));
+                g.fill(new Ellipse2D.Double(7.2, 5.2, 3.6, 3.6));
+                g.draw(new Line2D.Double(3.6, 12.0, 12.4, 12.0));
+                g.draw(new Line2D.Double(15.6, 12.0, 20.4, 12.0));
+                g.fill(new Ellipse2D.Double(12.2, 10.2, 3.6, 3.6));
+                g.draw(new Line2D.Double(3.6, 17.0, 5.4, 17.0));
+                g.draw(new Line2D.Double(8.6, 17.0, 20.4, 17.0));
+                g.fill(new Ellipse2D.Double(5.2, 15.2, 3.6, 3.6));
+                break;
+            }
+            case CHEVRON: {
+                Path2D p = new Path2D.Double();
+                p.moveTo(7.6, 9.8);
+                p.lineTo(12, 14.2);
+                p.lineTo(16.4, 9.8);
+                g.draw(p);
+                break;
+            }
+            case SEND: {
+                Path2D p = new Path2D.Double();
+                p.moveTo(20.6, 3.4);
+                p.lineTo(3.2, 10.4);
+                p.lineTo(10.0, 13.0);
+                p.lineTo(13.2, 20.6);
+                p.closePath();
+                g.fill(p);
+                g.draw(new Line2D.Double(10.0, 13.0, 20.6, 3.4));
+                break;
+            }
+            case TERM: {
+                Path2D p = new Path2D.Double();
+                p.moveTo(5.6, 6.6);
+                p.lineTo(11.4, 12.0);
+                p.lineTo(5.6, 17.4);
+                g.draw(p);
+                g.draw(new Line2D.Double(12.6, 17.4, 18.4, 17.4));
+                break;
+            }
+            case PLUS: {
+                g.draw(new Line2D.Double(12, 5, 12, 19));
+                g.draw(new Line2D.Double(5, 12, 19, 12));
+                break;
+            }
+            case TRASH: {
+                g.draw(new Line2D.Double(4.2, 6.8, 19.8, 6.8));
+                Path2D p = new Path2D.Double();
+                p.moveTo(9.4, 6.8);
+                p.lineTo(9.4, 4.2);
+                p.lineTo(14.6, 4.2);
+                p.lineTo(14.6, 6.8);
+                g.draw(p);
+                g.draw(new RoundRectangle2D.Double(6.4, 8.8, 11.2, 11.0, 2.4, 2.4));
+                g.draw(new Line2D.Double(10.2, 11.4, 10.2, 17.2));
+                g.draw(new Line2D.Double(13.8, 11.4, 13.8, 17.2));
+                break;
+            }
+            case PLAY: {
+                Path2D p = new Path2D.Double();
+                p.moveTo(7.6, 4.4);
+                p.lineTo(19.4, 12);
+                p.lineTo(7.6, 19.6);
+                p.closePath();
+                g.fill(p);
+                break;
+            }
+            case STOP: {
+                g.fill(new RoundRectangle2D.Double(6, 6, 12, 12, 2.6, 2.6));
+                break;
+            }
+            case SEARCH: {
+                g.draw(new Ellipse2D.Double(4.6, 4.6, 11.2, 11.2));
+                g.draw(new Line2D.Double(14.6, 14.6, 19.4, 19.4));
+                break;
+            }
+            case INFO: {
+                g.draw(new Ellipse2D.Double(3.6, 3.6, 16.8, 16.8));
+                g.draw(new Line2D.Double(12, 10.8, 12, 16.6));
+                g.fill(new Ellipse2D.Double(10.9, 7.2, 2.2, 2.2));
+                break;
+            }
+            case CHECK: {
+                Path2D p = new Path2D.Double();
+                p.moveTo(5.0, 12.4);
+                p.lineTo(10.0, 17.4);
+                p.lineTo(19.2, 6.4);
+                g.draw(p);
+                break;
+            }
+            case X: {
+                g.draw(new Line2D.Double(6.4, 6.4, 17.6, 17.6));
+                g.draw(new Line2D.Double(17.6, 6.4, 6.4, 17.6));
+                break;
+            }
+            case COPY: {
+                g.draw(new RoundRectangle2D.Double(8.4, 3.6, 11.0, 13.0, 2.6, 2.6));
+                g.draw(new RoundRectangle2D.Double(4.6, 7.4, 11.0, 13.0, 2.6, 2.6));
+                break;
+            }
+            case POWER: {
+                g.draw(new Arc2D.Double(4.6, 5.4, 14.8, 14.8, 70, 320, Arc2D.OPEN));
+                g.draw(new Line2D.Double(12, 2.6, 12, 10.4));
+                break;
+            }
+            case DOT: {
+                g.fill(new Ellipse2D.Double(8, 8, 8, 8));
+                break;
+            }
+            default:
+                break;
+        }
+        g.dispose();
+    }
+
+    /** 画在组件的正中。 */
+    public static void drawCenter(Graphics2D g, Kind k, int cx, int cy, int size, Color color) {
+        draw(g, k, cx - size / 2.0, cy - size / 2.0, size, color);
+    }
+}
