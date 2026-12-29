@@ -7105,7 +7105,11 @@ public class TerminalActivity extends Activity {
         list.addView(head);
 
         // 不分页：整份日志一段连续文本，滚到底自己往下接，顶部只留「开头 / 末尾」跳转
-        LogView lv = new LogView(this, p, all, sheetScroll, sheetPanel);
+        int hostH0 = host != null && host.getHeight() > 0
+                ? host.getHeight()
+                : (int) (getResources().getDisplayMetrics().heightPixels * 0.7f);
+        int areaH = Math.max(dp(140), hostH0 - dp(252));   // 正文卡片高度：把标题、跳转条、底部按钮都让出来
+        LogView lv = new LogView(this, p, all, sheetScroll, sheetPanel, areaH);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.leftMargin = dp(10);

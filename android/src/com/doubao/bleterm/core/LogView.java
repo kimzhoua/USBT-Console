@@ -1,20 +1,26 @@
 package com.doubao.bleterm.core;
 
 import android.content.Context;
+import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.Gravity;
 import android.view.View;
 import android.view.View.OnTouchListener;
+import android.view.ViewOutlineProvider;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
  * 不分页的日志阅读区：整份日志在一段连续文本里往下滚就能读完。
- * 内容太多时按 5 万字一段静默续载（滚到底自动接上），上方只留「开头 / 末尾」两个跳转，
+ * 内容太多时按 5 万字一段静默续载（滚到底自动接上），顶部只留「开头 / 末尾」两个跳转，
  * 不会出现翻页，也不会一次把几十万字塞进一个 TextView。
+ *
+ * 正文自己带一个固定高度的圆角滚动卡片：卡片本身不动、文字在卡片里滚，
+ * 所以滚到中间时四角仍是圆角（以前正文跟外层面板共用滚动区，一滚圆角就被滚出可视区，
+ * 露出来的直边看着就是四个直角）。
  */
 public final class LogView extends LinearLayout {
 
@@ -30,18 +36,15 @@ public final class LogView extends LinearLayout {
     /** 正文当前字号（sp）：双指缩放改它，记在偏好里下次沿用 */
     private float sp;
 
-    public LogView(Context c, Palette p, String text, ScrollView scroll) {
-        this(c, p, text, scroll, null);
-    }
-
     /**
-     * @param pinHost 不为空时，顶部「开头 / 末尾」那一排会被插到 pinHost 里、滚动区之上，
-     *                正文滚到哪它都停在顶上不动
+     * @param outerScroll 面板自己的滚动区（只用来定位固定条的插入位置，可以为空）
+     * @param pinHost     不为空时，顶部「开头 / 末尾」那一排会插到它里面、滚动区之上，正文滚到哪都不动
+     * @param areaH       正文卡片的高度（像素）；<=0 时按屏幕高度的六成估一个
      */
-    public LogView(Context c, Palette p, String text, ScrollView scroll, LinearLayout pinHost) {
+    public LogView(Context c, Palette p, String text, ScrollView outerScroll,
+                   LinearLayout pinHost, int areaH) {
         super(c);
         this.text = text == null ? "" : text;
-        this.scroll = scroll;
         setOrientation(VERTICAL);
 
         // —— 顶部跳转条 ——
@@ -60,13 +63,11 @@ public final class LogView extends LinearLayout {
         mid.rightMargin = Ui.dp(c, 8);
         head.addView(info, mid);
         head.addView(last, new LayoutParams(Ui.dp(c, 48), Ui.dp(c, 32)));
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, Ui.dp(c, 32));
-        hlp.bottomMargin = Ui.dp(c, 8);
-        // 优先钉到滚动区外面：滚动区在 pinHost 里的位置就是插入点，正文怎么滚这排都不动
+
+        // 钉到滚动区外面：正文怎么滚这排都不动
         boolean pinned = false;
-        if (pinHost != null && scroll != null && scroll.getParent() == pinHost) {
-            int at = pinHost.indexOfChild(scroll);
+        if (pinHost != null && outerScroll != null && outerScroll.getParent() == pinHost) {
+            int at = pinHost.indexOfChild(outerScroll);
             if (at >= 0) {
                 LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                         LayoutParams.MATCH_PARENT, Ui.dp(c, 32));
@@ -77,9 +78,14 @@ public final class LogView extends LinearLayout {
                 pinned = true;
             }
         }
-        if (!pinned) addView(head, hlp);
+        if (!pinned) {
+            LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT, Ui.dp(c, 32));
+            hlp.bottomMargin = Ui.dp(c, 8);
+            addView(head, hlp);
+        }
 
-        // —— 正文：一整段可滚的文本 ——
+        // —— 正文：一整段可滚的文本，装在一张固定的圆角卡片里 ——
         body = new TextView(c);
         sp = c.getSharedPreferences("bleterm", Context.MODE_PRIVATE).getFloat("logSp", 11f);
         if (sp < 7f || sp > 22f) sp = 11f;
@@ -88,9 +94,28 @@ public final class LogView extends LinearLayout {
         body.setTextColor(p.termFg);
         body.setTextIsSelectable(true);
         body.setLineSpacing(Ui.dp(c, 2), 1f);
-        body.setBackground(Ui.box(c, p.termBg, 14));
         body.setPadding(Ui.dp(c, 13), Ui.dp(c, 12), Ui.dp(c, 13), Ui.dp(c, 12));
-        addView(body, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        scroll = new ScrollView(c);
+        scroll.setFillViewport(false);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setBackground(Ui.box(c, p.termBg, 14));
+        scroll.addView(body, new LayoutParams(LayoutParams.MATCH_PARENT,
+                LayoutParams.WRAP_CONTENT));
+        // 卡片连同里面的内容一起按圆角裁，滚到中间时上下边也是弧的
+        final int radius = Ui.dp(c, 14);
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            scroll.setClipToOutline(true);
+            scroll.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View v, Outline o) {
+                    o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius);
+                }
+            });
+        }
+
+        int h = areaH > 0 ? areaH : (int) (c.getResources().getDisplayMetrics().heightPixels * 0.6f);
+        addView(scroll, new LayoutParams(LayoutParams.MATCH_PARENT, h));
 
         // —— 末尾的续载提示（载完了就收起）——
         LinearLayout foot = new LinearLayout(c);
@@ -145,8 +170,7 @@ public final class LogView extends LinearLayout {
                                 .putFloat("logSp", sp).apply();
                     }
                 });
-        final View pinchOn = scroll != null ? (View) scroll : body;
-        pinchOn.setOnTouchListener(new OnTouchListener() {
+        scroll.setOnTouchListener(new OnTouchListener() {
             @Override
             public boolean onTouch(View v, MotionEvent e) {
                 pinch.onTouchEvent(e);
@@ -155,19 +179,18 @@ public final class LogView extends LinearLayout {
         });
 
         // 滚到接近底部就自己接下一段，不让用户去点按钮
-        if (scroll != null) {
-            scroll.setOnScrollChangeListener(new View.OnScrollChangeListener() {
-                @Override
-                public void onScrollChange(View v, int sx, int sy, int ox, int oy) {
-                    if (sy <= oy) return;
-                    View child = scroll.getChildAt(0);
-                    if (child == null) return;
-                    if (sy + scroll.getHeight() >= child.getHeight() - Ui.dp(getContext(), 240)) {
-                        if (loaded < text.length()) appendTo(Math.min(text.length(), loaded + FIRST_CHUNK), false);
-                    }
+        scroll.setOnScrollChangeListener(new View.OnScrollChangeListener() {
+            @Override
+            public void onScrollChange(View v, int sx, int sy, int ox, int oy) {
+                if (sy <= oy) return;
+                if (loaded >= text.length()) return;
+                View child = scroll.getChildAt(0);
+                if (child == null) return;
+                if (sy + scroll.getHeight() >= child.getHeight() - Ui.dp(getContext(), 240)) {
+                    appendTo(Math.min(text.length(), loaded + FIRST_CHUNK), false);
                 }
-            });
-        }
+            }
+        });
 
         appendTo(Math.min(text.length(), FIRST_CHUNK), false);
         if (text.length() == 0) {
