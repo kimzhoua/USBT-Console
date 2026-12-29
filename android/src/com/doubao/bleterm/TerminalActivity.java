@@ -1604,7 +1604,8 @@ public class TerminalActivity extends Activity {
         CharSequence cur = output.getText();
         output.setText(cur instanceof Spannable ? new SpannableStringBuilder(cur)
                 : new SpannableString(cur == null ? "" : cur.toString()));
-        output.setHighlightColor(p.accentSoft);
+        // 选中底色要半透明的强调色：用浅色底会把白字糊掉，整块发白看不清
+        output.setHighlightColor((p.accent & 0x00FFFFFF) | 0x55000000);
         output.setTextIsSelectable(true);
         output.setFocusableInTouchMode(true);
         output.requestFocus();          // 选择手柄需要 TextView 持有焦点
