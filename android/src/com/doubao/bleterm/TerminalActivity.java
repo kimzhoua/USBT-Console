@@ -101,7 +101,7 @@ public class TerminalActivity extends Activity {
     private String addr;
     private String name;
 
-    private TextView output;
+    private TermOutput output;
     private ScrollView scroll;
     private RawEdit capture;
     /** Ctrl 挂起状态：点一下 Ctrl 亮起来，接着按键盘字母就发 Ctrl+字母 */
@@ -338,7 +338,7 @@ public class TerminalActivity extends Activity {
         scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);
 
-        output = new TextView(this);
+        output = new TermOutput(this);
         output.setTextSize(fontSize);
         output.setTypeface(Typeface.MONOSPACE);
         output.setTextColor(p.termFg);
@@ -414,16 +414,6 @@ public class TerminalActivity extends Activity {
                     lastTouchY = e.getY();
                     int act = e.getActionMasked();
                     if (selecting) {
-                        // 落在选择手柄上：交给 TextView 自己处理，手柄才能跟手拖动
-                        if (act == MotionEvent.ACTION_DOWN) {
-                            selHandlePass = nearSelHandle(e.getX(), e.getY());
-                        }
-                        if (selHandlePass) {
-                            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
-                                selHandlePass = false;
-                            }
-                            return false;
-                        }
                         // 选择中：整个手势自己处理——按住直接拖范围，点一下把另一端挪过来
                         if (act == MotionEvent.ACTION_DOWN) {
                             selDownY = e.getY();
@@ -1510,6 +1500,60 @@ public class TerminalActivity extends Activity {
 
     private boolean selHandlePass;
 
+    /** 终端输出：自己把选择手柄画出来（程序设选区时系统手柄不出现） */
+    private final class TermOutput extends TextView {
+        boolean handlesOn;
+        int hA = -1;
+        int hB = -1;
+        private final android.graphics.Paint hp =
+                new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+        TermOutput(android.content.Context c) {
+            super(c);
+        }
+
+        void setHandles(int a, int b) {
+            hA = a;
+            hB = b;
+            invalidate();
+        }
+
+        void showHandles(boolean on) {
+            handlesOn = on;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas cv) {
+            super.onDraw(cv);
+            if (!handlesOn || hA < 0 || hB < 0) return;
+            Layout l = getLayout();
+            if (l == null) return;
+            int a = Math.min(hA, hB);
+            int b = Math.max(hA, hB);
+            if (a == b) return;
+            drawHandle(cv, l, a);
+            drawHandle(cv, l, b);
+        }
+
+        private void drawHandle(android.graphics.Canvas cv, Layout l, int off) {
+            if (off < 0 || off > getText().length() || l.getLineCount() == 0) return;
+            float x = getPaddingLeft() + l.getPrimaryHorizontal(off);
+            int line = l.getLineForOffset(off);
+            float y = getPaddingTop() + l.getLineBottom(line);
+            float r = dp(9);
+            // 一条竖杆 + 一个圆点，和系统手柄长得一样，手指按上去就能拖
+            hp.setStyle(android.graphics.Paint.Style.FILL);
+            hp.setColor(p.accent);
+            cv.drawRect(x - dp(1), y, x + dp(1), y + dp(3), hp);
+            cv.drawCircle(x, y + dp(3) + r, r, hp);
+            hp.setStyle(android.graphics.Paint.Style.STROKE);
+            hp.setStrokeWidth(dp(2));
+            hp.setColor(p.termBg);
+            cv.drawCircle(x, y + dp(3) + r, r - dp(2), hp);
+        }
+    }
+
     /** 手指是否落在选择手柄上（手柄在选区两端、行的下方） */
     private boolean nearSelHandle(float x, float y) {
         Layout l = output.getLayout();
@@ -1589,6 +1633,7 @@ public class TerminalActivity extends Activity {
             b = len;
         }
         selFixed = a;
+        output.showHandles(true);
         setSel(a, b);
         restoreScroll(keepY);
         output.invalidate();
@@ -1690,6 +1735,7 @@ public class TerminalActivity extends Activity {
             if (cs instanceof Spannable) Selection.setSelection((Spannable) cs, a, b);
         } catch (Throwable ignore) {
         }
+        if (output != null) output.setHandles(a, b);
     }
 
     private void showSelBar() {
@@ -1787,6 +1833,7 @@ public class TerminalActivity extends Activity {
             output.setTextIsSelectable(false);
         } catch (Throwable ignore) {
         }
+        output.showHandles(false);
         final int keepY = scroll.getScrollY();
         final boolean atBottom = isAtBottom();
         int back = holdBytes.size();
