@@ -92,11 +92,47 @@ public final class LogView extends LinearLayout {
         body.setTextSize(sp);
         body.setTypeface(Typeface.MONOSPACE);
         body.setTextColor(p.termFg);
-        body.setTextIsSelectable(true);
+        // 正文不做「可选中文本」：TextView 一旦可选中，手指按下去就会向父级申请独占手势，
+        // 外面的滚动容器再也拿不到拖动，长日志就整块拖不动。需要整份文本用「复制 / 分享」按钮。
+        body.setTextIsSelectable(false);
+        body.setOnLongClickListener(new OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager) getContext()
+                                .getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("USBT 日志", text));
+                    android.widget.Toast.makeText(getContext().getApplicationContext(),
+                            "已复制整份日志", android.widget.Toast.LENGTH_SHORT).show();
+                }
+                return true;
+            }
+        });
         body.setLineSpacing(Ui.dp(c, 2), 1f);
         body.setPadding(Ui.dp(c, 13), Ui.dp(c, 12), Ui.dp(c, 13), Ui.dp(c, 12));
 
-        scroll = new ScrollView(c);
+        final ScaleGestureDetector pinch0 = new ScaleGestureDetector(c,
+                new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override
+                    public boolean onScale(ScaleGestureDetector d) {
+                        float next = sp * d.getScaleFactor();
+                        if (next < 7f) next = 7f;
+                        if (next > 22f) next = 22f;
+                        if (Math.abs(next - sp) > 0.05f) {
+                            sp = next;
+                            body.setTextSize(sp);
+                        }
+                        return true;
+                    }
+
+                    @Override
+                    public void onScaleEnd(ScaleGestureDetector d) {
+                        c.getSharedPreferences("bleterm", Context.MODE_PRIVATE).edit()
+                                .putFloat("logSp", sp).apply();
+                    }
+                });
+        scroll = new DragScroll(c, pinch0);
         scroll.setFillViewport(false);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setBackground(Ui.box(c, p.termBg, 14));
@@ -148,41 +184,6 @@ public final class LogView extends LinearLayout {
             }
         });
 
-        // 双指缩放调字号：手指落在正文区就行，滚动和选字都不受影响
-        final Context ctx = c;
-        final ScaleGestureDetector pinch = new ScaleGestureDetector(c,
-                new ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                    @Override
-                    public boolean onScale(ScaleGestureDetector d) {
-                        float next = sp * d.getScaleFactor();
-                        if (next < 7f) next = 7f;
-                        if (next > 22f) next = 22f;
-                        if (Math.abs(next - sp) > 0.05f) {
-                            sp = next;
-                            body.setTextSize(sp);
-                        }
-                        return true;
-                    }
-
-                    @Override
-                    public void onScaleEnd(ScaleGestureDetector d) {
-                        ctx.getSharedPreferences("bleterm", Context.MODE_PRIVATE).edit()
-                                .putFloat("logSp", sp).apply();
-                    }
-                });
-        scroll.setOnTouchListener(new OnTouchListener() {
-            @Override
-            public boolean onTouch(View v, MotionEvent e) {
-                pinch.onTouchEvent(e);
-                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    // 这张卡片在面板自己的 ScrollView 里；外层默认会把竖向拖动抢过去，
-                    // 外层又没内容可滚，结果就是两边都不动。按下时先告诉所有外层别拦截。
-                    android.view.ViewParent vp = v.getParent();
-                    if (vp != null) vp.requestDisallowInterceptTouchEvent(true);
-                }
-                return false;      // 不吞事件：正常滚动、长按选字照旧
-            }
-        });
 
         // 滚到接近底部就自己接下一段，不让用户去点按钮
         scroll.setOnScrollChangeListener(new View.OnScrollChangeListener() {
@@ -286,5 +287,42 @@ public final class LogView extends LinearLayout {
         };
         scroll.post(jump);
         scroll.postDelayed(jump, 80);
+    }
+
+    /**
+     * 正文那张卡片的滚动区。两个坑都在这里处理：
+     * 1) 它待在面板自己的 ScrollView 里，外层默认会把竖向拖动抢走 → 按下时把外层的拦截关掉；
+     * 2) 正文如果可选中，TextView 会锁住自己的父级不让人拦，拖动就失灵 → 锁只往外传，不锁自己。
+     */
+    private static final class DragScroll extends ScrollView {
+        private final ScaleGestureDetector pinch;
+
+        DragScroll(Context c, ScaleGestureDetector pinch) {
+            super(c);
+            this.pinch = pinch;
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent e) {
+            if (pinch != null) pinch.onTouchEvent(e);
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                android.view.ViewParent p = getParent();
+                if (p != null) p.requestDisallowInterceptTouchEvent(true);
+            }
+            return super.onInterceptTouchEvent(e);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            if (pinch != null) pinch.onTouchEvent(e);
+            return super.onTouchEvent(e);
+        }
+
+        @Override
+        public void requestDisallowInterceptTouchEvent(boolean disallow) {
+            // 只把「别拦我」的请求往上传，自己身上不落锁，否则竖向拖动再也收不到
+            android.view.ViewParent p = getParent();
+            if (p != null) p.requestDisallowInterceptTouchEvent(disallow);
+        }
     }
 }
