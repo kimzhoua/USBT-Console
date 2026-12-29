@@ -115,27 +115,24 @@ public final class LogView extends LinearLayout {
         body.setLineSpacing(Ui.dp(c, 2), 1f);
         body.setPadding(Ui.dp(c, 13), Ui.dp(c, 12), Ui.dp(c, 13), Ui.dp(c, 12));
 
-        final ScaleGestureDetector pinch0 = new ScaleGestureDetector(c,
-                new ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                    @Override
-                    public boolean onScale(ScaleGestureDetector d) {
-                        float next = sp * d.getScaleFactor();
-                        if (next < 7f) next = 7f;
-                        if (next > 22f) next = 22f;
-                        if (Math.abs(next - sp) > 0.05f) {
-                            sp = next;
-                            body.setTextSize(sp);
-                        }
-                        return true;
-                    }
+        scroll = new DragScroll(c, new DragScroll.Scales() {
+            @Override
+            public void scale(float factor) {
+                float next = sp * factor;
+                if (next < 7f) next = 7f;
+                if (next > 22f) next = 22f;
+                if (Math.abs(next - sp) > 0.05f) {
+                    sp = next;
+                    body.setTextSize(sp);
+                }
+            }
 
-                    @Override
-                    public void onScaleEnd(ScaleGestureDetector d) {
-                        c.getSharedPreferences("bleterm", Context.MODE_PRIVATE).edit()
-                                .putFloat("logSp", sp).apply();
-                    }
-                });
-        scroll = new DragScroll(c, pinch0);
+            @Override
+            public void scaleEnd() {
+                c.getSharedPreferences("bleterm", Context.MODE_PRIVATE).edit()
+                        .putFloat("logSp", sp).apply();
+            }
+        });
         scroll.setFillViewport(false);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setBackground(Ui.box(c, p.termBg, 14));
@@ -313,27 +310,50 @@ public final class LogView extends LinearLayout {
      * 2) 正文如果可选中，TextView 会锁住自己的父级不让人拦，拖动就失灵 → 锁只往外传，不锁自己。
      */
     private static final class DragScroll extends ScrollView {
-        private final ScaleGestureDetector pinch;
+        interface Scales {
+            void scale(float factor);
 
-        DragScroll(Context c, ScaleGestureDetector pinch) {
+            void scaleEnd();
+        }
+
+        private final ScaleGestureDetector pinch;
+        private int pointers;
+
+        DragScroll(Context c, final Scales sink) {
             super(c);
-            this.pinch = pinch;
+            pinch = new ScaleGestureDetector(c,
+                    new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                        @Override
+                        public boolean onScale(ScaleGestureDetector d) {
+                            // 只有真的两根手指在场才缩放：一根手指上下拖（尤其是拉到头再往回拉）
+                            // 会被手势识别误判成缩放，字体就莫名其妙变大
+                            if (pointers < 2) return true;
+                            if (sink != null) sink.scale(d.getScaleFactor());
+                            return true;
+                        }
+
+                        @Override
+                        public void onScaleEnd(ScaleGestureDetector d) {
+                            if (sink != null) sink.scaleEnd();
+                        }
+                    });
+            pinch.setQuickScaleEnabled(false);     // 双击后拖动 = 缩放，这个也要关掉
+            pinch.setStylusScaleEnabled(false);
         }
 
         @Override
-        public boolean onInterceptTouchEvent(MotionEvent e) {
-            if (pinch != null) pinch.onTouchEvent(e);
+        public boolean dispatchTouchEvent(MotionEvent e) {
+            // 只在这里喂一次手势：拦截回调和触摸回调都会走一遍，喂两次会把位移算成两倍
+            pointers = e.getPointerCount();
+            if (pointers >= 2 || e.getActionMasked() == MotionEvent.ACTION_POINTER_UP
+                    || e.getActionMasked() == MotionEvent.ACTION_UP) {
+                pinch.onTouchEvent(e);
+            }
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 android.view.ViewParent p = getParent();
                 if (p != null) p.requestDisallowInterceptTouchEvent(true);
             }
-            return super.onInterceptTouchEvent(e);
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent e) {
-            if (pinch != null) pinch.onTouchEvent(e);
-            return super.onTouchEvent(e);
+            return super.dispatchTouchEvent(e);
         }
 
         @Override
