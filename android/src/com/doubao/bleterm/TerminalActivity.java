@@ -7182,23 +7182,30 @@ public class TerminalActivity extends Activity {
             int hostH = host != null && host.getHeight() > 0
                     ? host.getHeight()
                     : (int) (getResources().getDisplayMetrics().heightPixels * 0.7f);
-            // 顶部那排「开头 / 末尾」也钉住不滚了，正文区要再让出它的高度
-            final int cap = Math.max(dp(120), hostH - dp(218));
-            ViewGroup.LayoutParams lp0 = sheetScroll.getLayoutParams();
-            if (lp0.height > cap) {
-                lp0.height = cap;
-                sheetScroll.setLayoutParams(lp0);
-            }
-            sheetScroll.getViewTreeObserver().addOnPreDrawListener(
+            // 和首页一样：滚动区不再压矮内容，面板比屏幕高多少就从正文卡片里扣多少。
+            // 顺带把 sheetFixedH 立起来，免得键盘高度变化时的 relayoutSheet 又把它压回去。
+            sheetFixedH = true;
+            final LogView lvFixed = lv;
+            final int hostHx = hostH;
+            final int[] pass = {0};
+            sheetPanel.getViewTreeObserver().addOnPreDrawListener(
                     new android.view.ViewTreeObserver.OnPreDrawListener() {
                         @Override
                         public boolean onPreDraw() {
-                            android.view.ViewTreeObserver vto = sheetScroll.getViewTreeObserver();
-                            if (vto.isAlive()) vto.removeOnPreDrawListener(this);
-                            ViewGroup.LayoutParams lp = sheetScroll.getLayoutParams();
-                            if (lp.height > cap) {
-                                lp.height = cap;
-                                sheetScroll.setLayoutParams(lp);
+                            pass[0]++;
+                            ViewGroup.LayoutParams slp = sheetScroll.getLayoutParams();
+                            int content = sheetList.getHeight();
+                            if (content > 0 && slp.height != content) {
+                                slp.height = content;
+                                sheetScroll.setLayoutParams(slp);
+                            }
+                            int over = sheetPanel.getHeight() + dp(8) - hostHx;
+                            if (over > dp(2) && pass[0] < 6) {
+                                lvFixed.setAreaHeight(lvFixed.areaHeight() - over - dp(2));
+                            } else {
+                                android.view.ViewTreeObserver vto =
+                                        sheetPanel.getViewTreeObserver();
+                                if (vto.isAlive()) vto.removeOnPreDrawListener(this);
                             }
                             return true;
                         }
