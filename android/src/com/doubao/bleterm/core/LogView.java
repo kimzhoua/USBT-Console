@@ -95,23 +95,9 @@ public final class LogView extends LinearLayout {
         body.setTextSize(sp);
         body.setTypeface(Typeface.MONOSPACE);
         body.setTextColor(p.termFg);
-        // 正文不做「可选中文本」：TextView 一旦可选中，手指按下去就会向父级申请独占手势，
-        // 外面的滚动容器再也拿不到拖动，长日志就整块拖不动。需要整份文本用「复制 / 分享」按钮。
-        body.setTextIsSelectable(false);
-        body.setOnLongClickListener(new OnLongClickListener() {
-            @Override
-            public boolean onLongClick(View v) {
-                android.content.ClipboardManager cm =
-                        (android.content.ClipboardManager) getContext()
-                                .getSystemService(Context.CLIPBOARD_SERVICE);
-                if (cm != null) {
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("USBT 日志", text));
-                    android.widget.Toast.makeText(getContext().getApplicationContext(),
-                            "已复制整份日志", android.widget.Toast.LENGTH_SHORT).show();
-                }
-                return true;
-            }
-        });
+        // 恢复长按选词/复制（可选中文本会和滚动抢手势，抢的那一头在 DragScroll 里挡住了：
+        // 它不给自己上「禁止拦截」的锁，所以普通上下拖动仍由它接管，长按才会落到文本上）
+        body.setTextIsSelectable(true);
         body.setLineSpacing(Ui.dp(c, 2), 1f);
         body.setPadding(Ui.dp(c, 13), Ui.dp(c, 12), Ui.dp(c, 13), Ui.dp(c, 12));
 
