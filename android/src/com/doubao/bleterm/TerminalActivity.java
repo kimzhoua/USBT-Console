@@ -414,6 +414,16 @@ public class TerminalActivity extends Activity {
                     lastTouchY = e.getY();
                     int act = e.getActionMasked();
                     if (selecting) {
+                        // 落在选择手柄上：交给 TextView 自己处理，手柄才能跟手拖动
+                        if (act == MotionEvent.ACTION_DOWN) {
+                            selHandlePass = nearSelHandle(e.getX(), e.getY());
+                        }
+                        if (selHandlePass) {
+                            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                                selHandlePass = false;
+                            }
+                            return false;
+                        }
                         // 选择中：整个手势自己处理——按住直接拖范围，点一下把另一端挪过来
                         if (act == MotionEvent.ACTION_DOWN) {
                             selDownY = e.getY();
@@ -1498,8 +1508,36 @@ public class TerminalActivity extends Activity {
     private float selDownY;         // 按下位置（判断是拖还是点）
     private boolean selMoved;
 
+    private boolean selHandlePass;
+
+    /** 手指是否落在选择手柄上（手柄在选区两端、行的下方） */
+    private boolean nearSelHandle(float x, float y) {
+        Layout l = output.getLayout();
+        if (l == null) return false;
+        int a = Selection.getSelectionStart(output.getText());
+        int b = Selection.getSelectionEnd(output.getText());
+        if (a < 0 || b < 0) return false;
+        return nearHandleAt(l, Math.min(a, b), x, y) || nearHandleAt(l, Math.max(a, b), x, y);
+    }
+
+    private boolean nearHandleAt(Layout l, int off, float x, float y) {
+        try {
+            off = Math.max(0, Math.min(output.getText().length(), off));
+            float hx = output.getPaddingLeft() + l.getPrimaryHorizontal(off);
+            int line = l.getLineForOffset(off);
+            float hy = output.getPaddingTop() + l.getLineBottom(line);
+            return Math.abs(x - hx) <= dp(30) && Math.abs(y - hy) <= dp(36);
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
     /** 长按进入文字选择：出现系统手柄，可拖两端选任意内容 */
     private void enterSelectMode() {
+        enterSelectMode(-1);
+    }
+
+    private void enterSelectMode(int off) {
         if (screen.length() == 0) {
             toast("还没有内容");
             return;
@@ -1536,7 +1574,11 @@ public class TerminalActivity extends Activity {
         String text = output.getText().toString();
         int len = text.length();
         int a = 0, b = 0;
-        if (l != null && len > 0) {
+        int[] w = (off >= 0 && off <= len) ? wordAt(off, text) : null;
+        if (w != null && w[1] > w[0]) {
+            a = w[0];
+            b = w[1];
+        } else if (l != null && len > 0) {
             // 默认选中最下面那一行，往上拖／点上面任意位置就能扩
             int last = l.getLineCount() - 1;
             a = l.getLineStart(last);
@@ -1551,7 +1593,7 @@ public class TerminalActivity extends Activity {
         restoreScroll(keepY);
         output.invalidate();
         showSelBar();
-        if (first) toast("拖动或点上面任意位置扩大范围，点「复制」");
+        if (first) toast("拖手柄调范围（或按住拖动），点「复制」");
     }
 
     /** 取 off 所在的那个「词」：终端里就是不含空白的连续一段 */
@@ -1911,7 +1953,7 @@ public class TerminalActivity extends Activity {
             @Override
             public void run() {
                 dismissSheet();
-                enterSelectMode();
+                enterSelectMode(offsetInOutput(lastTouchX, lastTouchY));
             }
         });
         sheetRow(g, "screen", "清屏", null, false, new Runnable() {
