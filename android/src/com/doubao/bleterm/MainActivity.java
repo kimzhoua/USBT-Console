@@ -1886,17 +1886,34 @@ public class MainActivity extends Activity {
             lp0.height = ViewGroup.LayoutParams.WRAP_CONTENT;
             sv.setLayoutParams(lp0);
 
-            // 量完之后按面板实际高度把卡片收干净：面板刚好落在屏幕上，底边和圆角都完整
+            // 底部圆角会被裁成直角，是因为两件事叠在一起：
+            // ① 通用弹层在首帧会把滚动区高度压成「内容上限」，卡片底边因此被切；
+            // ② 面板整体比屏幕高时，超出的那截也把底边切掉。
+            // 这里连续几帧收敛：滚动区先跟着内容走，再把多出来的高度从正文卡片里扣掉。
             final LogView lvFixed = lv;
             final int hostHx = hostH;
+            final ScrollView svFix = sv;
+            final LinearLayout listFix = panel;
+            final int[] pass = {0};
             sheetPanel.getViewTreeObserver().addOnPreDrawListener(
                     new android.view.ViewTreeObserver.OnPreDrawListener() {
                         @Override
                         public boolean onPreDraw() {
-                            android.view.ViewTreeObserver vto = sheetPanel.getViewTreeObserver();
-                            if (vto.isAlive()) vto.removeOnPreDrawListener(this);
+                            pass[0]++;
+                            ViewGroup.LayoutParams slp = svFix.getLayoutParams();
+                            int content = listFix.getHeight();
+                            if (content > 0 && slp.height != content) {
+                                slp.height = content;      // 滚动区不许再比内容矮
+                                svFix.setLayoutParams(slp);
+                            }
                             int over = sheetPanel.getHeight() + dp(8) - hostHx;
-                            if (over > 0) lvFixed.setAreaHeight(lvFixed.areaHeight() - over - dp(2));
+                            if (over > dp(2) && pass[0] < 6) {
+                                int next = lvFixed.areaHeight() - over - dp(2);
+                                lvFixed.setAreaHeight(next);
+                            } else {
+                                android.view.ViewTreeObserver vto = sheetPanel.getViewTreeObserver();
+                                if (vto.isAlive()) vto.removeOnPreDrawListener(this);
+                            }
                             return true;
                         }
                     });
