@@ -6,6 +6,7 @@ import com.doubao.usbt.ui.*;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import javax.swing.text.JTextComponent;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.geom.Ellipse2D;
@@ -35,7 +36,6 @@ public class Main extends JFrame {
     private Dot statusDot;
 
     private JTextArea term;
-    private Field input;
     private Chip encChip, eolChip, crcChip, byteChip;
     private JPanel hintPanel;
 
@@ -58,6 +58,18 @@ public class Main extends JFrame {
         refreshPorts();
         refreshMeta();
         updateHint();
+
+        // 打开就能直接敲：焦点默认落在终端上，窗口重新激活时也抢回来
+        SwingUtilities.invokeLater(() -> {
+            if (term != null) term.requestFocusInWindow();
+        });
+        addWindowFocusListener(new WindowAdapter() {
+            @Override public void windowGainedFocus(WindowEvent e) {
+                SwingUtilities.invokeLater(() -> {
+                    if (term != null && !term.isFocusOwner()) term.requestFocusInWindow();
+                });
+            }
+        });
 
         if (Boolean.getBoolean("usbt.demo")) SwingUtilities.invokeLater(this::demoFill);
         String demoDialog = System.getProperty("usbt.dialog");
@@ -244,6 +256,7 @@ public class Main extends JFrame {
         term.setLineWrap(true);
         term.setWrapStyleWord(false);
         term.setBorder(new EmptyBorder(4, 12, 12, 10));
+        installTermInput();
 
         JScrollPane sp = new JScrollPane(term);
         sp.setOpaque(false);
@@ -306,7 +319,7 @@ public class Main extends JFrame {
         s.setForeground(Ui.FAINT);
         s.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        JLabel k = new JLabel("提示：输入框里 Ctrl + 字母 可直接发送控制字符");
+        JLabel k = new JLabel("提示：点一下终端即可直接打字，Ctrl + 字母 发控制字符");
         k.setFont(Ui.sans(11));
         k.setForeground(new Color(0x55637A));
         k.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -326,59 +339,35 @@ public class Main extends JFrame {
 
         JPanel keys = new JPanel(new BorderLayout());
         keys.setOpaque(false);
-        keys.setBorder(new EmptyBorder(8, 10, 0, 12));
+        keys.setBorder(new EmptyBorder(9, 10, 9, 12));
 
         JPanel caps = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         caps.setOpaque(false);
         String[] labels = {"Tab", "Esc", "Ctrl", "↑", "↓", "←", "→", "⏎", "⌫"};
         for (String k : labels) {
             KeyCap b = new KeyCap(k);
-            b.addActionListener(e -> onKey(k));
+            // 软按键不抢焦点，点完焦点仍留在终端上，键盘可以继续敲
+            b.setFocusable(false);
+            b.addActionListener(e -> {
+                onKey(k);
+                if (term != null) term.requestFocusInWindow();
+            });
             if ("Ctrl".equals(k)) ctrlBtn = b;
             caps.add(b);
         }
         keys.add(caps, BorderLayout.WEST);
 
-        JLabel hint = new JLabel("Ctrl + 字母 直发控制字符");
+        JLabel hint = new JLabel("点终端直接打字 · Ctrl + 字母 直发控制字符");
         hint.setFont(Ui.sans(11));
         hint.setForeground(Ui.FAINT);
         keys.add(hint, BorderLayout.EAST);
-        card.add(keys, BorderLayout.NORTH);
+        card.add(keys, BorderLayout.CENTER);
 
-        JPanel row = new JPanel(new BorderLayout(8, 0));
-        row.setOpaque(false);
-        row.setBorder(new EmptyBorder(2, 10, 10, 10));
-
-        input = new Field("输入命令，回车发送", Ui.mono(Math.max(13, fontSize())), 38);
-        input.addActionListener(e -> sendInputLine());
-        input.addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                boolean ctrlDown = e.isControlDown();
-                if (!ctrlDown && !ctrlHeld) return;
-                byte b = controlFromEvent(e);
-                if (b >= 0) {
-                    sendRaw(new byte[]{b});
-                    if (ctrlHeld && !ctrlDown) {
-                        ctrlHeld = false;
-                        refreshCtrlButton();
-                    }
-                    e.consume();
-                }
+        card.addMouseListener(new MouseAdapter() {
+            @Override public void mousePressed(MouseEvent e) {
+                if (term != null) term.requestFocusInWindow();
             }
         });
-        // 解除输入框默认的 Ctrl+字母 文本快捷键（全选等），让组合键直接转控制字符
-        InputMap im = input.getInputMap();
-        for (int code = KeyEvent.VK_A; code <= KeyEvent.VK_Z; code++) {
-            im.put(KeyStroke.getKeyStroke(code, InputEvent.CTRL_DOWN_MASK), "none");
-        }
-        row.add(input, BorderLayout.CENTER);
-
-        Btn send = new Btn("发送", Icons.Kind.SEND, Btn.Variant.PRIMARY).height(38).bold();
-        send.padX(18);
-        send.addActionListener(e -> sendInputLine());
-        row.add(send, BorderLayout.EAST);
-        card.add(row, BorderLayout.CENTER);
         return card;
     }
 
@@ -477,6 +466,8 @@ public class Main extends JFrame {
         connectBtn.setVariant(Btn.Variant.SOFT);
         if (autoLog()) logs.startAuto(detail);
         updateHint();
+        // 连上后把焦点交回终端，直接可以敲命令
+        if (term != null) term.requestFocusInWindow();
     }
 
     public void detachLink() {
@@ -535,7 +526,6 @@ public class Main extends JFrame {
     /** 应用设置后刷新状态条与字号。 */
     public void applySettings() {
         term.setFont(Ui.mono(fontSize()));
-        input.setFont(Ui.mono(Math.max(13, fontSize())));
         refreshMeta();
     }
 
@@ -598,11 +588,107 @@ public class Main extends JFrame {
         return link != null && link.isConnected();
     }
 
-    private void sendInputLine() {
-        String text = input.getText();
-        if (text.isEmpty()) return;
-        sendCommand(text, true);
-        input.setText("");
+    /** 终端直接接管键盘：点一下终端就能打字，字符即时下发到串口/BLE，不再走底部输入框。 */
+    private void installTermInput() {
+        term.setFocusable(true);
+        term.setCursor(Cursor.getPredefinedCursor(Cursor.TEXT_CURSOR));
+        term.addMouseListener(new MouseAdapter() {
+            @Override public void mousePressed(MouseEvent e) {
+                if (SwingUtilities.isLeftMouseButton(e)) term.requestFocusInWindow();
+            }
+        });
+        // 非编辑态 textarea 依旧会吃掉 Tab/方向键做焦点或光标移动，这里先 consume 掉，改成发控制字符
+        term.addKeyListener(new KeyAdapter() {
+            @Override public void keyPressed(KeyEvent e) {
+                if (e.isConsumed()) return;
+                if (handleKeyPressed(e)) e.consume();
+            }
+
+            @Override public void keyTyped(KeyEvent e) {
+                if (e.isConsumed()) return;
+                if (handleKeyTyped(e)) e.consume();
+            }
+        });
+
+        // 兜底：焦点万一跑到标题栏、按钮、空白区上，只要主窗口在前台，按键照样送进终端
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(e -> {
+            if (!isActive() || e.isMetaDown()) return false;
+            Component fo = e.getComponent();
+            if (fo instanceof JTextComponent) return false;              // 终端自己/其它输入框已经处理
+            if (fo != null && !SwingUtilities.isDescendingFrom(fo, getContentPane())) return false; // 弹层、对话框
+            if (e.getID() == KeyEvent.KEY_PRESSED) return handleKeyPressed(e);
+            if (e.getID() == KeyEvent.KEY_TYPED) return handleKeyTyped(e);
+            return false;
+        });
+    }
+
+    /** 单个按键（不含 Cmd 组合）。返回 true 表示已处理并要吃掉事件。 */
+    private boolean handleKeyPressed(KeyEvent e) {
+        if (e.isMetaDown() || !isActive()) return false;
+        boolean ctrl = e.isControlDown() || ctrlHeld;
+        if (ctrl) {
+            byte b = controlFromEvent(e);
+            if (b >= 0) {
+                sendRaw(new byte[]{b});
+                if (ctrlHeld && !e.isControlDown()) {
+                    ctrlHeld = false;
+                    refreshCtrlButton();
+                }
+                return true;
+            }
+        }
+        switch (e.getKeyCode()) {
+            case KeyEvent.VK_ENTER:      termEnter(); return true;
+            case KeyEvent.VK_TAB:        sendRaw(new byte[]{'\t'}); return true;
+            case KeyEvent.VK_ESCAPE:     sendRaw(new byte[]{0x1B}); return true;
+            case KeyEvent.VK_BACK_SPACE: termBackspace(); return true;
+            case KeyEvent.VK_UP:         onKey("↑"); return true;
+            case KeyEvent.VK_DOWN:       onKey("↓"); return true;
+            case KeyEvent.VK_LEFT:       onKey("←"); return true;
+            case KeyEvent.VK_RIGHT:      onKey("→"); return true;
+            default: return false;
+        }
+    }
+
+    /** 可见字符。返回 true 表示已下发。 */
+    private boolean handleKeyTyped(KeyEvent e) {
+        if (e.isControlDown() || e.isMetaDown() || e.isAltDown()) return false;
+        char ch = e.getKeyChar();
+        if (ch == KeyEvent.CHAR_UNDEFINED || ch < 32 || ch == 127) return false;
+        typeChar(ch);
+        return true;
+    }
+
+    /** 敲一个可见字符：直接发给设备，本机先上屏，并登记等待设备回显抵消。 */
+    private void typeChar(char ch) {
+        if (!connected()) { warnNoConn(); return; }
+        sendRaw(String.valueOf(ch).getBytes(charset()));
+        logs.appendIn(String.valueOf(ch));
+        if (own()) {
+            appendText(String.valueOf(ch));
+            echoAhead(String.valueOf(ch));
+        }
+    }
+
+    private void termEnter() {
+        if (!connected()) { warnNoConn(); return; }
+        sendRaw(endingBytes());
+        echoPending.setLength(0);               // 回车后不再等字符回显
+        logs.appendIn("\n");
+        if (own()) appendText("\n");
+    }
+
+    private void termBackspace() {
+        if (!connected()) { warnNoConn(); return; }
+        sendRaw(new byte[]{0x08});
+        echoPending.setLength(0);
+        if (!own()) return;
+        int len = term.getDocument().getLength();
+        if (len <= 0) return;
+        try {
+            if (term.getText().charAt(len - 1) != '\n') term.getDocument().remove(len - 1, 1);
+        } catch (Exception ignored) {
+        }
     }
 
     /** 发一条命令：body 内多段按 MULTI 拆分，依次 450ms 下发；enter 控制是否追加结尾符。 */
@@ -730,6 +816,8 @@ public class Main extends JFrame {
 
     private void appendText(String text) {
         if (text == null || text.isEmpty()) return;
+        text = stripControls(text);
+        if (text.isEmpty()) return;
         String cur = term.getText();
         if (cur.length() > MAX_TERM) {
             term.replaceRange("", 0, Math.min(8000, cur.length() - MAX_TERM));
@@ -737,6 +825,22 @@ public class Main extends JFrame {
         term.append(text);
         term.setCaretPosition(term.getDocument().getLength());
         updateHint();
+    }
+
+    /** 设备回显里的回车退格等控制符不往屏幕上贴，只留换行和制表。 */
+    private static String stripControls(String s) {
+        StringBuilder b = null;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            boolean keep = c >= 32 || c == '\n' || c == '\t';
+            if (!keep && b == null) {
+                b = new StringBuilder(s.length());
+                b.append(s, 0, i);
+            } else if (b != null && keep) {
+                b.append(c);
+            }
+        }
+        return b == null ? s : b.toString();
     }
 
     public String terminalText() {
