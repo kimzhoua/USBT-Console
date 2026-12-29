@@ -418,6 +418,9 @@ public class TerminalActivity extends Activity {
                         if (act == MotionEvent.ACTION_DOWN) {
                             selDownY = e.getY();
                             selMoved = false;
+                            // 拖手柄时页面别跟着滚：直接给滚动容器上锁（它自己是 ViewGroup，
+                            // 这样攻自己的拦截标志才会被置上；只给它的父级设没用）
+                            if (scroll != null) scroll.requestDisallowInterceptTouchEvent(true);
                             int off = offsetInOutput(e.getX(), e.getY());
                             int a = Selection.getSelectionStart(output.getText());
                             int b = Selection.getSelectionEnd(output.getText());
@@ -1707,10 +1710,23 @@ public class TerminalActivity extends Activity {
         selMoved = true;
     }
 
-    /** 拖到终端上下边缘时自动滚 */
+    private long autoScrollAt;
+    private int autoScrollDir;
+
+    /** 拖到终端上下边缘时慢慢自动滚：只在真正贴边时启动，而且限速，免得整页一下蹦走 */
     private void autoScrollSel(float y, int h) {
-        if (y < dp(26)) scroll.scrollBy(0, -dp(16));
-        else if (y > h - dp(26)) scroll.scrollBy(0, dp(16));
+        int dir = 0;
+        if (y < dp(14)) dir = -1;
+        else if (y > h - dp(14)) dir = 1;
+        if (dir == 0) {
+            autoScrollDir = 0;
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (now - autoScrollAt < 60) return;      // 最多每秒十几下，滚得均匀
+        autoScrollAt = now;
+        autoScrollDir = dir;
+        scroll.scrollBy(0, dir * dp(4));
     }
 
     /** 下一帧把终端滚动位置还原（避免焦点/换字导致跳顶） */
