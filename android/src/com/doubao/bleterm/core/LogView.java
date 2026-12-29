@@ -177,7 +177,8 @@ public final class LogView extends LinearLayout {
                 if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
                     // 这张卡片在面板自己的 ScrollView 里；外层默认会把竖向拖动抢过去，
                     // 外层又没内容可滚，结果就是两边都不动。按下时先告诉所有外层别拦截。
-                    v.requestDisallowInterceptTouchEvent(true);
+                    android.view.ViewParent vp = v.getParent();
+                    if (vp != null) vp.requestDisallowInterceptTouchEvent(true);
                 }
                 return false;      // 不吞事件：正常滚动、长按选字照旧
             }
