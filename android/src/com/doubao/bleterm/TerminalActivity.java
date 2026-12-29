@@ -104,6 +104,10 @@ public class TerminalActivity extends Activity {
     private TextView output;
     private ScrollView scroll;
     private RawEdit capture;
+    /** Ctrl 挂起状态：点一下 Ctrl 亮起来，接着按键盘字母就发 Ctrl+字母 */
+    private boolean ctrlLatch;
+    private long ctrlLatchAt;
+    private FrameLayout ctrlKeyView;
     private TextView status;
     private View statusDot;
     private TextView tip;
@@ -947,6 +951,67 @@ public class TerminalActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, weight);
         lp.rightMargin = dp(6);
         keysRow.addView(k, lp);
+        if (idx == 2) {
+            ctrlKeyView = k;
+            paintCtrlKey();
+        }
+    }
+
+    /** Ctrl 挂起：亮起来、键盘留着，等键盘上的字母 */
+    private void toggleCtrlLatch() {
+        if (ctrlLatch) {
+            clearCtrlLatch();
+            toast("已取消 Ctrl");
+            return;
+        }
+        ctrlLatch = true;
+        ctrlLatchAt = SystemClock.uptimeMillis();
+        paintCtrlKey();
+        focusInput();                  // 键盘不收起，直接接着按字母
+        toast("Ctrl 已按下：按键盘上的字母，发 Ctrl+字母");
+        ui.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                // 挂着忘了按：8 秒自动解除，免得下一次打字莫名变成控制字符
+                if (ctrlLatch && SystemClock.uptimeMillis() - ctrlLatchAt > 8000) {
+                    clearCtrlLatch();
+                }
+            }
+        }, 8300);
+    }
+
+    private void clearCtrlLatch() {
+        if (!ctrlLatch) return;
+        ctrlLatch = false;
+        paintCtrlKey();
+    }
+
+    private void paintCtrlKey() {
+        if (ctrlKeyView == null) return;
+        ctrlKeyView.setBackground(Ui.tap(this, p, ctrlLatch ? p.accentSoft : p.card, 12,
+                ctrlLatch ? p.accent : p.line));
+        for (int i = 0; i < ctrlKeyView.getChildCount(); i++) {
+            View ch = ctrlKeyView.getChildAt(i);
+            if (ch instanceof TextView) {
+                ((TextView) ch).setTextColor(ctrlLatch ? p.accent : p.text);
+            }
+        }
+    }
+
+    /** 字母 -> 控制字符码；不是能配 Ctrl 的键返回 -1 */
+    private int ctrlCode(char raw) {
+        char c = Character.toUpperCase(raw);
+        if (c >= 'A' && c <= 'Z') return c - 'A' + 1;
+        switch (c) {
+            case '[': return 0x1B;
+            case '\\': return 0x1C;
+            case ']': return 0x1D;
+            case '^': return 0x1E;
+            case '_': return 0x1F;
+            case '@': return 0x00;
+            case ' ': return 0x00;
+            default: return -1;
+        }
     }
 
     private void focusInput() {
@@ -961,6 +1026,7 @@ public class TerminalActivity extends Activity {
     }
 
     private void onKey(int idx) {
+        if (ctrlLatch && idx != 2) clearCtrlLatch();   // 按了别的键，Ctrl 就不再挂着
         switch (idx) {
             case 0:
                 sendRaw(new byte[]{0x09});
@@ -969,7 +1035,7 @@ public class TerminalActivity extends Activity {
                 sendRaw(new byte[]{0x1B});
                 break;
             case 2:
-                showCtrlDialog();
+                toggleCtrlLatch();
                 break;
             case 3:
                 caretToEnd();          // ↑ 是调历史命令，整行会被设备重画
@@ -7272,6 +7338,17 @@ public class TerminalActivity extends Activity {
             if (text != null && text.length() > 0) {
                 String ins = text.toString();
                 setComposingTip("");
+                if (ctrlLatch) {
+                    // Ctrl 挂着：这次敲的字母当控制字符发，不上屏、不留字
+                    int code = ins.length() == 1 ? ctrlCode(ins.charAt(0)) : -1;
+                    clearCtrlLatch();
+                    if (code >= 0) {
+                        lastCommitText = "";
+                        sendRaw(new byte[]{(byte) code});
+                        return true;
+                    }
+                    // 不是能配 Ctrl 的键：解掉挂起，照常输入
+                }
                 lastCommitText = ins;
                 lastCommitAt = System.currentTimeMillis();
                 typeText(ins);
@@ -7332,6 +7409,14 @@ public class TerminalActivity extends Activity {
                 sendRaw(new byte[]{0x1B, '[', 'C'});
             } else {
                 char c = (char) event.getUnicodeChar();
+                if (ctrlLatch && c != 0) {
+                    int code = ctrlCode(c);
+                    clearCtrlLatch();
+                    if (code >= 0) {
+                        sendRaw(new byte[]{(byte) code});
+                        return true;
+                    }
+                }
                 if (c != 0 && !Character.isISOControl(c)) {
                     // 有些输入法一个字既提交文本又发按键事件，这里去重，免得打一个出来两个
                     if (System.currentTimeMillis() - lastCommitAt < 200
