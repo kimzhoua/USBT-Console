@@ -31,6 +31,14 @@ public final class LogView extends LinearLayout {
     private float sp;
 
     public LogView(Context c, Palette p, String text, ScrollView scroll) {
+        this(c, p, text, scroll, null);
+    }
+
+    /**
+     * @param pinHost 不为空时，顶部「开头 / 末尾」那一排会被插到 pinHost 里、滚动区之上，
+     *                正文滚到哪它都停在顶上不动
+     */
+    public LogView(Context c, Palette p, String text, ScrollView scroll, LinearLayout pinHost) {
         super(c);
         this.text = text == null ? "" : text;
         this.scroll = scroll;
@@ -55,7 +63,21 @@ public final class LogView extends LinearLayout {
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, Ui.dp(c, 32));
         hlp.bottomMargin = Ui.dp(c, 8);
-        addView(head, hlp);
+        // 优先钉到滚动区外面：滚动区在 pinHost 里的位置就是插入点，正文怎么滚这排都不动
+        boolean pinned = false;
+        if (pinHost != null && scroll != null && scroll.getParent() == pinHost) {
+            int at = pinHost.indexOfChild(scroll);
+            if (at >= 0) {
+                LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                        LayoutParams.MATCH_PARENT, Ui.dp(c, 32));
+                plp.leftMargin = Ui.dp(c, 12);
+                plp.rightMargin = Ui.dp(c, 12);
+                plp.bottomMargin = Ui.dp(c, 8);
+                pinHost.addView(head, at, plp);
+                pinned = true;
+            }
+        }
+        if (!pinned) addView(head, hlp);
 
         // —— 正文：一整段可滚的文本 ——
         body = new TextView(c);

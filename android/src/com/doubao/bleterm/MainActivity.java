@@ -1836,7 +1836,11 @@ public class MainActivity extends Activity {
         panel.addView(head);
 
         // 不分页：整份日志一段连续文本，滚到底自己往下接，顶部只留「开头 / 末尾」跳转
-        LogView lv = new LogView(this, p, all, findScroll(panel));
+        // 面板本身在 ScrollView 里，findScroll 往里找永远是空，得往上找，否则跳转按钮点了没反应
+        View listing = (View) panel.getParent();
+        final ScrollView svFixed = listing instanceof ScrollView
+                ? (ScrollView) listing : findScroll(panel);
+        LogView lv = new LogView(this, p, all, svFixed, sheetPanel);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.leftMargin = dp(8);
@@ -1866,14 +1870,14 @@ public class MainActivity extends Activity {
         blp2.topMargin = dp(8);
         blp2.bottomMargin = dp(2);
         // 按钮钉在面板底部，正文滚到哪它都在
-        View up = (View) panel.getParent();
-        final ScrollView sv = up instanceof ScrollView ? (ScrollView) up : findScroll(panel);
+        final ScrollView sv = svFixed;
         if (sheetPanel != null && sv != null) {
             sheetPanel.addView(btns, blp2);
             int hostH = host != null && host.getHeight() > 0
                     ? host.getHeight()
                     : (int) (getResources().getDisplayMetrics().heightPixels * 0.7f);
-            final int cap = Math.max(dp(120), hostH - dp(178));
+            // 顶部那排「开头 / 末尾」也钉住不滚了，正文区要再让出它的高度
+            final int cap = Math.max(dp(120), hostH - dp(218));
             ViewGroup.LayoutParams lp0 = sv.getLayoutParams();
             if (lp0.height > cap) {
                 lp0.height = cap;

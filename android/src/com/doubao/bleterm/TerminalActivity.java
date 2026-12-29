@@ -7105,7 +7105,7 @@ public class TerminalActivity extends Activity {
         list.addView(head);
 
         // 不分页：整份日志一段连续文本，滚到底自己往下接，顶部只留「开头 / 末尾」跳转
-        LogView lv = new LogView(this, p, all, sheetScroll);
+        LogView lv = new LogView(this, p, all, sheetScroll, sheetPanel);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.leftMargin = dp(10);
@@ -7178,7 +7178,8 @@ public class TerminalActivity extends Activity {
             int hostH = host != null && host.getHeight() > 0
                     ? host.getHeight()
                     : (int) (getResources().getDisplayMetrics().heightPixels * 0.7f);
-            final int cap = Math.max(dp(120), hostH - dp(178));
+            // 顶部那排「开头 / 末尾」也钉住不滚了，正文区要再让出它的高度
+            final int cap = Math.max(dp(120), hostH - dp(218));
             ViewGroup.LayoutParams lp0 = sheetScroll.getLayoutParams();
             if (lp0.height > cap) {
                 lp0.height = cap;
