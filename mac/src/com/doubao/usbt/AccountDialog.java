@@ -151,7 +151,7 @@ public class AccountDialog extends Sheet {
             @Override
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = Ui.quality(g);
-                g2.setColor(new Color(0x1E2836));
+                g2.setColor(Ui.CARD3);
                 g2.fillRect(0, getHeight() / 2, getWidth(), 1);
                 g2.dispose();
             }

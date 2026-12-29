@@ -15,26 +15,99 @@ import java.util.Set;
 /** 配色、字体、外观主题与通用绘制工具（桌面端自绘界面，不依赖系统 LAF 的控件样式）。 */
 public final class Ui {
 
-    // ---------------- 配色 ----------------
-    public static final Color BG = new Color(0x090C12);
-    public static final Color BG_TOP = new Color(0x0D1420);
-    public static final Color CARD = new Color(0x121A28);
-    public static final Color CARD2 = new Color(0x18222F);
-    public static final Color CARD3 = new Color(0x212D3F);
-    public static final Color LINE = new Color(0x27344A);
-    public static final Color LINE_SOFT = new Color(0x1C2738);
-    public static final Color TEXT = new Color(0xE8EEF8);
-    public static final Color SUB = new Color(0x96A4B9);
-    public static final Color FAINT = new Color(0x66748A);
-    public static final Color ACCENT = new Color(0x4C8DFF);
-    public static final Color ACCENT_HOVER = new Color(0x6AA1FF);
-    public static final Color ACCENT_DEEP = new Color(0x2F6BE0);
-    public static final Color ACCENT_SOFT = new Color(0x1B2B45);
-    public static final Color OK = new Color(0x2ED39A);
-    public static final Color WARN = new Color(0xF0A33B);
-    public static final Color DANGER = new Color(0xF05C65);
-    public static final Color TERM_BG = new Color(0x05080E);
-    public static final Color TERM_FG = new Color(0xDDE7F4);
+    // ---------------- 配色（深浅两套，切主题时整体替换） ----------------
+    public static Color BG = new Color(0x090C12);
+    public static Color BG_TOP = new Color(0x0D1420);
+    public static Color CARD = new Color(0x121A28);
+    public static Color CARD2 = new Color(0x18222F);
+    public static Color CARD3 = new Color(0x212D3F);
+    public static Color LINE = new Color(0x27344A);
+    public static Color LINE_SOFT = new Color(0x1C2738);
+    public static Color TEXT = new Color(0xE8EEF8);
+    public static Color SUB = new Color(0x96A4B9);
+    public static Color FAINT = new Color(0x66748A);
+    public static Color ACCENT = new Color(0x4C8DFF);
+    public static Color ACCENT_HOVER = new Color(0x6AA1FF);
+    public static Color ACCENT_DEEP = new Color(0x2F6BE0);
+    public static Color ACCENT_SOFT = new Color(0x1B2B45);
+    public static Color OK = new Color(0x2ED39A);
+    public static Color WARN = new Color(0xF0A33B);
+    public static Color DANGER = new Color(0xF05C65);
+    public static Color TERM_BG = new Color(0x05080E);
+    public static Color TERM_FG = new Color(0xDDE7F4);
+    public static Color SELECTION = new Color(0x2C4B80);
+    public static Color HAIRLINE = new Color(0x1B2434);
+    public static Color SCROLL_THUMB = new Color(0x2C3950);
+    public static Color SCROLL_THUMB_HOT = new Color(0x4A5C7F);
+    public static Color TRACK_OFF = new Color(0x303C50);
+    public static Color GLOW = new Color(76, 141, 255, 40);
+    public static Color FIELD_BG = new Color(0x121A26);
+
+    private static boolean light;
+
+    /** 换主题：只改调色板，界面由调用方重建。 */
+    public static void setLight(boolean on) {
+        light = on;
+        if (on) {
+            BG = new Color(0xF2F5FA);
+            BG_TOP = new Color(0xFFFFFF);
+            CARD = new Color(0xFFFFFF);
+            CARD2 = new Color(0xF6F8FC);
+            CARD3 = new Color(0xEDF1F7);
+            LINE = new Color(0xD6DEEA);
+            LINE_SOFT = new Color(0xE6EBF3);
+            TEXT = new Color(0x1B2430);
+            SUB = new Color(0x5C6A7D);
+            FAINT = new Color(0x8A97A8);
+            ACCENT = new Color(0x2F6BE0);
+            ACCENT_HOVER = new Color(0x4C8DFF);
+            ACCENT_DEEP = new Color(0x2459C4);
+            ACCENT_SOFT = new Color(0xDCE8FF);
+            OK = new Color(0x11A277);
+            WARN = new Color(0xC47C15);
+            DANGER = new Color(0xD9454F);
+            TERM_BG = new Color(0xFBFCFE);
+            TERM_FG = new Color(0x1B2430);
+            SELECTION = new Color(0xCFE0FF);
+            HAIRLINE = new Color(0xE3E8F0);
+            SCROLL_THUMB = new Color(0xC3CCDA);
+            SCROLL_THUMB_HOT = new Color(0x9FADC2);
+            TRACK_OFF = new Color(0xCBD5E3);
+            GLOW = new Color(76, 141, 255, 22);
+            FIELD_BG = new Color(0xF4F6FA);
+        } else {
+            BG = new Color(0x090C12);
+            BG_TOP = new Color(0x0D1420);
+            CARD = new Color(0x121A28);
+            CARD2 = new Color(0x18222F);
+            CARD3 = new Color(0x212D3F);
+            LINE = new Color(0x27344A);
+            LINE_SOFT = new Color(0x1C2738);
+            TEXT = new Color(0xE8EEF8);
+            SUB = new Color(0x96A4B9);
+            FAINT = new Color(0x66748A);
+            ACCENT = new Color(0x4C8DFF);
+            ACCENT_HOVER = new Color(0x6AA1FF);
+            ACCENT_DEEP = new Color(0x2F6BE0);
+            ACCENT_SOFT = new Color(0x1B2B45);
+            OK = new Color(0x2ED39A);
+            WARN = new Color(0xF0A33B);
+            DANGER = new Color(0xF05C65);
+            TERM_BG = new Color(0x05080E);
+            TERM_FG = new Color(0xDDE7F4);
+            SELECTION = new Color(0x2C4B80);
+            HAIRLINE = new Color(0x1B2434);
+            SCROLL_THUMB = new Color(0x2C3950);
+            SCROLL_THUMB_HOT = new Color(0x4A5C7F);
+            TRACK_OFF = new Color(0x303C50);
+            GLOW = new Color(76, 141, 255, 40);
+            FIELD_BG = new Color(0x121A26);
+        }
+    }
+
+    public static boolean isLight() {
+        return light;
+    }
 
     private Ui() {}
 
@@ -88,7 +161,7 @@ public final class Ui {
             @Override
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = quality(g);
-                g2.setColor(new Color(0x1B2434));
+                g2.setColor(HAIRLINE);
                 g2.fillRect(0, 0, getWidth(), 1);
                 g2.dispose();
             }
@@ -164,12 +237,17 @@ public final class Ui {
 
     private static boolean installed;
 
-    /** 安装深色外观：Metal 主题 + 全量 defaults，保证 Swing 自带的弹窗/文件框也是深色。 */
+    /** 换主题后允许重新安装一次 defaults。 */
+    public static void resetTheme() {
+        installed = false;
+    }
+
+    /** 安装外观：Metal 主题 + 全量 defaults，保证 Swing 自带的弹窗/文件框也跟着主题走。 */
     public static void installTheme() {
         if (installed) return;
         installed = true;
         try {
-            MetalLookAndFeel.setCurrentTheme(new DarkTheme());
+            MetalLookAndFeel.setCurrentTheme(light ? new LightTheme() : new DarkTheme());
             UIManager.setLookAndFeel(new MetalLookAndFeel());
         } catch (Throwable ignored) {
         }
@@ -329,6 +407,58 @@ public final class Ui {
         @Override public String getName() { return "USBT Dark"; }
     }
 
+    /** 浅色 Metal 主题：弹窗、文件框、下拉一律白底深字。 */
+    private static final class LightTheme extends MetalTheme {
+        private final ColorUIResource prim1 = c(0xC9DAF7);
+        private final ColorUIResource prim2 = c(0xDCE8FF);
+        private final ColorUIResource prim3 = c(0x2F6BE0);
+        private final ColorUIResource sec1 = c(0xE6EBF3);
+        private final ColorUIResource sec2 = c(0xF6F8FC);
+        private final ColorUIResource sec3 = c(0xFFFFFF);
+
+        private static ColorUIResource c(int rgb) {
+            return new ColorUIResource(new Color(rgb));
+        }
+
+        @Override protected ColorUIResource getPrimary1() { return prim1; }
+        @Override protected ColorUIResource getPrimary2() { return prim2; }
+        @Override protected ColorUIResource getPrimary3() { return prim3; }
+        @Override protected ColorUIResource getSecondary1() { return sec1; }
+        @Override protected ColorUIResource getSecondary2() { return sec2; }
+        @Override protected ColorUIResource getSecondary3() { return sec3; }
+        @Override public ColorUIResource getWhite() { return new ColorUIResource(0xFFFFFF); }
+        @Override public ColorUIResource getBlack() { return new ColorUIResource(0x0E1725); }
+        @Override public ColorUIResource getControl() { return sec2; }
+        @Override public ColorUIResource getControlHighlight() { return c(0xFFFFFF); }
+        @Override public ColorUIResource getControlShadow() { return c(0xD6DEEA); }
+        @Override public ColorUIResource getControlDarkShadow() { return c(0xC0CAD8); }
+        @Override public ColorUIResource getControlInfo() { return new ColorUIResource(TEXT); }
+        @Override public ColorUIResource getControlTextColor() { return new ColorUIResource(TEXT); }
+        @Override public ColorUIResource getInactiveControlTextColor() { return new ColorUIResource(FAINT); }
+        @Override public ColorUIResource getMenuBackground() { return new ColorUIResource(CARD2); }
+        @Override public ColorUIResource getMenuForeground() { return new ColorUIResource(TEXT); }
+        @Override public ColorUIResource getMenuSelectedBackground() { return new ColorUIResource(ACCENT_SOFT); }
+        @Override public ColorUIResource getMenuSelectedForeground() { return new ColorUIResource(TEXT); }
+        @Override public ColorUIResource getMenuDisabledForeground() { return new ColorUIResource(FAINT); }
+        @Override public ColorUIResource getAcceleratorForeground() { return new ColorUIResource(FAINT); }
+        @Override public ColorUIResource getAcceleratorSelectedForeground() { return new ColorUIResource(TEXT); }
+        @Override public ColorUIResource getFocusColor() { return new ColorUIResource(ACCENT); }
+        @Override public ColorUIResource getTextHighlightColor() { return new ColorUIResource(ACCENT_SOFT); }
+        @Override public ColorUIResource getHighlightedTextColor() { return new ColorUIResource(TEXT); }
+        @Override public ColorUIResource getSystemTextColor() { return new ColorUIResource(TEXT); }
+        @Override public ColorUIResource getInactiveSystemTextColor() { return new ColorUIResource(FAINT); }
+        @Override public ColorUIResource getUserTextColor() { return new ColorUIResource(TEXT); }
+        @Override public ColorUIResource getSeparatorBackground() { return new ColorUIResource(LINE); }
+        @Override public ColorUIResource getSeparatorForeground() { return new ColorUIResource(LINE); }
+        @Override public FontUIResource getControlTextFont() { return new FontUIResource(sans(13)); }
+        @Override public FontUIResource getSystemTextFont() { return new FontUIResource(sans(13)); }
+        @Override public FontUIResource getUserTextFont() { return new FontUIResource(sans(13)); }
+        @Override public FontUIResource getMenuTextFont() { return new FontUIResource(sans(13)); }
+        @Override public FontUIResource getWindowTitleFont() { return new FontUIResource(sansBold(13)); }
+        @Override public FontUIResource getSubTextFont() { return new FontUIResource(sans(11)); }
+        @Override public String getName() { return "USBT Light"; }
+    }
+
     // ---------------- 列表 ----------------
 
     /** 统一列表观感：深底、无边框、40px 行高、圆角选中。 */
@@ -353,7 +483,7 @@ public final class Ui {
         bar.setUI(new BasicScrollBarUI() {
             @Override
             protected void configureScrollBarColors() {
-                this.thumbColor = new Color(0x33405A);
+                this.thumbColor = SCROLL_THUMB;
                 this.trackColor = track;
             }
 
@@ -386,7 +516,7 @@ public final class Ui {
                 if (r.height <= 0) return;
                 Graphics2D g2 = quality(g);
                 boolean hot = isThumbRollover();
-                g2.setColor(hot ? new Color(0x4A5C7F) : new Color(0x2C3950));
+                g2.setColor(hot ? SCROLL_THUMB_HOT : SCROLL_THUMB);
                 double w = Math.max(4, r.width - 4);
                 g2.fill(round(r.x + (r.width - w) / 2, r.y + 1, w, r.height - 2, w));
                 g2.dispose();

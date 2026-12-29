@@ -17,7 +17,7 @@ public class PassField extends JPasswordField {
         setFont(font);
         setForeground(Ui.TEXT);
         setCaretColor(Ui.ACCENT);
-        setSelectionColor(new Color(0x2C4B80));
+        setSelectionColor(Ui.SELECTION);
         setSelectedTextColor(Color.WHITE);
         setOpaque(false);
         setPreferredSize(new Dimension(120, height));
@@ -30,7 +30,7 @@ public class PassField extends JPasswordField {
         Graphics2D g = Ui.quality(g0);
         int w = getWidth(), h = getHeight();
         boolean focus = hasFocus();
-        Ui.fill(g, 0.5, 0.5, w - 1, h - 1, radius, focus ? Ui.CARD2 : new Color(0x121A26));
+        Ui.fill(g, 0.5, 0.5, w - 1, h - 1, radius, focus ? Ui.CARD2 : Ui.FIELD_BG);
         Ui.stroke(g, 0.5, 0.5, w - 1, h - 1, radius, focus ? Ui.ACCENT : Ui.LINE, 1f);
         g.dispose();
 

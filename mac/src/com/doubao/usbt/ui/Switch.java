@@ -91,7 +91,7 @@ public class Switch extends JComponent {
         double y = (h - trackH) / 2.0;
         double x = w - trackW;
 
-        Color off = hover ? new Color(0x39465C) : new Color(0x303C50);
+        Color off = hover ? Ui.SCROLL_THUMB_HOT : Ui.TRACK_OFF;
         Color on1 = Ui.ACCENT.brighter(), on2 = Ui.ACCENT_DEEP;
         Color track = blend(off, on2, anim);
         Ui.fill(g, x, y, trackW, trackH, trackH, track);
@@ -116,7 +116,7 @@ public class Switch extends JComponent {
         kg.dispose();
 
         if (hasFocus()) {
-            Ui.stroke(g, x - 1, y - 1, trackW + 2, trackH + 2, trackH, new Color(0x4C8DFF), 1.2f);
+            Ui.stroke(g, x - 1, y - 1, trackW + 2, trackH + 2, trackH, Ui.ACCENT, 1.2f);
         }
         g.dispose();
     }

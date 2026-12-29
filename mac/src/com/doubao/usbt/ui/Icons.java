@@ -8,7 +8,7 @@ public final class Icons {
 
     public enum Kind {
         REFRESH, BT, BOLT, USER, DOC, SLIDERS, CHEVRON, SEND, TERM,
-        PLUS, TRASH, PLAY, STOP, SEARCH, INFO, CHECK, X, COPY, POWER, DOT
+        PLUS, TRASH, PLAY, STOP, SEARCH, INFO, CHECK, X, COPY, POWER, DOT, SUN
     }
 
     private Icons() {}
@@ -24,6 +24,16 @@ public final class Icons {
         g.setStroke(new BasicStroke(1.9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
 
         switch (k) {
+            case SUN: {
+                g.draw(new Ellipse2D.Double(8.2, 8.2, 7.6, 7.6));
+                for (int i = 0; i < 8; i++) {
+                    double a = Math.toRadians(i * 45);
+                    double cx = 12, cy = 12;
+                    g.draw(new Line2D.Double(cx + 6.0 * Math.cos(a), cy + 6.0 * Math.sin(a),
+                            cx + 8.6 * Math.cos(a), cy + 8.6 * Math.sin(a)));
+                }
+                break;
+            }
             case REFRESH: {
                 g.draw(new Arc2D.Double(4.6, 4.6, 14.8, 14.8, 55, 285, Arc2D.OPEN));
                 // 箭头：在 55° 处的切线方向画一个小 V

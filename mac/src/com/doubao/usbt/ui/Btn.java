@@ -143,9 +143,16 @@ public class Btn extends JComponent {
                 fg = Color.WHITE;
                 break;
             case DANGER:
-                fill = pressed ? new Color(0x8E2A33) : (hover ? new Color(0x7A2530) : new Color(0x5E1D26));
-                border = new Color(0x8C313B);
-                fg = new Color(0xFFC9CD);
+                if (Ui.isLight()) {
+                    // 浅色主题下用淡红底深红字，别把整块压成深红
+                    fill = pressed ? new Color(0xF7C0C4) : (hover ? new Color(0xFBD3D6) : new Color(0xFCE4E5));
+                    border = new Color(0xF0A6AC);
+                    fg = new Color(0xB0242F);
+                } else {
+                    fill = pressed ? new Color(0x8E2A33) : (hover ? new Color(0x7A2530) : new Color(0x5E1D26));
+                    border = new Color(0x8C313B);
+                    fg = new Color(0xFFC9CD);
+                }
                 break;
             case SOFT:
                 fill = active ? Ui.ACCENT_SOFT : (hover ? Ui.CARD3 : Ui.CARD2);
@@ -182,7 +189,7 @@ public class Btn extends JComponent {
             Ui.stroke(g, 0, oy, w, h, r, on ? border : new Color(border.getRed(), border.getGreen(), border.getBlue(), 110), 1f);
         }
         if (hasFocus() && on) {
-            Ui.stroke(g, 0, oy, w, h, r, new Color(0x5D8BFF), 1.6f);
+            Ui.stroke(g, 0, oy, w, h, r, Ui.ACCENT_HOVER, 1.6f);
         }
 
         // 内容

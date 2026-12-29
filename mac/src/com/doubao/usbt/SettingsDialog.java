@@ -50,7 +50,7 @@ public class SettingsDialog extends Sheet {
         io.add(line());
         io.add(row("校验", "发送命令时附加的 CRC 校验", crcDrop = new Drop<String>("无校验")));
         io.add(line());
-        io.add(row("字号", "终端与输入框的等宽字体大小", stepper()));
+        io.add(row("字号", "终端等宽字体大小", stepper()));
         gc.gridy = 1; gc.insets = new Insets(0, 0, 20, 0);
         body.add(io, gc);
 
@@ -148,7 +148,7 @@ public class SettingsDialog extends Sheet {
             @Override
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = Ui.quality(g);
-                g2.setColor(new Color(0x1C2635));
+                g2.setColor(Ui.CARD3);
                 g2.fillRect(0, 0, getWidth(), 1);
                 g2.dispose();
             }

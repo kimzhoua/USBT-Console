@@ -19,7 +19,7 @@ public final class Toast {
             protected void paintComponent(Graphics g0) {
                 Graphics2D g = Ui.quality(g0);
                 int wd = getWidth(), ht = getHeight();
-                Ui.fill(g, 0, 0, wd, ht, 10, new Color(0x1B2534));
+                Ui.fill(g, 0, 0, wd, ht, 10, Ui.CARD3);
                 Ui.stroke(g, 0, 0, wd, ht, 10, Ui.LINE, 1f);
                 Font f = Ui.sans(12);
                 g.setFont(f);

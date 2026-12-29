@@ -15,7 +15,7 @@ public class Chip extends JComponent {
     private int height = 22;
 
     public Chip(String text) {
-        this(text, Ui.SUB, new Color(0x18202E), Ui.LINE);
+        this(text, Ui.SUB, Ui.CARD2, Ui.LINE);
     }
 
     public Chip(String text, Color fg, Color bg, Color stroke) {

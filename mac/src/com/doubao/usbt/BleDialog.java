@@ -236,7 +236,7 @@ public class BleDialog extends Sheet {
             g.setColor(Ui.FAINT);
             g.drawString(addr, 34, 40);
 
-            Icons.draw(g, Icons.Kind.BT, 14, h / 2.0 - 8, 16, selected ? Ui.ACCENT : new Color(0x51607A));
+            Icons.draw(g, Icons.Kind.BT, 14, h / 2.0 - 8, 16, selected ? Ui.ACCENT : Ui.FAINT);
 
             int rssi = p.getRssi();
             String txt = rssi + " dBm";

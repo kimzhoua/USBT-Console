@@ -15,7 +15,7 @@ public class KeyCap extends Btn {
         switch (k) {
             case "Tab": return "发送 Tab (0x09)";
             case "Esc": return "发送 Esc (0x1B)";
-            case "Ctrl": return "点按后按下一个字母即发控制字符（也可直接在输入框按 Ctrl+字母）";
+            case "Ctrl": return "点按后按下一个字母即发控制字符，也可直接按键盘 Ctrl+字母";
             case "↑": return "发送 ↑ (ESC[A)";
             case "↓": return "发送 ↓ (ESC[B)";
             case "←": return "发送 ← (ESC[D)";

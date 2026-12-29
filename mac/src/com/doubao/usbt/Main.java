@@ -36,6 +36,7 @@ public class Main extends JFrame {
     private Dot statusDot;
 
     private JTextArea term;
+    private boolean globalKeys;
     private Chip encChip, eolChip, crcChip, byteChip;
     private JPanel hintPanel;
 
@@ -142,6 +143,7 @@ public class Main extends JFrame {
         right.add(toolButton("账号", Icons.Kind.USER, this::openAccounts));
         right.add(toolButton("日志", Icons.Kind.DOC, this::openLogs));
         right.add(toolButton("设置", Icons.Kind.SLIDERS, this::openSettings));
+        right.add(toolButton(Ui.isLight() ? "深色" : "浅色", Icons.Kind.SUN, this::toggleTheme));
         row.add(right, BorderLayout.EAST);
         header.add(row, BorderLayout.NORTH);
 
@@ -249,8 +251,8 @@ public class Main extends JFrame {
         term.setFont(Ui.mono(fontSize()));
         term.setForeground(Ui.TERM_FG);
         term.setCaretColor(Ui.TERM_FG);
-        term.setSelectionColor(new Color(0x2C4B80));
-        term.setSelectedTextColor(Color.WHITE);
+        term.setSelectionColor(Ui.SELECTION);
+        term.setSelectedTextColor(Ui.TEXT);
         term.setOpaque(false);
         term.setEditable(false);
         term.setLineWrap(true);
@@ -296,10 +298,10 @@ public class Main extends JFrame {
                 int w = getWidth(), h = getHeight();
                 double s = 44;
                 double x = (w - s) / 2.0, y = (h - s) / 2.0;
-                g2.setColor(new Color(0x131A26));
+                g2.setColor(Ui.CARD2);
                 g2.fill(new RoundRectangle2D.Double(x, y, s, s, 16, 16));
-                Ui.stroke(g2, x, y, s, s, 16, new Color(0x243044), 1f);
-                Icons.drawCenter(g2, Icons.Kind.TERM, w / 2, h / 2, 22, new Color(0x5A6A85));
+                Ui.stroke(g2, x, y, s, s, 16, Ui.CARD3, 1f);
+                Icons.drawCenter(g2, Icons.Kind.TERM, w / 2, h / 2, 22, Ui.FAINT);
                 g2.dispose();
             }
         };
@@ -321,7 +323,7 @@ public class Main extends JFrame {
 
         JLabel k = new JLabel("提示：点一下终端即可直接打字，Ctrl + 字母 发控制字符");
         k.setFont(Ui.sans(11));
-        k.setForeground(new Color(0x55637A));
+        k.setForeground(Ui.FAINT);
         k.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         p.add(glyph);
@@ -611,6 +613,8 @@ public class Main extends JFrame {
         });
 
         // 兜底：焦点万一跑到标题栏、按钮、空白区上，只要主窗口在前台，按键照样送进终端
+        if (globalKeys) return;
+        globalKeys = true;
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(e -> {
             if (!isActive() || e.isMetaDown()) return false;
             Component fo = e.getComponent();
@@ -879,6 +883,45 @@ public class Main extends JFrame {
 
     // ================= 面板入口 =================
 
+    /** 切换深浅主题：换调色板 → 重建界面 → 复原终端内容与连接状态。 */
+    private void toggleTheme() {
+        boolean toLight = !Ui.isLight();
+        Prefs.setInt("theme", toLight ? 1 : 0);
+
+        String keep = term == null ? "" : term.getText();
+        int caret = term == null ? 0 : term.getCaretPosition();
+        long rx = rxBytes, tx = txBytes;
+        boolean conn = connected();
+        String dev = deviceLabel == null ? null : deviceLabel.getText();
+
+        Ui.setLight(toLight);
+        Ui.resetTheme();
+        Ui.installTheme();
+
+        setContentPane(buildRoot());
+        term.setText(keep);
+        try {
+            term.setCaretPosition(Math.min(caret, term.getText().length()));
+        } catch (Throwable ignored) {
+        }
+        rxBytes = rx;
+        txBytes = tx;
+        refreshMeta();
+        if (conn) {
+            setStatus("已连接", Ui.OK, true);
+            if (dev != null) deviceLabel.setText(dev);
+            deviceLabel.setForeground(Ui.TEXT);
+            connectBtn.setText("断开");
+            connectBtn.setVariant(Btn.Variant.SOFT);
+        } else {
+            setStatus("未连接", Ui.FAINT, false);
+        }
+        updateHint();
+        revalidate();
+        repaint();
+        if (term != null) term.requestFocusInWindow();
+    }
+
     private void openBle() {
         try {
             new BleDialog(this).setVisible(true);
@@ -962,7 +1005,10 @@ public class Main extends JFrame {
 
     public static void main(String[] args) {
         System.setProperty("apple.awt.application.name", "USBT Console");
-        System.setProperty("apple.awt.application.appearance", "NSAppearanceNameDarkAqua");
+        boolean light = Prefs.getInt("theme", 0) == 1;
+        System.setProperty("apple.awt.application.appearance",
+                light ? "NSAppearanceNameAqua" : "NSAppearanceNameDarkAqua");
+        Ui.setLight(light);
         Ui.installTheme();
         SwingUtilities.invokeLater(() -> new Main().setVisible(true));
     }

@@ -191,7 +191,7 @@ public class QuickDialog extends Sheet {
             Graphics2D g = Ui.quality(g0);
             int w = getWidth(), h = getHeight();
             Ui.fill(g, 0, 0, w, h, 10, hover ? Ui.CARD3 : Ui.CARD2);
-            Ui.stroke(g, 0, 0, w, h, 10, hover ? new Color(0x3A5C8F) : Ui.LINE, 1f);
+            Ui.stroke(g, 0, 0, w, h, 10, hover ? Ui.ACCENT : Ui.LINE, 1f);
 
             Font nf = Ui.sansBold(13);
             g.setFont(nf);
@@ -208,7 +208,7 @@ public class QuickDialog extends Sheet {
             String cmd = e[2].replace(QuickCommands.MULTI, ';').replace("\n", "  ;  ").replace("\r", "");
             g.drawString(Ui.ellipsize(cmd, cm, w - 26), 13, 47);
 
-            Icons.draw(g, Icons.Kind.SEND, w - 26, h / 2 - 7, 14, hover ? Ui.ACCENT : new Color(0x3A465B));
+            Icons.draw(g, Icons.Kind.SEND, w - 26, h / 2 - 7, 14, hover ? Ui.ACCENT : Ui.FAINT);
             g.dispose();
         }
     }
@@ -267,7 +267,7 @@ public class QuickDialog extends Sheet {
             area.setForeground(Ui.TEXT);
             area.setCaretColor(Ui.ACCENT);
             area.setBackground(Ui.CARD2);
-            area.setSelectionColor(new Color(0x2C4B80));
+            area.setSelectionColor(Ui.SELECTION);
             area.setBorder(new EmptyBorder(10, 10, 10, 10));
             area.setLineWrap(true);
 
@@ -338,7 +338,7 @@ public class QuickDialog extends Sheet {
             bodyArea.setForeground(Ui.TEXT);
             bodyArea.setCaretColor(Ui.ACCENT);
             bodyArea.setBackground(Ui.CARD2);
-            bodyArea.setSelectionColor(new Color(0x2C4B80));
+            bodyArea.setSelectionColor(Ui.SELECTION);
             bodyArea.setBorder(new EmptyBorder(10, 10, 10, 10));
             bodyArea.setLineWrap(true);
 

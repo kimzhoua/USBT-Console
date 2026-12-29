@@ -20,7 +20,7 @@ public class Field extends JTextField {
         setFont(font);
         setForeground(Ui.TEXT);
         setCaretColor(Ui.ACCENT);
-        setSelectionColor(new Color(0x2C4B80));
+        setSelectionColor(Ui.SELECTION);
         setSelectedTextColor(Color.WHITE);
         setOpaque(false);
         setPreferredSize(new Dimension(120, height));
@@ -50,10 +50,10 @@ public class Field extends JTextField {
         Graphics2D g = Ui.quality(g0);
         int w = getWidth(), h = getHeight();
         boolean focus = hasFocus();
-        Color fill = focus ? Ui.CARD2 : (hover ? Ui.CARD2 : new Color(0x121A26));
+        Color fill = focus ? Ui.CARD2 : (hover ? Ui.CARD2 : Ui.FIELD_BG);
         Ui.fill(g, 0.5, 0.5, w - 1, h - 1, radius, fill);
         Ui.stroke(g, 0.5, 0.5, w - 1, h - 1, radius,
-                focus ? new Color(0x4C8DFF) : (hover ? Ui.LINE.brighter() : Ui.LINE), 1f);
+                focus ? Ui.ACCENT : (hover ? Ui.LINE.brighter() : Ui.LINE), 1f);
         g.dispose();
 
         super.paintComponent(g0);

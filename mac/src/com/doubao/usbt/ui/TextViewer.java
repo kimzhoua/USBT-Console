@@ -17,7 +17,7 @@ public class TextViewer extends Sheet {
         area.setForeground(Ui.TERM_FG);
         area.setBackground(Ui.TERM_BG);
         area.setCaretColor(Ui.ACCENT);
-        area.setSelectionColor(new Color(0x2C4B80));
+        area.setSelectionColor(Ui.SELECTION);
         area.setSelectedTextColor(Color.WHITE);
         area.setEditable(false);
         area.setBorder(new EmptyBorder(14, 16, 14, 16));

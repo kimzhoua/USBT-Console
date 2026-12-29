@@ -99,7 +99,7 @@ public abstract class Sheet extends JDialog {
             @Override
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = Ui.quality(g);
-                g2.setColor(new Color(0x1D2736));
+                g2.setColor(Ui.CARD3);
                 g2.fillRect(0, 0, getWidth(), 1);
                 g2.dispose();
             }
