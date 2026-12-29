@@ -960,15 +960,13 @@ public class TerminalActivity extends Activity {
     /** Ctrl 挂起：亮起来、键盘留着，等键盘上的字母 */
     private void toggleCtrlLatch() {
         if (ctrlLatch) {
-            clearCtrlLatch();
-            toast("已取消 Ctrl");
+            clearCtrlLatch();      // 取消也只用键上的高亮示意，不再弹提示挡住键盘
             return;
         }
         ctrlLatch = true;
         ctrlLatchAt = SystemClock.uptimeMillis();
         paintCtrlKey();
-        focusInput();                  // 键盘不收起，直接接着按字母
-        toast("Ctrl 已按下：按键盘上的字母，发 Ctrl+字母");
+        focusInput();                  // 键盘不收起，直接接着按字母；只在键上亮起，不弹提示
         ui.postDelayed(new Runnable() {
             @Override
             public void run() {
