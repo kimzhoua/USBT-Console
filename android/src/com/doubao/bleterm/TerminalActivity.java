@@ -4197,7 +4197,8 @@ public class TerminalActivity extends Activity {
             }
             if (c == '\b' || c == 0x7F) {
                 if (lineLocked) continue;        // 我们自己画的这一行，设备挪光标也别管
-                caretPos = Math.max(lineStartPos(), caretPos - 1);
+                int ls = lineStartPos();
+                caretPos = Math.max(ownFloor(ls), caretPos - 1);
                 continue;
             }
             if (lineLocked && c >= 0x20) {
@@ -4217,6 +4218,7 @@ public class TerminalActivity extends Activity {
                     lineBreak();
                 } else {
                     caretPos = lineStartPos();             // 单独一个 \r：回到行首重画
+                    ownStart = -1;                         // 整行由设备重画，本地边界作废
                 }
                 continue;
             }
@@ -4342,7 +4344,7 @@ public class TerminalActivity extends Activity {
             }
             case 'D': {             // 左移（回声重画全靠它回到行首）
                 int start = lineStartOf(caretPos);
-                caretPos = Math.max(start, caretPos - step);
+                caretPos = Math.max(ownFloor(start), caretPos - step);
                 break;
             }
             case 'E':               // 到下面第 n 行行首
@@ -4400,7 +4402,8 @@ public class TerminalActivity extends Activity {
 
     /** ESC[K：0 擦到行尾，1 擦到行首（补空格），2 整行清掉 */
     private void eraseLine(int mode) {
-        int start = lineStartOf(caretPos);
+        int ls = lineStartOf(caretPos);
+        int start = ownFloor(ls);        // 提示符是设备画的，本地接管时不许擦掉它
         int end = lineEndOf(caretPos);
         if (mode == 2) {
             screen.delete(start, end);
@@ -4412,6 +4415,16 @@ public class TerminalActivity extends Activity {
         } else {
             if (end > caretPos) screen.delete(caretPos, end);
         }
+    }
+
+    /**
+     * 本地接管本行时，这一行「设备自己画的」部分（提示符等）不归我们擦：
+     * 返回可以删的最小位置。设备晚到的 \b / ESC[D / ESC[K 都不会再啃掉 <H3C> 这类提示符。
+     */
+    private int ownFloor(int lineStart) {
+        if (!localEcho || ownStart < 0) return lineStart;
+        if (lineStartOf(ownStart) != lineStart) return lineStart;   // 不在同一行，别乱套
+        return Math.max(lineStart, Math.min(ownStart, lineEndOf(lineStart)));
     }
 
     /** ESC[J：0 从光标擦到屏幕末尾，1 从开头擦到光标，2 全部清空 */
@@ -4568,7 +4581,7 @@ public class TerminalActivity extends Activity {
         lineLockedAt = SystemClock.uptimeMillis();
         if (caretPos < 0) caretPos = 0;
         if (caretPos > screen.length()) caretPos = screen.length();
-        if (ownStart < 0 || caretPos < ownStart) ownStart = caretPos;   // 从这一格起算「我们的字」
+        if (ownStart < 0) ownStart = caretPos;   // 每行第一次打字时定下边界，之后不再往左挪
         for (int i = 0; i < s.length(); i++) {
             if (caretPos < 0) caretPos = 0;
             if (caretPos > screen.length()) caretPos = screen.length();
@@ -4642,7 +4655,7 @@ public class TerminalActivity extends Activity {
         if (lineBuf.length() > 0) lineBuf.deleteCharAt(lineBuf.length() - 1);
         mirrorDel();
         // 屏幕立刻删，不等设备；设备接着回的 \b / 空格 / \b 在 320ms 内一律吞掉，免得删两次
-        swallowUntil = SystemClock.uptimeMillis() + 320;
+        swallowUntil = SystemClock.uptimeMillis() + 700;
         if (!localEcho) return;                 // 没接管本行：设备自己回显、自己处理退格，本地不动
         if (ownStart < 0) return;              // 本行还没打过字：提示符是设备画的，退格不能删它
         if (caretPos <= ownStart) return;       // 光标已经压在提示符边上了
