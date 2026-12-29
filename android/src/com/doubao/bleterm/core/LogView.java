@@ -7,6 +7,7 @@ import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.View.OnTouchListener;
 import android.view.ViewOutlineProvider;
 import android.widget.LinearLayout;
@@ -35,6 +36,8 @@ public final class LogView extends LinearLayout {
     private int loaded;
     /** 正文当前字号（sp）：双指缩放改它，记在偏好里下次沿用 */
     private float sp;
+    /** 正文卡片当前高度（像素），外面量完实际空间后可以再收一次 */
+    private int areaH;
 
     /**
      * @param outerScroll 面板自己的滚动区（只用来定位固定条的插入位置，可以为空）
@@ -42,7 +45,7 @@ public final class LogView extends LinearLayout {
      * @param areaH       正文卡片的高度（像素）；<=0 时按屏幕高度的六成估一个
      */
     public LogView(Context c, Palette p, String text, ScrollView outerScroll,
-                   LinearLayout pinHost, int areaH) {
+                   LinearLayout pinHost, int areaH2) {
         super(c);
         this.text = text == null ? "" : text;
         setOrientation(VERTICAL);
@@ -150,8 +153,9 @@ public final class LogView extends LinearLayout {
             });
         }
 
-        int h = areaH > 0 ? areaH : (int) (c.getResources().getDisplayMetrics().heightPixels * 0.6f);
-        addView(scroll, new LayoutParams(LayoutParams.MATCH_PARENT, h));
+        areaH = areaH2 > 0 ? areaH2
+                : (int) (c.getResources().getDisplayMetrics().heightPixels * 0.6f);
+        addView(scroll, new LayoutParams(LayoutParams.MATCH_PARENT, areaH));
 
         // —— 末尾的续载提示（载完了就收起）——
         LinearLayout foot = new LinearLayout(c);
@@ -204,6 +208,20 @@ public final class LogView extends LinearLayout {
             body.setText("");
             updateInfo();
         }
+    }
+
+    /** 当前卡片高度（像素） */
+    public int areaHeight() {
+        return areaH;
+    }
+
+    /** 量完之后按实际剩下的空间把卡片收一点，免得底边被挤出去、圆角被切平 */
+    public void setAreaHeight(int px) {
+        int min = Ui.dp(getContext(), 90);
+        areaH = Math.max(min, px);
+        ViewGroup.LayoutParams lp = scroll.getLayoutParams();
+        lp.height = areaH;
+        scroll.setLayoutParams(lp);
     }
 
     private LinearLayout footHolder;

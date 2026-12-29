@@ -1880,24 +1880,23 @@ public class MainActivity extends Activity {
             int hostH = host != null && host.getHeight() > 0
                     ? host.getHeight()
                     : (int) (getResources().getDisplayMetrics().heightPixels * 0.7f);
-            // 顶部那排「开头 / 末尾」也钉住不滚了，正文区要再让出它的高度
-            final int cap = Math.max(dp(120), hostH - dp(218));
+            // 正文卡片高度已经定死，这里让滚动区按内容收（不要再给它一个上限去切），
+            // 否则卡片底边被滚动区裁掉，底部两个圆角就变成直角
             ViewGroup.LayoutParams lp0 = sv.getLayoutParams();
-            if (lp0.height > cap) {
-                lp0.height = cap;
-                sv.setLayoutParams(lp0);
-            }
-            sv.getViewTreeObserver().addOnPreDrawListener(
+            lp0.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            sv.setLayoutParams(lp0);
+
+            // 量完之后按面板实际高度把卡片收干净：面板刚好落在屏幕上，底边和圆角都完整
+            final LogView lvFixed = lv;
+            final int hostHx = hostH;
+            sheetPanel.getViewTreeObserver().addOnPreDrawListener(
                     new android.view.ViewTreeObserver.OnPreDrawListener() {
                         @Override
                         public boolean onPreDraw() {
-                            android.view.ViewTreeObserver vto = sv.getViewTreeObserver();
+                            android.view.ViewTreeObserver vto = sheetPanel.getViewTreeObserver();
                             if (vto.isAlive()) vto.removeOnPreDrawListener(this);
-                            ViewGroup.LayoutParams lp = sv.getLayoutParams();
-                            if (lp.height > cap) {
-                                lp.height = cap;
-                                sv.setLayoutParams(lp);
-                            }
+                            int over = sheetPanel.getHeight() + dp(8) - hostHx;
+                            if (over > 0) lvFixed.setAreaHeight(lvFixed.areaHeight() - over - dp(2));
                             return true;
                         }
                     });
