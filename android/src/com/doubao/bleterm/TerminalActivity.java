@@ -4643,7 +4643,9 @@ public class TerminalActivity extends Activity {
         mirrorDel();
         // 屏幕立刻删，不等设备；设备接着回的 \b / 空格 / \b 在 320ms 内一律吞掉，免得删两次
         swallowUntil = SystemClock.uptimeMillis() + 320;
-        if (ownStart >= 0 && caretPos <= ownStart) return;   // 站在提示符上，别把 H3C 删了
+        if (!localEcho) return;                 // 没接管本行：设备自己回显、自己处理退格，本地不动
+        if (ownStart < 0) return;              // 本行还没打过字：提示符是设备画的，退格不能删它
+        if (caretPos <= ownStart) return;       // 光标已经压在提示符边上了
         echoErase(1);
     }
 
