@@ -31,6 +31,9 @@ public class Main extends JFrame {
     private boolean ctrlHeld;
 
     private Drop<String> portDrop;
+    private Btn histBtn;
+    /** 串口历史每行：端口 \u0001 时间戳 */
+    private static final String USB_HIST_SEP = "\u0001";
     private Drop<String> baudDrop;
     private Btn connectBtn;
     private Btn ctrlBtn;
@@ -211,6 +214,12 @@ public class Main extends JFrame {
         refresh.setToolTipText("刷新串口列表");
         refresh.addActionListener(e -> refreshPorts());
         conn.add(refresh, c);
+
+        histBtn = new Btn("", Icons.Kind.HIST, Btn.Variant.GHOST).height(34);
+        histBtn.padX(9);
+        histBtn.setToolTipText("串口连接历史");
+        histBtn.addActionListener(e -> showUsbHistory());
+        conn.add(histBtn, c);
 
         connectBtn = new Btn("连接", Icons.Kind.POWER, Btn.Variant.PRIMARY).height(34).bold();
         connectBtn.padX(16);
@@ -477,6 +486,86 @@ public class Main extends JFrame {
 
     // ================= 连接 =================
 
+    /** 记一条串口连接历史（按端口去重，最多 8 条，新的在前）。 */
+    private void usbHistAdd(String port) {
+        if (port == null || port.trim().isEmpty()) return;
+        java.util.List<String> keep = new java.util.ArrayList<>();
+        String raw = Prefs.getString("usbHist", "");
+        for (String line : raw.split("\n")) {
+            if (line.trim().isEmpty()) continue;
+            if (line.split(USB_HIST_SEP)[0].equals(port)) continue;
+            keep.add(line);
+        }
+        keep.add(0, port + USB_HIST_SEP + System.currentTimeMillis());
+        while (keep.size() > 8) keep.remove(keep.size() - 1);
+        Prefs.set("usbHist", String.join("\n", keep));
+    }
+
+    /** 读串口历史：每项 {端口, 时间戳}。 */
+    private java.util.List<String[]> usbHist() {
+        java.util.List<String[]> list = new java.util.ArrayList<>();
+        for (String line : Prefs.getString("usbHist", "").split("\n")) {
+            if (line.trim().isEmpty()) continue;
+            String[] f = line.split(USB_HIST_SEP);
+            if (f.length < 2) continue;
+            list.add(new String[]{f[0], f[1]});
+        }
+        return list;
+    }
+
+    private static String histTime(String ts) {
+        long t;
+        try {
+            t = Long.parseLong(ts);
+        } catch (Throwable e) {
+            return "";
+        }
+        return new java.text.SimpleDateFormat("MM-dd HH:mm").format(new java.util.Date(t));
+    }
+
+    /** 端口旁边那个时钟按钮：列出以前连过、点一下直接连回去。 */
+    private void showUsbHistory() {
+        java.util.List<String[]> list = usbHist();
+        JPopupMenu menu = new JPopupMenu();
+        JMenuItem title = new JMenuItem("最近连接的串口");
+        title.setEnabled(false);
+        menu.add(title);
+        if (list.isEmpty()) {
+            JMenuItem empty = new JMenuItem("还没有连接记录");
+            empty.setEnabled(false);
+            menu.add(empty);
+        } else {
+            for (String[] e : list) {
+                JMenuItem it = new JMenuItem(e[0] + "    ·    " + histTime(e[1]));
+                it.addActionListener(a -> useHistPort(e[0]));
+                menu.add(it);
+            }
+            menu.addSeparator();
+            JMenuItem clear = new JMenuItem("清除历史");
+            clear.addActionListener(a -> {
+                Prefs.set("usbHist", "");
+                Toast.show(this, "已清除串口历史");
+            });
+            menu.add(clear);
+        }
+        styleMenu(menu);
+        menu.show(histBtn, 0, histBtn.getHeight() + 4);
+    }
+
+    /** 从历史里挑一个端口：现在插着就直接连，拔了就给个提示。 */
+    private void useHistPort(String port) {
+        if (link != null && link.isConnected()) detachLink();
+        refreshPorts();
+        java.util.List<String> ports = java.util.Arrays.asList(SerialLink.listPorts());
+        if (!ports.contains(port)) {
+            Toast.show(this, "这个串口现在没接入：" + port);
+            return;
+        }
+        portDrop.setSelected(port);
+        Prefs.set("usbPort", port);
+        onConnectToggle();
+    }
+
     private void refreshPorts() {
         String sel = portDrop.getSelected();
         if (sel == null || sel.isEmpty()) sel = Prefs.getString("usbPort", "");
@@ -515,6 +604,7 @@ public class Main extends JFrame {
         try {
             SerialLink sl = new SerialLink(port, baud, 0, linkListener());
             attachLink(sl, port + " @" + baud);
+            usbHistAdd(port);
         } catch (Throwable t) {
             link = null;
             setStatus("连接失败", Ui.DANGER, false);
@@ -934,6 +1024,11 @@ public class Main extends JFrame {
     private final StringBuilder csi = new StringBuilder();
     /** 本地已删掉一个字符、等设备回显的 CSI D 来抵消，避免一次退格删两格 */
     private int bsEcho;
+    /** 「---- More ----」这类分页提示可能被拆包，半截先扣在这里等下一包 */
+    private final StringBuilder moreHold = new StringBuilder();
+    private long moreHoldAt;
+    /** 分页提示后面设备会补一串空格清屏，这些空格要跨包跳过 */
+    private boolean moreSkipSpaces;
     /** 刚发出去的方向键个数：设备回的 ESC[C / ESC[D 只是挪光标，不能当成退格去删字 */
     private int arrowPending;
     private long arrowAt;
@@ -999,6 +1094,11 @@ public class Main extends JFrame {
      */
     private void flushOut() {
         if (flushTimer != null && flushTimer.isRunning()) flushTimer.stop();
+        // 扣着的半截分页提示如果一直没补齐，就按原样吐出来，别把字吞了
+        if (moreHold.length() > 0 && System.currentTimeMillis() - moreHoldAt > 400) {
+            pendingOut.append(moreHold);
+            moreHold.setLength(0);
+        }
         if (pendingOut.length() == 0 || term == null) return;
         String s = pendingOut.toString();
         pendingOut.setLength(0);
@@ -1013,6 +1113,19 @@ public class Main extends JFrame {
             }
         }
         if (timestamps()) s = stamp(s);
+        // 抹掉分页提示时常会在行尾留下一串空格，换行前先清干净
+        if (s.startsWith("\n") && doc.getLength() > 0) {
+            try {
+                int end = doc.getLength();
+                while (end > 0) {
+                    char ch = doc.getText(end - 1, 1).charAt(0);
+                    if (ch == ' ' || ch == '\t') end--;
+                    else break;
+                }
+                if (end < doc.getLength()) doc.remove(end, doc.getLength() - end);
+            } catch (Throwable ignored) {
+            }
+        }
 
         JScrollBar bar = termScroll == null ? null : termScroll.getVerticalScrollBar();
         int keepPos = bar == null ? 0 : bar.getValue();
@@ -1100,6 +1213,93 @@ public class Main extends JFrame {
     }
 
     /**
+     * 设备分页时的「---- More ----」是就地打印、按空格后又被覆盖掉的提示；串口看不到覆盖，
+     * 屏幕上就会残一条。这里把提示本身抹掉，并换行让后续内容从新的一行接着打。
+     */
+    private String stripMore(String s) {
+        String all = moreHold + s;
+        moreHold.setLength(0);
+        if (moreSkipSpaces && ansiState == 0) {      // 上一包提示后面那串清屏空格，跨包一起吞
+            int k = 0;
+            while (k < all.length() && (all.charAt(k) == ' ' || all.charAt(k) == '\r')) k++;
+            if (k >= all.length()) return "";
+            all = all.substring(k);
+            moreSkipSpaces = false;
+        }
+        StringBuilder b = new StringBuilder(all.length());
+        int i = 0;
+        while (i < all.length()) {
+            int[] hit = findMore(all, i);
+            if (hit == null) {
+                b.append(all, i, all.length());
+                break;
+            }
+            b.append(all, i, hit[0]);
+            while (b.length() > 0) {                 // 提示前面那串空格也去掉
+                char ch = b.charAt(b.length() - 1);
+                if (ch == ' ' || ch == '\t' || ch == '\r') b.deleteCharAt(b.length() - 1);
+                else break;
+            }
+            b.append('\n');
+            i = hit[1];
+            while (i < all.length()) {               // 设备清屏补的空格一起吞掉
+                char ch = all.charAt(i);
+                if (ch == ' ' || ch == '\r') i++;
+                else break;
+            }
+            if (i >= all.length()) moreSkipSpaces = true;   // 后面还有清屏空格，留给下一包
+        }
+        String out = b.toString();
+        int partial = partialMoreStart(out);
+        if (partial >= 0 && out.length() - partial <= 40) {
+            moreHold.append(out.substring(partial));  // 半截提示，等下一包补齐
+            moreHoldAt = System.currentTimeMillis();
+            out = out.substring(0, partial);
+        }
+        return out;
+    }
+
+    /** 找下一个分页提示，返回 {起点, 终点}；找不到返回 null。 */
+    private int[] findMore(String s, int from) {
+        for (int i = from; i < s.length(); i++) {
+            if (s.charAt(i) != '-') continue;
+            int j = i;
+            while (j < s.length() && s.charAt(j) == '-') j++;
+            if (j - i < 2) continue;
+            int k = j;
+            while (k < s.length() && s.charAt(k) == ' ') k++;
+            if (k + 4 <= s.length() && s.regionMatches(true, k, "More", 0, 4)) {
+                int p = k + 4;
+                while (p < s.length() && s.charAt(p) == ' ') p++;
+                int q = p;
+                while (q < s.length() && s.charAt(q) == '-') q++;
+                if (q - p >= 2) return new int[]{i, q};
+                if (q == s.length()) return null;    // 尾部破折号还没到齐
+                return new int[]{i, p};              // 后面不是破折号（如 (q)uit）
+            }
+        }
+        return null;
+    }
+
+    /** 结尾若是半截分页提示（"-"、"---- "、"---- Mo" 这种），返回起点。 */
+    private int partialMoreStart(String s) {
+        int i = s.length();
+        while (i > 0 && s.charAt(i - 1) == ' ') i--;
+        for (String pre : new String[]{"More", "Mor", "Mo", "M"}) {
+            int start = i - pre.length();
+            if (start >= 0 && s.regionMatches(true, start, pre, 0, pre.length())) {
+                i = start;
+                break;
+            }
+        }
+        while (i > 0 && s.charAt(i - 1) == ' ') i--;
+        int j = i;
+        while (j > 0 && s.charAt(j - 1) == '-') j--;
+        if (i - j >= 2) return j;
+        return -1;
+    }
+
+    /**
      * 设备回显逐字节过一遍：整条 ANSI 序列直接吃掉（ESC 与其后的字节常被拆成两个数据包，
      * 以前只丢 ESC 会把剩下的 “[1D” 当文字贴到屏幕上），退格类序列改成真的回删一个字。
      */
@@ -1174,7 +1374,8 @@ public class Main extends JFrame {
         }
         if (out.length() > 0) {
             arrowPending = 0;                        // 有新文字说明光标对话结束了，台账作废
-            appendText(out.toString());
+            String clean = stripMore(out.toString());
+            if (!clean.isEmpty()) appendText(clean);
         }
     }
 
@@ -1197,6 +1398,20 @@ public class Main extends JFrame {
     }
 
     /** 终端右键菜单：复制 / 粘贴 / 全选 / 清屏。 */
+    /** 弹层统一按当前主题着色，深色下别变成一块白板。 */
+    private void styleMenu(JPopupMenu m) {
+        m.setBackground(Ui.CARD);
+        m.setBorder(BorderFactory.createLineBorder(Ui.LINE));
+        for (java.awt.Component c : m.getComponents()) {
+            if (!(c instanceof JMenuItem)) continue;
+            JMenuItem it = (JMenuItem) c;
+            it.setOpaque(true);
+            it.setBackground(Ui.CARD);
+            it.setForeground(it.isEnabled() ? Ui.TEXT : Ui.FAINT);
+            it.setFont(Ui.sans(13));
+        }
+    }
+
     private void showTermMenu(MouseEvent e) {
         JPopupMenu m = new JPopupMenu();
         JMenuItem copy = new JMenuItem("复制");
@@ -1222,6 +1437,7 @@ public class Main extends JFrame {
         m.addSeparator();
         m.add(hex);
         m.add(clear);
+        styleMenu(m);
         m.show(term, e.getX(), e.getY());
     }
 

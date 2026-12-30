@@ -8,7 +8,7 @@ public final class Icons {
 
     public enum Kind {
         REFRESH, BT, BOLT, USER, DOC, SLIDERS, CHEVRON, SEND, TERM,
-        PLUS, TRASH, PLAY, STOP, SEARCH, INFO, CHECK, X, COPY, POWER, DOT, SUN, EYE, EYE_OFF
+        PLUS, TRASH, PLAY, STOP, SEARCH, INFO, CHECK, X, COPY, POWER, DOT, SUN, EYE, EYE_OFF, HIST
     }
 
     private Icons() {}
@@ -32,6 +32,12 @@ public final class Icons {
                     g.draw(new Line2D.Double(cx + 6.0 * Math.cos(a), cy + 6.0 * Math.sin(a),
                             cx + 8.6 * Math.cos(a), cy + 8.6 * Math.sin(a)));
                 }
+                break;
+            }
+            case HIST: {
+                g.draw(new Ellipse2D.Double(4.6, 4.6, 14.8, 14.8));
+                g.draw(new Line2D.Double(12, 8.0, 12, 12.4));
+                g.draw(new Line2D.Double(12, 12.4, 15.2, 14.2));
                 break;
             }
             case REFRESH: {
