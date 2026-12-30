@@ -766,8 +766,6 @@ public class Main extends JFrame {
         final String out = text;
         SwingUtilities.invokeLater(() -> {
             appendRx(out);
-            // 自动记录跟着屏幕走：收到什么就写什么，从会话第一个字节开始
-            logs.appendIn(Hex.clean(data));
             updateByteChip();
         });
     }
@@ -906,7 +904,6 @@ public class Main extends JFrame {
         if (!connected()) { warnNoConn(); return; }
         caretBack = 0;
         sendRaw(String.valueOf(ch).getBytes(charset()));
-        logs.appendIn(String.valueOf(ch));
         if (!own()) return;
         if (ch == ' ' && dropShownMore()) {          // 空格翻页：屏幕上的 More 提示收掉，不留空格
             echoAhead(" ");
@@ -921,7 +918,6 @@ public class Main extends JFrame {
         caretBack = 0;
         sendRaw(endingBytes());
         echoPending.setLength(0);               // 回车后不再等字符回显
-        logs.appendIn("\n");
         if (own()) appendTextNow("\n");
     }
 
@@ -937,7 +933,10 @@ public class Main extends JFrame {
         int len = term.getDocument().getLength();
         if (len <= 0) return;
         try {
-            if (term.getText().charAt(len - 1) != '\n') term.getDocument().remove(len - 1, 1);
+            if (term.getText().charAt(len - 1) != '\n') {
+                term.getDocument().remove(len - 1, 1);
+                logs.trimTail(1);
+            }
         } catch (Exception ignored) {
         }
     }
@@ -953,8 +952,6 @@ public class Main extends JFrame {
                 sendRaw(data);
                 final String shown = line + (enter ? endingPreview() : "");
                 SwingUtilities.invokeLater(() -> {
-                    // 本地输入也进自动记录，用 « 标记，方便回看当时敲了什么
-                    logs.appendIn("\u2039 " + shown + "\n");
                     if (own()) {
                         appendTx(shown);
                         echoAhead(line);          // 设备会把这行回声回来，登记好等着抵消
@@ -1162,6 +1159,7 @@ public class Main extends JFrame {
         boolean selecting = dragging;
         try {
             doc.insertString(doc.getLength(), s, null);
+            logs.appendIn(s);                        // 自动记录 = 屏幕上真正出现了什么
         } catch (Throwable ignored) {
         }
         if (atBottom && !selecting) scrollToTail();
@@ -1309,6 +1307,7 @@ public class Main extends JFrame {
         if (hit == null) return false;
         try {
             doc.remove(from + hit[0], hit[1] - hit[0]);
+            logs.trimTail(hit[1] - hit[0]);           // 屏幕上抹掉的提示，日志里也抹掉
         } catch (Throwable t) {
             return false;
         }
@@ -1451,6 +1450,7 @@ public class Main extends JFrame {
     private void backChars(int n) {
         if (term == null) return;
         boolean changed = false;
+        int gone = 0;
         for (int k = 0; k < n; k++) {
             int len = term.getDocument().getLength();
             if (len <= 0) break;
@@ -1458,10 +1458,12 @@ public class Main extends JFrame {
                 if (term.getText().charAt(len - 1) == '\n') break;
                 term.getDocument().remove(len - 1, 1);
                 changed = true;
+                gone++;
             } catch (Exception ignored) {
                 break;
             }
         }
+        if (gone > 0) logs.trimTail(gone);
         if (changed) term.setCaretPosition(term.getDocument().getLength());
     }
 
@@ -1640,7 +1642,6 @@ public class Main extends JFrame {
                 return;
             }
             sendRaw(bytes);
-            logs.appendIn("\u2039 " + Hex.toHex(bytes) + "\n");
             appendTextNow("\u203a " + Hex.toHex(bytes) + "\n");
             dispose();
         }
@@ -1690,7 +1691,6 @@ public class Main extends JFrame {
         }
         sendRaw(out.toByteArray());
         echoPending.setLength(0);
-        logs.appendIn(text);
         if (own()) appendText(text);
         Toast.show(this, "已粘贴 " + out.size() + " 字节");
     }

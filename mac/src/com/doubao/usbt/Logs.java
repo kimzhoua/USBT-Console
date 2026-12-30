@@ -2,6 +2,7 @@ package com.doubao.usbt;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.RandomAccessFile;
 import java.io.FileOutputStream;
 import java.nio.charset.Charset;
 import java.text.SimpleDateFormat;
@@ -26,6 +27,8 @@ public final class Logs {
     private final StringBuilder autoBuf = new StringBuilder();
     /** 本次会话是否已写进过真实内容（只有文件头就丢弃，不留空记录）。 */
     private boolean autoHasData;
+    /** 文件头写完时的字节数，回删不能啃到文件头。 */
+    private long autoBodyStart;
     /** 定时落盘，进程被杀时也不会丢掉开头那几屏。 */
     private javax.swing.Timer autoTimer;
 
@@ -152,6 +155,7 @@ public final class Logs {
         if (autoDev.length() > 0) autoBuf.append("# 设备 ").append(autoDev).append('\n');
         autoBuf.append('\n');
         flushAuto();
+        autoBodyStart = autoFile.length();
         if (autoTimer == null) {
             autoTimer = new javax.swing.Timer(1200, e -> flushAuto());
             autoTimer.setCoalesce(true);
@@ -164,6 +168,48 @@ public final class Logs {
         autoBuf.append(s);
         autoHasData = true;
         if (autoBuf.length() > 32000) flushAuto();
+    }
+
+    /** 屏幕上回删了 n 个字符（退格 / 方向键删除 / 抹掉分页提示），日志里也退掉，跟屏幕一致。 */
+    public synchronized void trimTail(int n) {
+        if (autoFile == null || n <= 0) return;
+        int need = n;
+        while (need > 0) {
+            int bl = autoBuf.length();
+            if (bl > 0) {
+                if (autoBuf.charAt(bl - 1) == '\n') break;   // 不跨行删
+                autoBuf.setLength(bl - 1);
+                need--;
+            } else if (trimFileChars()) {
+                need--;
+            } else {
+                break;
+            }
+        }
+    }
+
+    /** 从已落盘的文件末尾退掉一个字符（UTF-8 按字符边界退），不跨行。 */
+    private boolean trimFileChars() {
+        if (autoFile == null || !autoFile.exists()) return false;
+        RandomAccessFile raf = null;
+        try {
+            raf = new RandomAccessFile(autoFile, "rw");
+            long len = raf.length();
+            if (len <= autoBodyStart) return false;
+            int take = (int) Math.min(len, 8);
+            byte[] tail = new byte[take];
+            raf.seek(len - take);
+            raf.readFully(tail);
+            if (tail[take - 1] == '\n') return false;
+            int k = take - 1;
+            while (k > 0 && (tail[k] & 0xC0) == 0x80) k--;      // 跳到这个字符的起始字节
+            raf.setLength(len - (take - k));
+            return true;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            try { if (raf != null) raf.close(); } catch (Throwable ignored) { }
+        }
     }
 
     private synchronized void flushAuto() {
