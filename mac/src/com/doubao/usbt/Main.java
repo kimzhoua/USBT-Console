@@ -53,6 +53,11 @@ public class Main extends JFrame {
     private javax.swing.Timer flushTimer;
     /** 时间戳模式下用：当前是否处在行首 */
     private boolean lineStart = true;
+    /** 是否跟随最底部：滚到下面才自动跟随新输出，用户往上翻就停住不动 */
+    private boolean followTail = true;
+    private JScrollPane termScroll;
+    /** 自己把滚动条拉到底时先挂个标记，别让监听器把它当成用户在往上翻 */
+    private boolean scrollingProgrammatically;
     /** 串口热插拔轮询 */
     private javax.swing.Timer portTimer;
     /** 上一次建界面时底部工具栏是否隐藏，用来判断设置改完要不要重建。 */
@@ -298,10 +303,23 @@ public class Main extends JFrame {
         term.setBorder(new EmptyBorder(4, 12, 12, 10));
         installTermInput();
 
+        // JTextArea 默认的 caret 会在插入时偷偷把光标挪到末尾、再异步滚到底，
+        // 用户正往上翻历史时页面会被拽走；这里换一个只跟「是否在底部」联动、
+        // 且插入不动光标的 caret，滚动全部由 scrollToTail / restoreScroll 控制。
+        javax.swing.text.DefaultCaret dc = new javax.swing.text.DefaultCaret() {
+            @Override
+            protected void adjustVisibility(Rectangle nloc) {
+                if (followTail) super.adjustVisibility(nloc);
+            }
+        };
+        dc.setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
+        dc.setBlinkRate(500);
+        term.setCaret(dc);
         JScrollPane sp = new JScrollPane(term);
         sp.setOpaque(false);
         sp.getViewport().setOpaque(false);
         sp.setBorder(new EmptyBorder(0, 2, 8, 2));
+        termScroll = sp;
         sp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         Ui.slimScroll(sp, new Color(0, 0, 0, 0));
 
@@ -947,7 +965,11 @@ public class Main extends JFrame {
         if (!flushTimer.isRunning()) flushTimer.start();
     }
 
-    /** 把缓冲一次性插到文档末尾；只在光标本来就在末尾时才自动滚到底。 */
+    /**
+     * 把缓冲一次性插到文档末尾。滚动位置分两种：停在底部就跟住新内容，
+     * 往上翻看历史就一动不动（JTextArea 插入时若光标恰在末尾会自作主张滚到底，
+     * 所以这里先记下滚动条位置，插完再按用户意图还回去）。
+     */
     private void flushOut() {
         if (flushTimer != null && flushTimer.isRunning()) flushTimer.stop();
         if (pendingOut.length() == 0 || term == null) return;
@@ -964,18 +986,67 @@ public class Main extends JFrame {
             }
         }
         if (timestamps()) s = stamp(s);
-        int caret = 0;
-        try {
-            caret = term.getCaretPosition();
-        } catch (Throwable ignored) {
-        }
-        boolean atEnd = caret >= doc.getLength();
+
+        JScrollBar bar = termScroll == null ? null : termScroll.getVerticalScrollBar();
+        int keepPos = bar == null ? 0 : bar.getValue();
+        // 每次落地前现算：滚动条是不是已经贴底（用户往上翻就不贴底了，不要再拽回来）
+        boolean atBottom = bar == null
+                || bar.getMaximum() <= bar.getVisibleAmount()
+                || bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum() - 4;
+        followTail = atBottom;
+        int selStart = term.getSelectionStart();
+        int selEnd = term.getSelectionEnd();
+        boolean selecting = selStart != selEnd;
         try {
             doc.insertString(doc.getLength(), s, null);
         } catch (Throwable ignored) {
         }
-        if (atEnd) term.setCaretPosition(doc.getLength());
+        if (atBottom && !selecting) scrollToTail();
+        else if (bar != null) restoreScroll(bar, keepPos);
         updateHint();
+    }
+
+    /** 把滚动条放回原处，且不让监听器误判成「用户往上翻」。 */
+    private void restoreScroll(JScrollBar bar, int pos) {
+        scrollingProgrammatically = true;
+        try {
+            bar.setValue(pos);
+        } catch (Throwable ignored) {
+        } finally {
+            scrollingProgrammatically = false;
+        }
+    }
+
+    /** 把光标和滚动条一起送到末尾；插入后布局尺寸要下一拍才准，所以再补一次。 */
+    private void scrollToTail() {
+        if (term == null) return;
+        scrollingProgrammatically = true;
+        try {
+            term.setCaretPosition(term.getDocument().getLength());
+            if (termScroll != null) {
+                JScrollBar b = termScroll.getVerticalScrollBar();
+                b.setValue(b.getMaximum());
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            scrollingProgrammatically = false;
+        }
+        // 布局尺寸和滚动条上限要等重排完才准，连校正两拍再钉到最底
+        for (int pass = 0; pass < 2; pass++) {
+            SwingUtilities.invokeLater(() -> {
+                if (!followTail || termScroll == null || term == null) return;
+                scrollingProgrammatically = true;
+                try {
+                    JScrollBar b = termScroll.getVerticalScrollBar();
+                    Rectangle caret = term.modelToView(term.getDocument().getLength());
+                    if (caret != null) term.scrollRectToVisible(caret);
+                    b.setValue(b.getMaximum());
+                } catch (Throwable ignored) {
+                } finally {
+                    scrollingProgrammatically = false;
+                }
+            });
+        }
     }
 
     /** 每行开头补 [HH:mm:ss]，抓设备日志时用来对时序。 */
@@ -1157,6 +1228,7 @@ public class Main extends JFrame {
     void clearTerminal() {
         pendingOut.setLength(0);
         lineStart = true;
+        followTail = true;
         echoPending.setLength(0);
         if (term != null) term.setText("");
         updateHint();
@@ -1368,6 +1440,7 @@ public class Main extends JFrame {
     /** 重建整个界面（换主题、切底部工具栏都走这里），终端内容与连接状态原样搬回来。 */
     private void rebuildUi() {
         flushOut();
+        boolean wasTail = followTail;
         String keep = term == null ? "" : term.getText();
         int caret = term == null ? 0 : term.getCaretPosition();
         long rx = rxBytes, tx = txBytes;
@@ -1377,8 +1450,13 @@ public class Main extends JFrame {
         setContentPane(buildRoot());
         term.setText(keep);
         try {
-            term.setCaretPosition(Math.min(caret, term.getText().length()));
+            term.setCaretPosition(wasTail ? term.getText().length() : Math.min(caret, term.getText().length()));
         } catch (Throwable ignored) {
+        }
+        followTail = wasTail;
+        if (wasTail) {                       // 原来停在底部，重建后也要停回底部
+            scrollToTail();
+            SwingUtilities.invokeLater(this::scrollToTail);
         }
         rxBytes = rx;
         txBytes = tx;

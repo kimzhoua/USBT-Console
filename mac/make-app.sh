@@ -8,7 +8,7 @@ JDK=/home/user/toolchain/jdk-17.0.10+7
 export PATH="$JDK/bin:$PATH"
 
 APP="USBT Console.app"
-VERSION="2.4.2"
+VERSION="2.4.3"
 JRE_DIR=$(ls -d build/jre/jdk-*-jre 2>/dev/null | head -1)
 
 echo "[1/5] 编译 Java 源码"
