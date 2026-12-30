@@ -907,10 +907,13 @@ public class Main extends JFrame {
         caretBack = 0;
         sendRaw(String.valueOf(ch).getBytes(charset()));
         logs.appendIn(String.valueOf(ch));
-        if (own()) {
-            appendTextNow(String.valueOf(ch));
-            echoAhead(String.valueOf(ch));
+        if (!own()) return;
+        if (ch == ' ' && dropShownMore()) {          // 空格翻页：屏幕上的 More 提示收掉，不留空格
+            echoAhead(" ");
+            return;
         }
+        appendTextNow(String.valueOf(ch));
+        echoAhead(String.valueOf(ch));
     }
 
     private void termEnter() {
@@ -1048,9 +1051,6 @@ public class Main extends JFrame {
     private final StringBuilder csi = new StringBuilder();
     /** 本地已删掉一个字符、等设备回显的 CSI D 来抵消，避免一次退格删两格 */
     private int bsEcho;
-    /** 「---- More ----」这类分页提示可能被拆包，半截先扣在这里等下一包 */
-    private final StringBuilder moreHold = new StringBuilder();
-    private long moreHoldAt;
     /** 分页提示后面设备会补一串空格清屏，这些空格要跨包跳过 */
     private boolean moreSkipSpaces;
     /** 设备光标相对输入行末尾的偏移（按 ← 变大、按 → 变小），0 表示在行尾 */
@@ -1124,11 +1124,6 @@ public class Main extends JFrame {
      */
     private void flushOut() {
         if (flushTimer != null && flushTimer.isRunning()) flushTimer.stop();
-        // 扣着的半截分页提示如果一直没补齐，就按原样吐出来，别把字吞了
-        if (moreHold.length() > 0 && System.currentTimeMillis() - moreHoldAt > 400) {
-            pendingOut.append(moreHold);
-            moreHold.setLength(0);
-        }
         if (pendingOut.length() == 0 || term == null) return;
         String s = pendingOut.toString();
         pendingOut.setLength(0);
@@ -1294,50 +1289,50 @@ public class Main extends JFrame {
     }
 
     /**
-     * 设备分页时的「---- More ----」是就地打印、按空格后又被覆盖掉的提示；串口看不到覆盖，
-     * 屏幕上就会残一条。这里把提示本身抹掉，并换行让后续内容从新的一行接着打。
+     * 设备分页时「---- More ----」是就地打印的提示：留着，让用户知道要按空格；
+     * 按空格翻页时才把它从屏幕上抹掉（连同清屏空格），下一个提示同样先留着。
      */
-    private String stripMore(String s) {
-        String all = moreHold + s;
-        moreHold.setLength(0);
-        if (moreSkipSpaces && ansiState == 0) {      // 上一包提示后面那串清屏空格，跨包一起吞
-            int k = 0;
-            while (k < all.length() && (all.charAt(k) == ' ' || all.charAt(k) == '\r')) k++;
-            if (k >= all.length()) return "";
-            all = all.substring(k);
-            moreSkipSpaces = false;
+    private boolean dropShownMore() {
+        if (term == null) return false;
+        flushOut();                                  // 提示可能还压在缓冲里，先落地
+        javax.swing.text.Document doc = term.getDocument();
+        int len = doc.getLength();
+        if (len <= 0) return false;
+        int from = Math.max(0, len - 800);
+        String tail;
+        try {
+            tail = doc.getText(from, len - from);
+        } catch (Throwable t) {
+            return false;
         }
-        StringBuilder b = new StringBuilder(all.length());
+        int[] hit = lastMore(tail);
+        if (hit == null) return false;
+        try {
+            doc.remove(from + hit[0], hit[1] - hit[0]);
+        } catch (Throwable t) {
+            return false;
+        }
+        moreSkipSpaces = true;                       // 后面那串清屏空格别留在行首
+        appendTextNow("\n");                          // 翻页后的内容从新一行接
+        return true;
+    }
+
+    /** 尾部最后一个分页提示的位置（含两侧空格），没有就返回 null。 */
+    private int[] lastMore(String s) {
+        int[] best = null;
         int i = 0;
-        while (i < all.length()) {
-            int[] hit = findMore(all, i);
-            if (hit == null) {
-                b.append(all, i, all.length());
-                break;
-            }
-            b.append(all, i, hit[0]);
-            while (b.length() > 0) {                 // 提示前面那串空格也去掉
-                char ch = b.charAt(b.length() - 1);
-                if (ch == ' ' || ch == '\t' || ch == '\r') b.deleteCharAt(b.length() - 1);
-                else break;
-            }
-            b.append('\n');
+        while (true) {
+            int[] hit = findMore(s, i);
+            if (hit == null) break;
+            best = hit;
             i = hit[1];
-            while (i < all.length()) {               // 设备清屏补的空格一起吞掉
-                char ch = all.charAt(i);
-                if (ch == ' ' || ch == '\r') i++;
-                else break;
-            }
-            if (i >= all.length()) moreSkipSpaces = true;   // 后面还有清屏空格，留给下一包
         }
-        String out = b.toString();
-        int partial = partialMoreStart(out);
-        if (partial >= 0 && out.length() - partial <= 40) {
-            moreHold.append(out.substring(partial));  // 半截提示，等下一包补齐
-            moreHoldAt = System.currentTimeMillis();
-            out = out.substring(0, partial);
-        }
-        return out;
+        if (best == null) return null;
+        int st = best[0];
+        while (st > 0 && (s.charAt(st - 1) == ' ' || s.charAt(st - 1) == '\t')) st--;
+        int en = best[1];
+        while (en < s.length() && (s.charAt(en) == ' ' || s.charAt(en) == '\t')) en++;
+        return new int[]{st, en};
     }
 
     /** 找下一个分页提示，返回 {起点, 终点}；找不到返回 null。 */
@@ -1355,29 +1350,11 @@ public class Main extends JFrame {
                 int q = p;
                 while (q < s.length() && s.charAt(q) == '-') q++;
                 if (q - p >= 2) return new int[]{i, q};
-                if (q == s.length()) return null;    // 尾部破折号还没到齐
+                if (q == s.length()) return null;    // 尾部破折号还没到齐，等下一包
                 return new int[]{i, p};              // 后面不是破折号（如 (q)uit）
             }
         }
         return null;
-    }
-
-    /** 结尾若是半截分页提示（"-"、"---- "、"---- Mo" 这种），返回起点。 */
-    private int partialMoreStart(String s) {
-        int i = s.length();
-        while (i > 0 && s.charAt(i - 1) == ' ') i--;
-        for (String pre : new String[]{"More", "Mor", "Mo", "M"}) {
-            int start = i - pre.length();
-            if (start >= 0 && s.regionMatches(true, start, pre, 0, pre.length())) {
-                i = start;
-                break;
-            }
-        }
-        while (i > 0 && s.charAt(i - 1) == ' ') i--;
-        int j = i;
-        while (j > 0 && s.charAt(j - 1) == '-') j--;
-        if (i - j >= 2) return j;
-        return -1;
     }
 
     /**
@@ -1456,8 +1433,17 @@ public class Main extends JFrame {
         }
         if (out.length() > 0) {
             arrowPending = 0;                        // 有新文字说明光标对话结束了，台账作废
-            String clean = stripMore(out.toString());
-            if (!clean.isEmpty()) appendText(clean);
+            String text = out.toString();
+            if (moreSkipSpaces) {                    // 翻页后设备补的清屏空格，跳过
+                int k = 0;
+                while (k < text.length() && (text.charAt(k) == ' ' || text.charAt(k) == '\r')) k++;
+                if (k >= text.length()) text = "";
+                else {
+                    text = text.substring(k);
+                    moreSkipSpaces = false;
+                }
+            }
+            if (!text.isEmpty()) appendText(text);
         }
     }
 
