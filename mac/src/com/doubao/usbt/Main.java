@@ -310,6 +310,9 @@ public class Main extends JFrame {
         term.setLineWrap(true);
         term.setWrapStyleWord(false);
         term.setBorder(new EmptyBorder(4, 12, 12, 10));
+        // 键盘焦点默认会把 Tab 当「跳到下一个控件」，第一次按 Tab 只会把焦点跳走、根本不进终端，
+        // 结果要按第二次才补全命令；关掉遍历键，Tab 才能老老实实变成 0x09 发给设备
+        term.setFocusTraversalKeysEnabled(false);
         installTermInput();
 
         // JTextArea 默认的 caret 会在插入时偷偷把光标挪到末尾、再异步滚到底，
