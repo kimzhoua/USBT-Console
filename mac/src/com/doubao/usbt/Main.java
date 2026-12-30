@@ -2063,6 +2063,8 @@ public class Main extends JFrame {
 
 
     public static void main(String[] args) {
+        // 把 JMenuBar 挂到 macOS 顶部系统菜单栏（紧挨 Apple 图标），而不是窗口里那条工具条
+        System.setProperty("apple.laf.useScreenMenuBar", "true");
         System.setProperty("apple.awt.application.name", "USBT Console");
         boolean light = Prefs.getInt("theme", 0) == 1;
         System.setProperty("apple.awt.application.appearance",

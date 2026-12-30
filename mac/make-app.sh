@@ -8,7 +8,7 @@ JDK=/home/user/toolchain/jdk-17.0.10+7
 export PATH="$JDK/bin:$PATH"
 
 APP="USBT Console.app"
-VERSION="2.6.3"
+VERSION="2.6.4"
 JRE_DIR=$(ls -d build/jre/jdk-*-jre 2>/dev/null | head -1)
 
 echo "[1/5] 编译 Java 源码"
@@ -67,6 +67,7 @@ exec "\$DIR/Contents/runtime/Contents/Home/bin/java" \\
   -Xdock:name="USBT Console" \\
   -Dapple.awt.application.icon="\$DIR/Contents/Resources/AppIcon.icns" \\
   -Dapple.awt.application.name="USBT Console" \\
+  -Dapple.laf.useScreenMenuBar=true \\
   -Dsun.java2d.metal=true \\
   -Dsun.java2d.uiScale.enabled=true \\
   -jar "\$DIR/Contents/app/USBT-Console.jar"
