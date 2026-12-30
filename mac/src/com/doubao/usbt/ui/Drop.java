@@ -139,9 +139,18 @@ public class Drop<T> extends JComponent {
         it.setBorder(new EmptyBorder(6, 10, 6, 10));
     }
 
+    /** 固定宽度（不设则用默认 140）。 */
+    private int prefWidth = 140;
+
+    public Drop<T> width(int w) {
+        this.prefWidth = w;
+        revalidate();
+        return this;
+    }
+
     @Override
     public Dimension getPreferredSize() {
-        return new Dimension(140, height);
+        return new Dimension(prefWidth, height);
     }
 
     @Override

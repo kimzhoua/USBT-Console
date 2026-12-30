@@ -8,6 +8,9 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.text.JTextComponent;
 import java.awt.*;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.StringSelection;
+import java.awt.datatransfer.Transferable;
 import java.awt.event.*;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.RoundRectangle2D;
@@ -157,13 +160,19 @@ public class Main extends JFrame {
         conn.add(caption("端口"), c);
         portDrop = new Drop<String>("没有发现串口");
         portDrop.height(34);
-        portDrop.setPreferredSize(new Dimension(230, 34));
+        portDrop.width(300);
         c.fill = GridBagConstraints.HORIZONTAL;
-        c.weightx = 1;
+        c.weightx = 0;
         conn.add(portDrop, c);
 
-        c.fill = GridBagConstraints.NONE;
+        // 端口框固定长度，中间留白把速率 / 连接按钮推到右边
+        JPanel glue = new JPanel();
+        glue.setOpaque(false);
+        c.weightx = 1;
+        conn.add(glue, c);
         c.weightx = 0;
+
+        c.fill = GridBagConstraints.NONE;
         conn.add(caption("速率"), c);
         baudDrop = new Drop<String>("115200").height(34);
         baudDrop.setPreferredSize(new Dimension(112, 34));
@@ -597,6 +606,11 @@ public class Main extends JFrame {
         term.addMouseListener(new MouseAdapter() {
             @Override public void mousePressed(MouseEvent e) {
                 if (SwingUtilities.isLeftMouseButton(e)) term.requestFocusInWindow();
+                if (e.isPopupTrigger()) showTermMenu(e);
+            }
+
+            @Override public void mouseReleased(MouseEvent e) {
+                if (e.isPopupTrigger()) showTermMenu(e);
             }
         });
         // 非编辑态 textarea 依旧会吃掉 Tab/方向键做焦点或光标移动，这里先 consume 掉，改成发控制字符
@@ -628,7 +642,15 @@ public class Main extends JFrame {
 
     /** 单个按键（不含 Cmd 组合）。返回 true 表示已处理并要吃掉事件。 */
     private boolean handleKeyPressed(KeyEvent e) {
-        if (e.isMetaDown() || !isActive()) return false;
+        if (!isActive()) return false;
+        if (e.isMetaDown()) {
+            switch (e.getKeyCode()) {
+                case KeyEvent.VK_C: copySelection(); return true;
+                case KeyEvent.VK_V: pasteClipboard(); return true;
+                case KeyEvent.VK_A: term.selectAll(); return true;
+                default: return false;
+            }
+        }
         boolean ctrl = e.isControlDown() || ctrlHeld;
         if (ctrl) {
             byte b = controlFromEvent(e);
@@ -686,6 +708,7 @@ public class Main extends JFrame {
         if (!connected()) { warnNoConn(); return; }
         sendRaw(new byte[]{0x08});
         echoPending.setLength(0);
+        bsEcho = 1;                       // 设备接下来若回 ESC[1D，就不再重复删一次
         if (!own()) return;
         int len = term.getDocument().getLength();
         if (len <= 0) return;
@@ -791,6 +814,12 @@ public class Main extends JFrame {
     private final StringBuilder echoPending = new StringBuilder();
     private long echoPendingAt;
 
+    /** 设备回显里 ANSI 控制序列的解析状态：0 正常 / 1 已收 ESC / 2 CSI 参数 / 3 OSC 串 */
+    private int ansiState;
+    private final StringBuilder csi = new StringBuilder();
+    /** 本地已删掉一个字符、等设备回显的 CSI D 来抵消，避免一次退格删两格 */
+    private int bsEcho;
+
     private void echoAhead(String s) {
         if (s == null || s.isEmpty()) return;
         echoPending.setLength(0);
@@ -811,7 +840,7 @@ public class Main extends JFrame {
         }
         if (echoPending.length() > 0 && i < text.length()) echoPending.setLength(0);
         String rest = text.substring(i);
-        if (!rest.isEmpty()) appendText(rest);
+        if (!rest.isEmpty()) feedRx(rest);
     }
 
     void appendTx(String text) {
@@ -829,6 +858,156 @@ public class Main extends JFrame {
         term.append(text);
         term.setCaretPosition(term.getDocument().getLength());
         updateHint();
+    }
+
+    /**
+     * 设备回显逐字节过一遍：整条 ANSI 序列直接吃掉（ESC 与其后的字节常被拆成两个数据包，
+     * 以前只丢 ESC 会把剩下的 “[1D” 当文字贴到屏幕上），退格类序列改成真的回删一个字。
+     */
+    private void feedRx(String s) {
+        // 有些转接器会把 ESC 吃掉，只剩 “[1D” 这类残尾，仍按退格回显处理
+        if (bsEcho > 0 && ansiState == 0) {
+            for (String pat : new String[]{"[1D]", "[1D", "[D]", "[D"}) {
+                if (s.startsWith(pat)) {
+                    bsEcho--;
+                    s = s.substring(pat.length());
+                    break;
+                }
+            }
+            if (s.isEmpty()) return;
+        }
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (ansiState == 1) {                       // ESC 后面那个字节
+                if (c == '[') { ansiState = 2; csi.setLength(0); }
+                else if (c == ']') ansiState = 3;
+                else ansiState = 0;                     // 两字节转义，整条丢掉
+                continue;
+            }
+            if (ansiState == 2) {                       // CSI：收到 0x40~0x7E 结束
+                if (c >= 0x40 && c <= 0x7E) {
+                    ansiState = 0;
+                    if (c == 'D') {                     // 光标左移 = 退格
+                        int n = 1;
+                        try {
+                            n = csi.length() == 0 ? 1 : Integer.parseInt(csi.toString());
+                        } catch (Throwable ignored) {
+                        }
+                        if (bsEcho > 0) bsEcho--;
+                        else backChars(n);
+                    }
+                    csi.setLength(0);
+                } else {
+                    csi.append(c);
+                }
+                continue;
+            }
+            if (ansiState == 3) {                       // OSC 串，到 BEL 结束
+                if (c == 0x07) ansiState = 0;
+                continue;
+            }
+            if (c == 0x1B) { ansiState = 1; continue; }
+            if (c == '\b' || c == 0x7F) {              // 设备用退格回显
+                if (bsEcho > 0) bsEcho--;
+                else backChars(1);
+                continue;
+            }
+            if (c == '\r') continue;                   // CR 后面跟 LF，别多出一行
+            if (c == '\n' || c == '\t') { out.append(c); continue; }
+            if (c < 32) continue;
+            out.append(c);
+        }
+        if (out.length() > 0) appendText(out.toString());
+    }
+
+    /** 屏幕回删 n 个字符，不跨行。 */
+    private void backChars(int n) {
+        if (term == null) return;
+        boolean changed = false;
+        for (int k = 0; k < n; k++) {
+            int len = term.getDocument().getLength();
+            if (len <= 0) break;
+            try {
+                if (term.getText().charAt(len - 1) == '\n') break;
+                term.getDocument().remove(len - 1, 1);
+                changed = true;
+            } catch (Exception ignored) {
+                break;
+            }
+        }
+        if (changed) term.setCaretPosition(term.getDocument().getLength());
+    }
+
+    /** 终端右键菜单：复制 / 粘贴 / 全选 / 清屏。 */
+    private void showTermMenu(MouseEvent e) {
+        JPopupMenu m = new JPopupMenu();
+        JMenuItem copy = new JMenuItem("复制");
+        copy.addActionListener(a -> copySelection());
+        JMenuItem paste = new JMenuItem("粘贴");
+        paste.addActionListener(a -> pasteClipboard());
+        JMenuItem all = new JMenuItem("全选");
+        all.addActionListener(a -> term.selectAll());
+        JMenuItem clear = new JMenuItem("清屏");
+        clear.addActionListener(a -> {
+            term.setText("");
+            updateHint();
+        });
+        m.add(copy);
+        m.add(paste);
+        m.addSeparator();
+        m.add(all);
+        m.add(clear);
+        m.show(term, e.getX(), e.getY());
+    }
+
+    /** 复制选中的终端文字。 */
+    private void copySelection() {
+        String sel = term == null ? null : term.getSelectedText();
+        if (sel == null || sel.isEmpty()) {
+            Toast.show(this, "先选中要复制的文字");
+            return;
+        }
+        try {
+            Toolkit.getDefaultToolkit().getSystemClipboard()
+                    .setContents(new StringSelection(sel), null);
+            Toast.show(this, "已复制 " + sel.length() + " 个字符");
+        } catch (Throwable t) {
+            Toast.show(this, "复制失败");
+        }
+    }
+
+    /** 把剪贴板内容当键盘输入发下去，多行按当前结尾符换行。 */
+    private void pasteClipboard() {
+        String text = null;
+        try {
+            Transferable tr = Toolkit.getDefaultToolkit().getSystemClipboard().getContents(null);
+            if (tr != null && tr.isDataFlavorSupported(DataFlavor.stringFlavor)) {
+                text = (String) tr.getTransferData(DataFlavor.stringFlavor);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (text == null || text.isEmpty()) return;
+        if (!connected()) {
+            warnNoConn();
+            return;
+        }
+        text = text.replace("\r\n", "\n").replace('\r', '\n');
+        byte[] nl = endingBytes();
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\n') out.write(nl, 0, nl.length);
+            else {
+                byte[] one = String.valueOf(c).getBytes(charset());
+                out.write(one, 0, one.length);
+            }
+        }
+        sendRaw(out.toByteArray());
+        echoPending.setLength(0);
+        logs.appendIn(text);
+        if (own()) appendText(text);
+        Toast.show(this, "已粘贴 " + out.size() + " 字节");
     }
 
     /** 设备回显里的回车退格等控制符不往屏幕上贴，只留换行和制表。 */
