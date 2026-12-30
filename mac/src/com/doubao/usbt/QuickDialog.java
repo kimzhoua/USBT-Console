@@ -413,7 +413,8 @@ public class QuickDialog extends Sheet {
             Toast.show(this, "「通用」不能改名");
             return;
         }
-        String n = JOptionPane.showInputDialog(this, "新的厂商名：", cur);
+        String n = InputDialog.show(this, "重命名厂商", "改完会同步更新下面的命令分组", "厂商名",
+                "例如 锐捷 / 天融信", cur, "改名");
         if (n == null) return;
         if (!qc.renameVendor(cur, n.trim())) {
             Toast.show(this, "改名失败：名字为空或已存在");

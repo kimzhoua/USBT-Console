@@ -298,7 +298,12 @@ public class LogsDialog extends Sheet {
             Toast.show(this, "当前屏幕还没有内容");
             return;
         }
-        String name = JOptionPane.showInputDialog(this, "保存为（可留空用设备名）");
+        String name = InputDialog.show(this, "保存屏幕", "留空则用当前设备名", "文件名",
+                "例如 核心交换机", null, "保存");
+        if (name == null) {
+            refresh();
+            return;
+        }
         String title = logs.saveManual(name, main.deviceName(), text);
         if (title != null) {
             refresh();

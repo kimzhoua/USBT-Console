@@ -8,7 +8,8 @@ public final class Icons {
 
     public enum Kind {
         REFRESH, BT, BOLT, USER, DOC, SLIDERS, CHEVRON, SEND, TERM,
-        PLUS, TRASH, PLAY, STOP, SEARCH, INFO, CHECK, X, COPY, POWER, DOT, SUN, EYE, EYE_OFF, HIST
+        PLUS, TRASH, PLAY, STOP, SEARCH, INFO, CHECK, X, COPY, POWER, DOT, SUN, EYE, EYE_OFF, HIST,
+        PASTE, SELECT, CLEAR
     }
 
     private Icons() {}
@@ -189,6 +190,34 @@ public final class Icons {
             case COPY: {
                 g.draw(new RoundRectangle2D.Double(8.4, 3.6, 11.0, 13.0, 2.6, 2.6));
                 g.draw(new RoundRectangle2D.Double(4.6, 7.4, 11.0, 13.0, 2.6, 2.6));
+                break;
+            }
+            case PASTE: {
+                // 剪贴板 + 内部三行
+                g.draw(new RoundRectangle2D.Double(6.0, 5.0, 12.0, 14.0, 2.4, 2.4));
+                g.draw(new RoundRectangle2D.Double(9.4, 3.0, 5.2, 3.0, 1.4, 1.4));
+                g.draw(new Line2D.Double(9.2, 10.2, 14.8, 10.2));
+                g.draw(new Line2D.Double(9.2, 13.6, 14.8, 13.6));
+                break;
+            }
+            case SELECT: {
+                // 方框 + 四角选中标记
+                g.draw(new RoundRectangle2D.Double(5.0, 5.0, 14.0, 14.0, 2.0, 2.0));
+                g.draw(new Line2D.Double(12.0, 9.6, 12.0, 12.6));
+                g.draw(new Line2D.Double(9.6, 12.6, 14.4, 12.6));
+                break;
+            }
+            case CLEAR: {
+                // 橡皮擦
+                g.translate(0, 0);
+                Path2D eraser = new Path2D.Double();
+                eraser.moveTo(6.4, 15.6);
+                eraser.lineTo(13.6, 8.4);
+                eraser.lineTo(17.6, 12.4);
+                eraser.lineTo(10.4, 19.6);
+                eraser.closePath();
+                g.fill(eraser);
+                g.draw(new Line2D.Double(15.6, 6.4, 19.6, 10.4));
                 break;
             }
             case POWER: {

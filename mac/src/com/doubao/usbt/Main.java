@@ -1536,32 +1536,17 @@ public class Main extends JFrame {
     }
 
     private void showTermMenu(MouseEvent e) {
-        JPopupMenu m = new JPopupMenu();
-        JMenuItem copy = new JMenuItem("复制");
-        copy.addActionListener(a -> copySelection());
-        JMenuItem paste = new JMenuItem("粘贴");
-        paste.addActionListener(a -> pasteClipboard());
-        JMenuItem all = new JMenuItem("全选");
-        all.addActionListener(a -> term.selectAll());
-        JMenuItem clear = new JMenuItem("清屏           ⌘K");
-        clear.addActionListener(a -> clearTerminal());
-        JMenuItem find = new JMenuItem("查找…          ⌘F");
-        find.addActionListener(a -> findInTerminal());
-        JMenuItem save = new JMenuItem("保存屏幕为文本…  ⌘S");
-        save.addActionListener(a -> saveScreen());
-        JMenuItem hex = new JMenuItem("发送十六进制…");
-        hex.addActionListener(a -> openHexSend());
-        m.add(copy);
-        m.add(paste);
-        m.addSeparator();
-        m.add(all);
-        m.add(find);
-        m.add(save);
-        m.addSeparator();
-        m.add(hex);
-        m.add(clear);
-        styleMenu(m);
-        m.show(term, e.getX(), e.getY());
+        StyledMenu m = new StyledMenu();
+        m.add(new StyledMenu.Item("复制", Icons.Kind.COPY, "⌘C", this::copySelection));
+        m.add(new StyledMenu.Item("粘贴", Icons.Kind.PASTE, "⌘V", this::pasteClipboard));
+        m.separatorAfter();
+        m.add(new StyledMenu.Item("全选", Icons.Kind.SELECT, "⌘A", () -> term.selectAll()));
+        m.add(new StyledMenu.Item("查找…", Icons.Kind.SEARCH, "⌘F", this::findInTerminal));
+        m.add(new StyledMenu.Item("保存屏幕为文本…", Icons.Kind.DOC, "⌘S", this::saveScreen));
+        m.separatorAfter();
+        m.add(new StyledMenu.Item("发送十六进制…", Icons.Kind.SEND, "", this::openHexSend));
+        m.add(new StyledMenu.Item("清屏", Icons.Kind.CLEAR, "⌘K", true, this::clearTerminal));
+        m.build().show(term, e.getX(), e.getY());
     }
 
     // ================= 终端小工具：查找 / 清屏 / 存屏 / 字号 / 十六进制 =================
@@ -1571,15 +1556,8 @@ public class Main extends JFrame {
     /** ⌘F：弹出输入框，从当前光标往后找，到底再绕回开头。 */
     void findInTerminal() {
         if (term == null) return;
-        JTextField f = new JTextField(lastFind, 24);
-        f.setFont(Ui.mono(13));
-        Object r = JOptionPane.showConfirmDialog(this, new Object[]{"查找内容（⌘G 继续找下一个）", f},
-                "在终端里查找", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (!(r instanceof Integer) || (Integer) r != JOptionPane.OK_OPTION) {
-            term.requestFocusInWindow();
-            return;
-        }
-        String q = f.getText();
+        String q = InputDialog.show(this, "查找", "⌘G 继续找下一个", "内容",
+                "输入要查找的文字", lastFind, "查找");
         if (q == null || q.isEmpty()) {
             term.requestFocusInWindow();
             return;

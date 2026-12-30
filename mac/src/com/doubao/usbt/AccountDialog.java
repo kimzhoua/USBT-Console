@@ -258,7 +258,8 @@ public class AccountDialog extends Sheet {
             Toast.show(this, "先选择左边一个账号");
             return;
         }
-        String n = JOptionPane.showInputDialog(this, "新名字", e[0]);
+        String n = InputDialog.show(this, "重命名账号", "只是改个备注名，不影响下发的内容", "备注名",
+                "例如 管理员账号", e[0], "改名");
         if (n == null || n.trim().isEmpty()) return;
         accounts.rename(e[0], n.trim());
         refresh();
