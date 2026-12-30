@@ -300,30 +300,35 @@ public class LogsDialog extends Sheet {
         SaveSheet() {
             super(LogsDialog.this, main.recordingActive() ? "结束记录并保存" : "保存日志",
                     main.recordingActive() ? "正在记录中，结束后存成一份手动日志" :
-                            "存当前屏幕内容，或从下条命令开始记录后续收发", 500, 320, true);
+                            "存当前屏幕内容，或从下条命令开始记录后续收发", 500, 380, true);
             nameField = new Field("例如 核心交换机", Ui.sans(13), 36);
-            nameField.setPreferredSize(new Dimension(430, 36));
+            nameField.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
             tsSw = new Switch(main.timestamps());
 
-            JPanel body = new JPanel();
-            body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+            JPanel body = new JPanel(new BorderLayout());
             body.setOpaque(false);
+            JPanel inner = new JPanel();
+            inner.setLayout(new BoxLayout(inner, BoxLayout.Y_AXIS));
+            inner.setOpaque(false);
 
             JLabel cap = new JLabel("文件名（可留空，留空用设备名）");
             cap.setFont(Ui.sans(12));
             cap.setForeground(Ui.SUB);
             cap.setAlignmentX(Component.LEFT_ALIGNMENT);
-            body.add(cap);
-            body.add(Box.createVerticalStrut(10));
+            inner.add(cap);
+            inner.add(Box.createVerticalStrut(10));
             JPanel holder = new JPanel(new BorderLayout());
             holder.setOpaque(false);
-            holder.add(nameField, BorderLayout.NORTH);
             holder.setAlignmentX(Component.LEFT_ALIGNMENT);
-            body.add(holder);
-            body.add(Box.createVerticalStrut(14));
+            holder.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
+            holder.add(nameField, BorderLayout.CENTER);
+            inner.add(holder);
+            inner.add(Box.createVerticalStrut(16));
 
             JPanel tsRow = new JPanel(new BorderLayout(14, 0));
             tsRow.setOpaque(false);
+            tsRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+            tsRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
             JPanel tsLeft = new JPanel();
             tsLeft.setOpaque(false);
             tsLeft.setLayout(new BoxLayout(tsLeft, BoxLayout.Y_AXIS));
@@ -341,8 +346,8 @@ public class LogsDialog extends Sheet {
             tsHolder.setOpaque(false);
             tsHolder.add(tsSw);
             tsRow.add(tsHolder, BorderLayout.EAST);
-            body.add(tsRow);
-            body.add(Box.createVerticalStrut(12));
+            inner.add(tsRow);
+            inner.add(Box.createVerticalStrut(16));
 
             JLabel note1 = new JLabel("「从下条命令开始记录」记下一条命令之后的收发");
             note1.setFont(Ui.sans(11));
@@ -352,9 +357,10 @@ public class LogsDialog extends Sheet {
             note2.setFont(Ui.sans(11));
             note2.setForeground(Ui.FAINT);
             note2.setAlignmentX(Component.LEFT_ALIGNMENT);
-            body.add(note1);
-            body.add(Box.createVerticalStrut(2));
-            body.add(note2);
+            inner.add(note1);
+            inner.add(Box.createVerticalStrut(3));
+            inner.add(note2);
+            body.add(inner, BorderLayout.NORTH);
             setBody(body);
 
             JPanel f = footer();
