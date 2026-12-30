@@ -656,6 +656,7 @@ public class Main extends JFrame {
             link = null;
         }
         logs.stopAuto();
+        stopRecording(true);
         setStatus(ble ? "断开中…" : "未连接", ble ? Ui.WARN : Ui.FAINT, false);
         deviceLabel.setText("未选择设备");
         deviceLabel.setForeground(Ui.SUB);
@@ -680,6 +681,7 @@ public class Main extends JFrame {
                 connectBtn.setVariant(Btn.Variant.PRIMARY);
                 link = null;
                 logs.stopAuto();
+                stopRecording(true);
                 if (detail != null && !detail.isEmpty()) {
                     Toast.show(Main.this, detail);
                 }
@@ -691,6 +693,7 @@ public class Main extends JFrame {
                 connectBtn.setVariant(Btn.Variant.PRIMARY);
                 link = null;
                 logs.stopAuto();
+                stopRecording(true);
             } else {
                 setStatus("未连接", Ui.FAINT, false);
                 deviceLabel.setText("未选择设备");
@@ -699,6 +702,7 @@ public class Main extends JFrame {
                 connectBtn.setVariant(Btn.Variant.PRIMARY);
                 link = null;
                 logs.stopAuto();
+                stopRecording(true);
             }
             updateHint();
         });
@@ -922,7 +926,9 @@ public class Main extends JFrame {
     private void termEnter() {
         if (!connected()) { warnNoConn(); return; }
         caretBack = 0;
+        String cmd = currentInputLine();
         sendRaw(endingBytes());
+        if (recArmed) beginRec(cmd);
         echoPending.setLength(0);               // 回车后不再等字符回显
         if (own()) appendTextNow("\n");
     }
@@ -956,6 +962,7 @@ public class Main extends JFrame {
                 String line = parts[i];
                 byte[] data = termBytes(line, enter);
                 sendRaw(data);
+                if (recArmed) beginRec(line);
                 final String shown = line + (enter ? endingPreview() : "");
                 SwingUtilities.invokeLater(() -> {
                     if (own()) {
@@ -1049,6 +1056,15 @@ public class Main extends JFrame {
     private final StringBuilder echoPending = new StringBuilder();
     private long echoPendingAt;
 
+    // ---------- 手动记录（从下条命令开始） ----------
+    /** 已挂起，等下一条命令发出后真正开记 */
+    private boolean recArmed;
+    /** 正在记录中 */
+    private boolean recActive;
+    private String recPendingName = "";
+    private boolean recWantTs;
+    private final StringBuilder recBuf = new StringBuilder();
+
     /** 设备回显里 ANSI 控制序列的解析状态：0 正常 / 1 已收 ESC / 2 CSI 参数 / 3 OSC 串 */
     private int ansiState;
     private final StringBuilder csi = new StringBuilder();
@@ -1094,6 +1110,7 @@ public class Main extends JFrame {
 
     void appendTx(String text) {
         appendTextNow("\u2039 " + text);
+        recIn("\u2039 " + text + "\n");
     }
 
     /** 设备输出走这里：先进缓冲，50ms 落地一次。 */
@@ -1169,6 +1186,7 @@ public class Main extends JFrame {
         try {
             doc.insertString(doc.getLength(), s, null);
             logs.appendIn(s);                        // 自动记录 = 屏幕上真正出现了什么
+            recIn(s);                                // 手动记录（从下条命令开始）同样收一份
         } catch (Throwable ignored) {
         }
         if (atBottom && !selecting) scrollToTail();
@@ -1784,6 +1802,97 @@ public class Main extends JFrame {
 
     /** 每行前面加 [HH:mm:ss] */
     public boolean timestamps() { return Prefs.getBoolean("ts", false); }
+
+    // ================= 手动记录（从下条命令开始） =================
+
+    public boolean recordingActive() { return recActive; }
+    public boolean recordingArmed() { return recArmed; }
+
+    /** 挂上：等下一条命令发出后开始记；wantTs 记录内容是否带行首时间戳。 */
+    public void armRecording(String name, boolean wantTs) {
+        if (!connected()) {
+            Toast.show(this, "先连接设备再开始记录");
+            return;
+        }
+        recActive = false;
+        recArmed = true;
+        recPendingName = name == null ? "" : name.trim();
+        recWantTs = wantTs;
+        recBuf.setLength(0);
+        Toast.show(this, "下条命令发出后开始记录");
+    }
+
+    /** 结束记录并落盘成一份手动日志；quiet 用于断开连接时不弹提示。 */
+    public void stopRecording(boolean quiet) {
+        if (recArmed) {
+            recArmed = false;
+            recPendingName = "";
+            if (!quiet) Toast.show(this, "已取消待开始的记录");
+            return;
+        }
+        if (!recActive) return;
+        recActive = false;
+        String text = recBuf.toString();
+        recBuf.setLength(0);
+        String title = logs.saveManual(recPendingName, deviceName(), text);
+        recPendingName = "";
+        if (!quiet && title != null) Toast.show(this, "已保存：" + title);
+    }
+
+    /** 下一条命令真正下发时开记。 */
+    private void beginRec(String cmd) {
+        recArmed = false;
+        recActive = true;
+        recBuf.setLength(0);
+        String now = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.CHINA)
+                .format(new java.util.Date());
+        recBuf.append("# USBT Console 手动记录\n");
+        recBuf.append("# 开始 ").append(now).append('\n');
+        String dev = deviceName();
+        if (dev != null && !dev.isEmpty()) recBuf.append("# 设备 ").append(dev).append('\n');
+        recBuf.append("# 起点 下一条命令\n\n");
+        if (cmd != null && !cmd.isEmpty()) recBuf.append("\u2039 ").append(cmd).append('\n');
+    }
+
+    /** 收进手动记录缓冲；wantTs 时每行补当前时间戳。 */
+    private void recIn(String s) {
+        if (!recActive || s == null || s.isEmpty()) return;
+        String clean = stripControls(s);
+        if (clean.isEmpty()) return;
+        if (recWantTs) clean = stampLive(clean);
+        recBuf.append(clean);
+    }
+
+    /** 实时记录用的逐行时间戳：不依赖屏幕的行首状态，每行一个当前时间。 */
+    private static String stampLive(String s) {
+        StringBuilder b = new StringBuilder(s.length() + 32);
+        boolean atLineStart = true;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (atLineStart && c != '\n' && c != '\r') {
+                b.append("[").append(new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.CHINA)
+                        .format(new java.util.Date())).append("] ");
+                atLineStart = false;
+            }
+            b.append(c);
+            if (c == '\n') atLineStart = true;
+        }
+        return b.toString();
+    }
+
+    /** 去掉屏幕文本里行首已有的 [HH:mm:ss] 时间戳前缀（保存时选择不带时间戳用）。 */
+    public static String stripLineTimestamps(String s) {
+        if (s == null) return "";
+        return s.replaceAll("(?m)^\\[\\d{2}:\\d{2}:\\d{2}] ", "");
+    }
+
+    /** 取当前输入行（回车前屏幕最后一行），用于记录首条命令标注。 */
+    private String currentInputLine() {
+        if (term == null) return "";
+        String t = term.getText();
+        int nl = t.lastIndexOf('\n');
+        return (nl >= 0 ? t.substring(nl + 1) : t).trim();
+    }
 
     /** 收的数据按十六进制显示 */
     public boolean hexView() { return Prefs.getInt("hexView", 0) == 1; }

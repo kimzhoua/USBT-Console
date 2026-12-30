@@ -293,21 +293,110 @@ public class LogsDialog extends Sheet {
     }
 
     private void saveNow() {
-        String text = main.terminalText();
-        if (text.trim().isEmpty()) {
-            Toast.show(this, "当前屏幕还没有内容");
-            return;
+        new SaveSheet().setVisible(true);
+    }
+
+    /** 保存面板：选文件名、要不要带时间戳；可存当前屏幕，或从下条命令开始记录。 */
+    private class SaveSheet extends Sheet {
+        private final Field nameField;
+        private final Switch tsSw;
+
+        SaveSheet() {
+            super(LogsDialog.this, main.recordingActive() ? "结束记录并保存" : "保存日志",
+                    main.recordingActive() ? "正在记录中，结束后存成一份手动日志" :
+                            "存当前屏幕内容，或从下条命令开始记录后续收发", 500, 320, true);
+            nameField = new Field("例如 核心交换机", Ui.sans(13), 36);
+            nameField.setPreferredSize(new Dimension(430, 36));
+            tsSw = new Switch(main.timestamps());
+
+            JPanel body = new JPanel();
+            body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+            body.setOpaque(false);
+
+            JLabel cap = new JLabel("文件名（可留空，留空用设备名）");
+            cap.setFont(Ui.sans(12));
+            cap.setForeground(Ui.SUB);
+            cap.setAlignmentX(Component.LEFT_ALIGNMENT);
+            body.add(cap);
+            body.add(Box.createVerticalStrut(10));
+            JPanel holder = new JPanel(new BorderLayout());
+            holder.setOpaque(false);
+            holder.add(nameField, BorderLayout.NORTH);
+            holder.setAlignmentX(Component.LEFT_ALIGNMENT);
+            body.add(holder);
+            body.add(Box.createVerticalStrut(14));
+
+            JPanel tsRow = new JPanel(new BorderLayout(14, 0));
+            tsRow.setOpaque(false);
+            JPanel tsLeft = new JPanel();
+            tsLeft.setOpaque(false);
+            tsLeft.setLayout(new BoxLayout(tsLeft, BoxLayout.Y_AXIS));
+            JLabel tsTitle = new JLabel("保存内容带时间戳");
+            tsTitle.setFont(Ui.sans(13));
+            tsTitle.setForeground(Ui.TEXT);
+            JLabel tsDesc = new JLabel("关掉就去掉行首已有的 [时:分:秒] 前缀");
+            tsDesc.setFont(Ui.sans(11));
+            tsDesc.setForeground(Ui.FAINT);
+            tsLeft.add(tsTitle);
+            tsLeft.add(Box.createVerticalStrut(3));
+            tsLeft.add(tsDesc);
+            tsRow.add(tsLeft, BorderLayout.CENTER);
+            JPanel tsHolder = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+            tsHolder.setOpaque(false);
+            tsHolder.add(tsSw);
+            tsRow.add(tsHolder, BorderLayout.EAST);
+            body.add(tsRow);
+            body.add(Box.createVerticalStrut(12));
+
+            JLabel note1 = new JLabel("「从下条命令开始记录」记下一条命令之后的收发");
+            note1.setFont(Ui.sans(11));
+            note1.setForeground(Ui.FAINT);
+            note1.setAlignmentX(Component.LEFT_ALIGNMENT);
+            JLabel note2 = new JLabel("直到点「结束记录并保存」或断开连接");
+            note2.setFont(Ui.sans(11));
+            note2.setForeground(Ui.FAINT);
+            note2.setAlignmentX(Component.LEFT_ALIGNMENT);
+            body.add(note1);
+            body.add(Box.createVerticalStrut(2));
+            body.add(note2);
+            setBody(body);
+
+            JPanel f = footer();
+            Btn cancel = new Btn("取消", Btn.Variant.GHOST).height(34).padX(18);
+            cancel.addActionListener(e -> dispose());
+            if (main.recordingActive()) {
+                Btn stop = new Btn("结束记录并保存", Btn.Variant.PRIMARY).height(34).padX(22).bold();
+                stop.addActionListener(e -> { main.stopRecording(false); dispose(); refresh(); });
+                f.add(cancel);
+                f.add(stop);
+            } else {
+                Btn save = new Btn("保存当前屏幕", Btn.Variant.PRIMARY).height(34).padX(18).bold();
+                save.addActionListener(e -> saveCurrent());
+                Btn rec = new Btn("从下条命令开始记录", Btn.Variant.SOFT).height(34).padX(16);
+                rec.addActionListener(e -> {
+                    main.armRecording(nameField.getText().trim(), tsSw.isSelected());
+                    dispose();
+                    refresh();
+                });
+                f.add(cancel);
+                f.add(rec);
+                f.add(save);
+            }
+            SwingUtilities.invokeLater(() -> nameField.requestFocusInWindow());
         }
-        String name = InputDialog.show(this, "保存屏幕", "留空则用当前设备名", "文件名",
-                "例如 核心交换机", null, "保存");
-        if (name == null) {
+
+        private void saveCurrent() {
+            String text = main.terminalText();
+            if (text.trim().isEmpty()) {
+                Toast.show(LogsDialog.this, "当前屏幕还没有内容");
+                dispose();
+                return;
+            }
+            if (!tsSw.isSelected()) text = Main.stripLineTimestamps(text);
+            String title = logs.saveManual(nameField.getText().trim(), main.deviceName(), text);
+            dispose();
             refresh();
-            return;
-        }
-        String title = logs.saveManual(name, main.deviceName(), text);
-        if (title != null) {
-            refresh();
-            Toast.show(this, "已保存：" + title);
+            if (title != null) Toast.show(LogsDialog.this, "已保存：" + title);
         }
     }
 
