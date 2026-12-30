@@ -1047,12 +1047,10 @@ public class TerminalActivity extends Activity {
                 sendRaw(new byte[]{0x1B, '[', 'B'});
                 break;
             case 5:
-                sendRaw(new byte[]{0x1B, '[', 'D'});
-                caretLeft();
+                if (sendRaw(new byte[]{0x1B, '[', 'D'})) caretLeft();   // 没发出去就别挪本地光标
                 break;
             case 6:
-                sendRaw(new byte[]{0x1B, '[', 'C'});
-                caretRight();
+                if (sendRaw(new byte[]{0x1B, '[', 'C'})) caretRight();
                 break;
             case 7:
                 doEnter();
@@ -4225,7 +4223,7 @@ public class TerminalActivity extends Activity {
             recLine("‹ " + cmdNow);                // 记录中：把后面每条命令也标出来
         }
         byte[] t = termBytes();
-        sendRaw(Crc16.append(t, crcMode));
+        if (!sendRaw(Crc16.append(t, crcMode))) return;      // 回车没送出去，行里内容留着
         if (lineBuf.length() > 0) {
             String cmd = lineBuf.toString().trim();
             if (!cmd.isEmpty()) {
@@ -4814,14 +4812,17 @@ public class TerminalActivity extends Activity {
         }
         if (out.length() == 0) return;
         byte[] body = out.toString().getBytes(java.nio.charset.Charset.forName("UTF-8"));
-        sendRaw(Crc16.append(body, crcMode));
+        if (!sendRaw(Crc16.append(body, crcMode))) return;   // 没发出去就不上屏，别和设备的行错位
         lineBuf.append(out);
         if (localEcho) echoText(out.toString());
     }
 
     /** 退格：一处收口，输入法删除键、功能键、硬件退格都走这里 */
     private void backspace() {
-        sendRaw(new byte[]{0x7F});
+        // 先发再改屏幕：发不出去就一个字都不动，免得「屏幕删了、设备没删」
+        // 用 0x08（BS）而不是 0x7F（DEL）：H3C/华为这类命令行认退格键是 BS，
+        // Mac 版一直发 BS 在用同一台交换机上是好的，安卓这边跟着一致
+        if (!sendRaw(new byte[]{0x08})) return;
         if (lineBuf.length() > 0) lineBuf.deleteCharAt(lineBuf.length() - 1);
         mirrorDel();
         // 屏幕立刻删，不等设备；设备接着回的 \b / 空格 / \b 在 320ms 内一律吞掉，免得删两次
@@ -4867,14 +4868,17 @@ public class TerminalActivity extends Activity {
         return getSharedPreferences("bleterm", MODE_PRIVATE).getBoolean("promptNoConn", true);
     }
 
-    private void sendRaw(byte[] data) {
+    /** 发字节；返回 false 表示这次没送出去（没连上 / 链路拒收），调用方别再本地假动 */
+    private boolean sendRaw(byte[] data) {
+        if (data == null || data.length == 0) return false;
         final Link l = curLink();
         if (l == null || !l.isConnected()) {
             if (promptNoConn()) toast("还没连上，等状态变成「通道就绪」再输入");
-            return;
+            return false;
         }
-        l.send(data);
-        if (bridge != null) bridge.send(data);
+        boolean ok = l.send(data);
+        if (ok && bridge != null) bridge.send(data);
+        return ok;
     }
 
     private void sendBytesDirect(byte[] data) {

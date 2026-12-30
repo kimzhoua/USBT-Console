@@ -121,13 +121,15 @@ public class TcpLink implements Link {
     }
 
     @Override
-    public void send(byte[] data) {
-        if (data == null || !connected || out == null) return;
+    public boolean send(byte[] data) {
+        if (data == null || !connected || out == null) return false;
         try {
             out.write(data);
             out.flush();
+            return true;
         } catch (Throwable e) {
             listener.onState("error", "发送失败：" + e.getMessage());
+            return false;
         }
     }
 

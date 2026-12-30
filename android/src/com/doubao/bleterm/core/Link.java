@@ -14,8 +14,8 @@ public interface Link {
 
     boolean isConnected();
 
-    /** 异步发送，内部自己分片/排队 */
-    void send(byte[] data);
+    /** 异步发送，内部自己分片/排队；返回 false 表示这条链路当下收不了（没连上/已关闭） */
+    boolean send(byte[] data);
 
     void close();
 }

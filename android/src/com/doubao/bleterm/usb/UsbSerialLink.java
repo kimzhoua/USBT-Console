@@ -477,24 +477,32 @@ public class UsbSerialLink implements Link {
     }
 
     @Override
-    public void send(byte[] data) {
-        if (!connected || conn == null || epOut == null || data == null || data.length == 0) return;
+    public boolean send(byte[] data) {
+        if (!connected || conn == null || epOut == null || data == null || data.length == 0) return false;
         int pkt = Math.max(16, epOut.getMaxPacketSize());
         int off = 0;
         while (off < data.length && !closed) {
             int len = Math.min(pkt, data.length - off);
             byte[] part = new byte[len];
             System.arraycopy(data, off, part, 0, len);
-            int n;
-            synchronized (outLock) {
-                n = conn.bulkTransfer(epOut, part, len, 2000);
+            int n = 0;
+            // bulkTransfer 偶尔会莫名 -1（超时/USB 忙），原来一次失败这一包就永久丢了，
+            // 屏幕上却已经删过字；这里重试几次，实在发不出去再报错让上层别假删
+            for (int attempt = 0; attempt < 3; attempt++) {
+                synchronized (outLock) {
+                    n = conn.bulkTransfer(epOut, part, len, 800);
+                }
+                if (n > 0) break;
+                try { Thread.sleep(20); } catch (InterruptedException ignored) { }
+                if (closed) return false;
             }
             if (n <= 0) {
-                postState("error", "USB 发送失败");
-                return;
+                postState("error", "USB 发送失败，请检查线缆");
+                return false;
             }
             off += len;
         }
+        return true;
     }
 
     @Override

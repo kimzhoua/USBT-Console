@@ -104,12 +104,15 @@ public class BleLink extends BluetoothGattCallback implements Link {
     }
 
     @Override
-    public void send(byte[] data) {
-        if (data == null || data.length == 0) return;
+    public boolean send(byte[] data) {
+        if (data == null || data.length == 0) return false;
+        if (closed) return false;
+        // 还没就绪也先收下排队，通道一好就按顺序吐出去
         synchronized (queue) {
             queue.add(data);
         }
         pump();
+        return true;
     }
 
     private void pump() {
@@ -316,6 +319,8 @@ public class BleLink extends BluetoothGattCallback implements Link {
         } catch (Throwable ignored) {
         }
         state("connected", "通道就绪 · 写 " + shortId(writeChar.getUuid()) + " / 收 " + shortId(notifyChar.getUuid()));
+        pump();                                  // 连接期间排进来的字节（比如退格）现在补发
+    
     }
 
     @Override
