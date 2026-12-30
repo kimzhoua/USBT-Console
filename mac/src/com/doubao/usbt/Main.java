@@ -318,7 +318,7 @@ public class Main extends JFrame {
         javax.swing.text.DefaultCaret dc = new javax.swing.text.DefaultCaret() {
             @Override
             protected void adjustVisibility(Rectangle nloc) {
-                if (followTail) super.adjustVisibility(nloc);
+                if (allowCaretScroll) super.adjustVisibility(nloc);
             }
             // 终端是只读的，DefaultCaret 默认只在「可编辑」时才让光标可见；
             // 这里改成只要拿到焦点就显示，不然屏幕上那根竖线就没了
@@ -790,13 +790,34 @@ public class Main extends JFrame {
     private void installTermInput() {
         term.setFocusable(true);
         term.setCursor(Cursor.getPredefinedCursor(Cursor.TEXT_CURSOR));
+        term.addMouseWheelListener(e -> {
+            if (e.getWheelRotation() <= 0) return;        // 往上翻，交给默认滚动
+            SwingUtilities.invokeLater(() -> {
+                if (termScroll == null) return;
+                JScrollBar b = termScroll.getVerticalScrollBar();
+                int row = term.getFontMetrics(term.getFont()).getHeight();
+                // 离底只差三行以内就当作「想回到最新」，直接贴底，恢复跟随
+                if (b.getValue() + b.getVisibleAmount() >= b.getMaximum() - Math.max(16, row * 3)) {
+                    scrollingProgrammatically = true;
+                    try {
+                        b.setValue(b.getMaximum());
+                    } finally {
+                        scrollingProgrammatically = false;
+                    }
+                }
+            });
+        });
         term.addMouseListener(new MouseAdapter() {
             @Override public void mousePressed(MouseEvent e) {
-                if (SwingUtilities.isLeftMouseButton(e)) term.requestFocusInWindow();
+                if (SwingUtilities.isLeftMouseButton(e)) {
+                    term.requestFocusInWindow();
+                    dragging = true;
+                }
                 if (e.isPopupTrigger()) showTermMenu(e);
             }
 
             @Override public void mouseReleased(MouseEvent e) {
+                dragging = false;
                 if (e.isPopupTrigger()) showTermMenu(e);
             }
         });
@@ -883,6 +904,7 @@ public class Main extends JFrame {
     /** 敲一个可见字符：直接发给设备，本机先上屏，并登记等待设备回显抵消。 */
     private void typeChar(char ch) {
         if (!connected()) { warnNoConn(); return; }
+        caretBack = 0;
         sendRaw(String.valueOf(ch).getBytes(charset()));
         logs.appendIn(String.valueOf(ch));
         if (own()) {
@@ -893,6 +915,7 @@ public class Main extends JFrame {
 
     private void termEnter() {
         if (!connected()) { warnNoConn(); return; }
+        caretBack = 0;
         sendRaw(endingBytes());
         echoPending.setLength(0);               // 回车后不再等字符回显
         logs.appendIn("\n");
@@ -902,6 +925,7 @@ public class Main extends JFrame {
     private void termBackspace() {
         if (!connected()) { warnNoConn(); return; }
         sendRaw(new byte[]{0x08});
+        caretBack = 0;
         echoPending.setLength(0);
         // 本机回显时已经自己删了一格，设备回的 ESC[1D 只用来抵消，别再删第二格；
         // 本机回显关掉时靠设备回显来删，所以这里不能登记抵消，否则屏幕上永远删不掉
@@ -1029,6 +1053,12 @@ public class Main extends JFrame {
     private long moreHoldAt;
     /** 分页提示后面设备会补一串空格清屏，这些空格要跨包跳过 */
     private boolean moreSkipSpaces;
+    /** 设备光标相对输入行末尾的偏移（按 ← 变大、按 → 变小），0 表示在行尾 */
+    private int caretBack;
+    /** 鼠标正在拖选文字，这时别抢滚动位置；只是有选区不算 */
+    private boolean dragging;
+    /** 只有我们主动摆光标时才允许 caret 顺手滚动，选区变化不要动视口 */
+    private boolean allowCaretScroll;
     /** 刚发出去的方向键个数：设备回的 ESC[C / ESC[D 只是挪光标，不能当成退格去删字 */
     private int arrowPending;
     private long arrowAt;
@@ -1130,19 +1160,24 @@ public class Main extends JFrame {
         JScrollBar bar = termScroll == null ? null : termScroll.getVerticalScrollBar();
         int keepPos = bar == null ? 0 : bar.getValue();
         // 每次落地前现算：滚动条是不是已经贴底（用户往上翻就不贴底了，不要再拽回来）
-        boolean atBottom = bar == null
-                || bar.getMaximum() <= bar.getVisibleAmount()
-                || bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum() - 4;
+        boolean atBottom = atTail();
         followTail = atBottom;
         int selStart = term.getSelectionStart();
         int selEnd = term.getSelectionEnd();
-        boolean selecting = selStart != selEnd;
+        boolean selecting = dragging;
         try {
             doc.insertString(doc.getLength(), s, null);
         } catch (Throwable ignored) {
         }
         if (atBottom && !selecting) scrollToTail();
         else if (bar != null) restoreScroll(bar, keepPos);
+        if (selEnd > selStart && term.getSelectionStart() == term.getSelectionEnd()) {
+            try {                                    // 输出落地把选区冲掉了，按原范围重新选中
+                term.setCaretPosition(selEnd);
+                term.moveCaretPosition(selStart);
+            } catch (Throwable ignored) {
+            }
+        }
         updateHint();
     }
 
@@ -1157,18 +1192,64 @@ public class Main extends JFrame {
         }
     }
 
+    /** 光标相对行尾的偏移，不能跨过换行符，也不能小于 0。 */
+    private int caretOffsetLimit() {
+        if (term == null) return 0;
+        String text = term.getText();
+        int nl = text.lastIndexOf('\n');
+        return text.length() - (nl + 1);
+    }
+
+    /** 按设备光标的位置摆屏幕光标：行尾往左 caretBack 个字符。 */
+    private void placeCaret(boolean scroll) {
+        if (term == null) return;
+        int limit = caretOffsetLimit();
+        if (caretBack > limit) caretBack = limit;
+        if (caretBack < 0) caretBack = 0;
+        int pos = term.getDocument().getLength() - caretBack;
+        scrollingProgrammatically = true;
+        allowCaretScroll = true;
+        try {
+            term.setCaretPosition(Math.max(0, pos));
+        } catch (Throwable ignored) {
+        } finally {
+            allowCaretScroll = false;
+            scrollingProgrammatically = false;
+        }
+    }
+
+    /** 设备回报光标左移/右移：只挪屏幕光标，不删字。 */
+    private void moveCaretBy(int delta) {
+        if (term == null) return;
+        caretBack -= delta;                      // delta<0 是左移，往行尾退得更远
+        placeCaret(false);
+    }
+
+    /** 滚动条是不是（差不多）贴底：留两行余量，滚轮一格不会刚好停在 max-60。 */
+    private boolean atTail() {
+        if (termScroll == null) return true;
+        JScrollBar b = termScroll.getVerticalScrollBar();
+        if (b.getMaximum() <= b.getVisibleAmount()) return true;
+        int row = term == null ? 20 : term.getFontMetrics(term.getFont()).getHeight();
+        int slack = Math.max(10, row * 2);
+        return b.getValue() + b.getVisibleAmount() >= b.getMaximum() - slack;
+    }
+
     /** 把光标和滚动条一起送到末尾；插入后布局尺寸要下一拍才准，所以再补一次。 */
     private void scrollToTail() {
         if (term == null) return;
         scrollingProgrammatically = true;
+        allowCaretScroll = true;
         try {
-            term.setCaretPosition(term.getDocument().getLength());
+            if (caretBack > 0) placeCaret(false);
+            else term.setCaretPosition(term.getDocument().getLength());
             if (termScroll != null) {
                 JScrollBar b = termScroll.getVerticalScrollBar();
                 b.setValue(b.getMaximum());
             }
         } catch (Throwable ignored) {
         } finally {
+            allowCaretScroll = false;
             scrollingProgrammatically = false;
         }
         // 布局尺寸和滚动条上限要等重排完才准，连校正两拍再钉到最底
@@ -1347,6 +1428,7 @@ public class Main extends JFrame {
                             bsEcho--;                    // 自己已经删过，抵消掉
                         } else if (arrowPending > 0) {
                             arrowPending--;              // 按过方向键还没配上回声，这就是它，纯挪光标不删字
+                            moveCaretBy(c == 'D' ? -n : n);
                         } else if (c == 'D' && !own()) {
                             backChars(n);                // 本机回显关掉时才靠设备这条删屏
                         }
