@@ -8,7 +8,7 @@ JDK=/home/user/toolchain/jdk-17.0.10+7
 export PATH="$JDK/bin:$PATH"
 
 APP="USBT Console.app"
-VERSION="2.6.4"
+VERSION="2.6.5"
 JRE_DIR=$(ls -d build/jre/jdk-*-jre 2>/dev/null | head -1)
 
 echo "[1/5] 编译 Java 源码"
@@ -21,6 +21,9 @@ cp -r build/classes/* build/staging/
 ( cd build/staging && jar xf ../../lib/jSerialComm.jar && jar xf ../../lib/simplejavable-1.4.0.jar )
 rm -f build/USBT-Console.jar
 ( cd build/staging && jar cfe ../USBT-Console.jar com.doubao.usbt.Main . )
+
+echo "[2.5/5] 生成 macOS 应用图标（圆角 + 透明边距）"
+python3 tools/make-icon.py
 
 echo "[3/5] 拼装 .app"
 rm -rf "build/$APP"
