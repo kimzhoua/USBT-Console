@@ -57,6 +57,10 @@ public class QuickDialog extends Sheet {
         add.addActionListener(e -> editCommand(-1));
         bar.add(add);
 
+        Btn addVendor = new Btn("新增厂商", Icons.Kind.DOC, Btn.Variant.SOFT).height(34).padX(12);
+        addVendor.addActionListener(e -> addVendor());
+        bar.add(addVendor);
+
         bar.add(Box.createHorizontalStrut(4));
         Switch enterSw = new Switch(main.qcEnter());
         enterSw.onChange(v -> Prefs.setBool("qcEnter", v));
@@ -305,6 +309,73 @@ public class QuickDialog extends Sheet {
                 main.sendCommand(sb.toString(), main.qcEnter());
             });
             footer().add(send);
+        }
+    }
+
+    /** 新增一个厂商分组：填个名字，加完直接切过去。 */
+    private void addVendor() {
+        new VendorSheet().setVisible(true);
+    }
+
+    /** 新增厂商的子弹窗。 */
+    private class VendorSheet extends Sheet {
+        VendorSheet() {
+            super(QuickDialog.this, "新增厂商",
+                    "填厂商名，比如「锐捷」「天融信」，加完就能往里放命令", 460, 285);
+            setBody(body());
+            buildFooter();
+        }
+
+        private final Field nameField = new Field("例如 锐捷 / 天融信 / 迈普", Ui.sans(13), 36);
+
+        private JComponent body() {
+            JPanel v = new JPanel(new BorderLayout(0, 10));
+            v.setOpaque(false);
+            JLabel cap = new JLabel("厂商名");
+            cap.setFont(Ui.sans(12));
+            cap.setForeground(Ui.SUB);
+            JPanel head = new JPanel(new BorderLayout(0, 8));
+            head.setOpaque(false);
+            head.add(cap, BorderLayout.NORTH);
+            JPanel holder = new JPanel(new BorderLayout());
+            holder.setOpaque(false);
+            holder.add(nameField, BorderLayout.NORTH);
+            head.add(holder, BorderLayout.CENTER);
+            v.add(head, BorderLayout.NORTH);
+            JLabel tip = new JLabel("已有分组放不下时可以新建一个，命令仍按厂商分组");
+            tip.setFont(Ui.sans(11));
+            tip.setForeground(Ui.FAINT);
+            tip.setBorder(new EmptyBorder(8, 2, 0, 0));
+            v.add(tip, BorderLayout.SOUTH);
+            return v;
+        }
+
+        void buildFooter() {
+            JPanel f = footer();
+            Btn cancel = new Btn("取消", Btn.Variant.GHOST).height(34).padX(18);
+            cancel.addActionListener(e -> dispose());
+            Btn ok = new Btn("添加", Btn.Variant.PRIMARY).height(34).padX(22).bold();
+            ok.addActionListener(e -> apply());
+            f.add(cancel);
+            f.add(ok);
+        }
+
+        private void apply() {
+            String n = nameField.getText().trim();
+            if (n.isEmpty()) {
+                Toast.show(this, "先填个厂商名");
+                return;
+            }
+            if (!qc.addVendor(n)) {
+                Toast.show(this, "这个厂商已经有了");
+                return;
+            }
+            dispose();
+            vendorDrop.setItems(qc.vendorsAll());
+            currentVendor = n;
+            vendorDrop.setSelected(n);
+            Prefs.set("qcLast", n);
+            refresh();
         }
     }
 

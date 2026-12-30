@@ -124,6 +124,23 @@ public final class QuickCommands {
         return out;
     }
 
+    /** 手工新增一个厂商分组；已存在（或叫「通用」）就不加。 */
+    public boolean addVendor(String name) {
+        String v = name == null ? "" : name.trim().replace("\n", "").replace("\r", "");
+        if (v.isEmpty() || "通用".equals(v)) return false;
+        List<String> cur = vendors();
+        for (String x : cur) if (x.equalsIgnoreCase(v)) return false;
+        StringBuilder sb = new StringBuilder();
+        for (String x : cur) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(x);
+        }
+        if (sb.length() > 0) sb.append('\n');
+        sb.append(v);
+        Prefs.set("qcv", sb.toString());
+        return true;
+    }
+
     private void load() {
         cmds.clear();
         String raw = Prefs.getString("qc", "");

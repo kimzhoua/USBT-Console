@@ -121,7 +121,7 @@ public class AccountDialog extends Sheet {
         gc.gridy = y++; gc.insets = new Insets(0, 0, 16, 0);
         form.add(userField, gc);
         gc.gridy = y++; gc.insets = new Insets(0, 0, 6, 0);
-        form.add(caption("密码"), gc);
+        form.add(passCaption(), gc);
         gc.gridy = y++; gc.insets = new Insets(0, 0, 18, 0);
         form.add(passField, gc);
         gc.gridy = y++; gc.insets = new Insets(0, 0, 20, 0);
@@ -158,6 +158,32 @@ public class AccountDialog extends Sheet {
         };
         p.add(l, BorderLayout.WEST);
         p.add(line, BorderLayout.CENTER);
+        return p;
+    }
+
+    /** 密码标签 + 右侧「显示密码」开关。 */
+    private JComponent passCaption() {
+        JPanel p = new JPanel(new BorderLayout(0, 0));
+        p.setOpaque(false);
+        p.setBorder(new EmptyBorder(0, 16, 0, 0));
+        JLabel l = new JLabel("密码");
+        l.setFont(Ui.sans(12));
+        l.setForeground(Ui.SUB);
+        p.add(l, BorderLayout.WEST);
+
+        Btn eye = new Btn("显示密码", Icons.Kind.EYE, Btn.Variant.GHOST).height(26).padX(10);
+        eye.setToolTipText("临时把密码显示成明文，关闭面板后恢复");
+        eye.addActionListener(e -> {
+            boolean show = !passField.isRevealed();
+            passField.setReveal(show);
+            eye.setText(show ? "隐藏密码" : "显示密码");
+            eye.setIcon(show ? Icons.Kind.EYE_OFF : Icons.Kind.EYE);
+        });
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        right.setOpaque(false);
+        right.add(eye);
+        p.add(right, BorderLayout.EAST);
+        p.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
         return p;
     }
 

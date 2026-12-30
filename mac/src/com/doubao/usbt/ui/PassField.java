@@ -25,6 +25,16 @@ public class PassField extends JPasswordField {
         setBorder(new EmptyBorder(Math.max(3, (height - fh) / 2), 12, 0, 12));
     }
 
+    /** 明文 / 密文切换：on 时直接显示输入内容。 */
+    public void setReveal(boolean on) {
+        setEchoChar(on ? (char) 0 : '\u2022');
+        repaint();
+    }
+
+    public boolean isRevealed() {
+        return getEchoChar() == 0;
+    }
+
     @Override
     protected void paintComponent(Graphics g0) {
         Graphics2D g = Ui.quality(g0);

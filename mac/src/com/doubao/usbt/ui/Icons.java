@@ -8,7 +8,7 @@ public final class Icons {
 
     public enum Kind {
         REFRESH, BT, BOLT, USER, DOC, SLIDERS, CHEVRON, SEND, TERM,
-        PLUS, TRASH, PLAY, STOP, SEARCH, INFO, CHECK, X, COPY, POWER, DOT, SUN
+        PLUS, TRASH, PLAY, STOP, SEARCH, INFO, CHECK, X, COPY, POWER, DOT, SUN, EYE, EYE_OFF
     }
 
     private Icons() {}
@@ -192,6 +192,18 @@ public final class Icons {
             }
             case DOT: {
                 g.fill(new Ellipse2D.Double(8, 8, 8, 8));
+                break;
+            }
+            case EYE:
+            case EYE_OFF: {
+                Path2D eye = new Path2D.Double();
+                eye.moveTo(2.6, 12);
+                eye.quadTo(12, 3.6, 21.4, 12);
+                eye.quadTo(12, 20.4, 2.6, 12);
+                eye.closePath();
+                g.draw(eye);
+                g.draw(new Ellipse2D.Double(9.0, 9.0, 6.0, 6.0));
+                if (k == Kind.EYE_OFF) g.draw(new Line2D.Double(3.4, 3.4, 20.6, 20.6));
                 break;
             }
             default:

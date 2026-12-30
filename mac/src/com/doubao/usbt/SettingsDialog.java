@@ -15,10 +15,10 @@ public class SettingsDialog extends Sheet {
     private Drop<String> crcDrop;
     private int font;
     private JLabel fontValue;
-    private Switch ownSw, logSw, promptSw;
+    private Switch ownSw, logSw, promptSw, keysSw;
 
     public SettingsDialog(Main main) {
-        super(main, "设置", "终端解析方式与本机行为，保存后立即生效", 580, 660);
+        super(main, "设置", "终端解析方式与本机行为，保存后立即生效", 580, 720);
         this.main = main;
         this.font = main.fontSize();
         setBody(body());
@@ -73,11 +73,14 @@ public class SettingsDialog extends Sheet {
         ownSw = new Switch(main.own());
         logSw = new Switch(main.autoLog());
         promptSw = new Switch(main.promptNoConn());
+        keysSw = new Switch(!main.keysHidden());
         behave.add(row("接管本行（本地回显）", "发送的命令在终端里显示一行，便于对照设备回显", ownSw));
         behave.add(line());
         behave.add(row("连接后自动记录会话", "断开时归档到「日志」的自动记录", logSw));
         behave.add(line());
         behave.add(row("未连接时弹出提示", "在未连接状态下点按键或发送时提醒", promptSw));
+        behave.add(line());
+        behave.add(row("显示底部工具栏", "Tab / Esc / 方向键那排软按键，关掉后终端更高", keysSw));
         gc.gridy = 3; gc.insets = new Insets(0, 0, 0, 0);
         body.add(behave, gc);
         gc.gridy = 4; gc.weighty = 1; gc.fill = GridBagConstraints.BOTH;
@@ -168,6 +171,7 @@ public class SettingsDialog extends Sheet {
         Prefs.setBool("own", ownSw.isSelected());
         Prefs.setBool("autolog", logSw.isSelected());
         Prefs.setBool("promptNoConn", promptSw.isSelected());
+        Prefs.setBool("hideKeys", !keysSw.isSelected());
         main.applySettings();
         dispose();
     }

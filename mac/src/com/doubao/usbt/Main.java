@@ -44,6 +44,8 @@ public class Main extends JFrame {
     private JPanel hintPanel;
 
     private long rxBytes, txBytes;
+    /** 上一次建界面时底部工具栏是否隐藏，用来判断设置改完要不要重建。 */
+    private boolean lastKeysHidden;
 
     public Main() {
         super("USBT Console");
@@ -120,11 +122,14 @@ public class Main extends JFrame {
         center.add(buildTerminalCard(), BorderLayout.CENTER);
         root.add(center, BorderLayout.CENTER);
 
-        JPanel south = new JPanel(new BorderLayout());
-        south.setOpaque(false);
-        south.setBorder(new EmptyBorder(10, 16, 14, 16));
-        south.add(buildComposer(), BorderLayout.CENTER);
-        root.add(south, BorderLayout.SOUTH);
+        lastKeysHidden = keysHidden();
+        if (!lastKeysHidden) {
+            JPanel south = new JPanel(new BorderLayout());
+            south.setOpaque(false);
+            south.setBorder(new EmptyBorder(10, 16, 14, 16));
+            south.add(buildComposer(), BorderLayout.CENTER);
+            root.add(south, BorderLayout.SOUTH);
+        }
         return root;
     }
 
@@ -536,6 +541,10 @@ public class Main extends JFrame {
 
     /** 应用设置后刷新状态条与字号。 */
     public void applySettings() {
+        if (keysHidden() != lastKeysHidden) {
+            rebuildUi();
+            return;
+        }
         term.setFont(Ui.mono(fontSize()));
         refreshMeta();
     }
@@ -1058,6 +1067,9 @@ public class Main extends JFrame {
     public boolean qcEnter() { return Prefs.getBoolean("qcEnter", true); }
     public boolean autoLog() { return Prefs.getBoolean("autolog", true); }
     public boolean promptNoConn() { return Prefs.getBoolean("promptNoConn", true); }
+
+    /** 设置里关掉「显示底部工具栏」后，那排软按键就不建出来。 */
+    public boolean keysHidden() { return Prefs.getBoolean("hideKeys", false); }
     public int fontSize() { return Prefs.getInt("font", 13); }
 
     // ================= 面板入口 =================
@@ -1066,16 +1078,19 @@ public class Main extends JFrame {
     private void toggleTheme() {
         boolean toLight = !Ui.isLight();
         Prefs.setInt("theme", toLight ? 1 : 0);
+        Ui.setLight(toLight);
+        Ui.resetTheme();
+        Ui.installTheme();
+        rebuildUi();
+    }
 
+    /** 重建整个界面（换主题、切底部工具栏都走这里），终端内容与连接状态原样搬回来。 */
+    private void rebuildUi() {
         String keep = term == null ? "" : term.getText();
         int caret = term == null ? 0 : term.getCaretPosition();
         long rx = rxBytes, tx = txBytes;
         boolean conn = connected();
         String dev = deviceLabel == null ? null : deviceLabel.getText();
-
-        Ui.setLight(toLight);
-        Ui.resetTheme();
-        Ui.installTheme();
 
         setContentPane(buildRoot());
         term.setText(keep);
