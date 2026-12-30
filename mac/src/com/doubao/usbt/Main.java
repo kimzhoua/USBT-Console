@@ -1342,6 +1342,9 @@ public class Main extends JFrame {
         }
         int[] hit = lastMore(tail);
         if (hit == null) return false;
+        // 只有「提示正好在屏幕末尾」才算设备在等翻页；后面还有内容的是历史里留下的旧提示，
+        // 那种绝不能在按空格时去删，否则会啃掉旧内容、还把当前这一行断成两行
+        if (!tail.substring(hit[1]).trim().isEmpty()) return false;
         int start = from + hit[0];
         int end = from + hit[1];
         int cut = start;
