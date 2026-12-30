@@ -429,10 +429,10 @@ public class QuickDialog extends Sheet {
     }
 
     private void importCmds() {
-        JFileChooser fc = new JFileChooser();
-        if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        java.io.File f = FilePickerDialog.open(this);
+        if (f == null) return;
         try {
-            String text = readText(fc.getSelectedFile());
+            String text = readText(f);
             int[] r = qc.importText(text);
             qcReload(null);
             Toast.show(this, "导入完成：新增 " + r[0] + " 个厂商、" + r[1] + " 条命令");
@@ -442,12 +442,11 @@ public class QuickDialog extends Sheet {
     }
 
     private void exportCmds() {
-        JFileChooser fc = new JFileChooser();
-        fc.setSelectedFile(new java.io.File("quick-commands.txt"));
-        if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        java.io.File out = FilePickerDialog.save(this, "quick-commands.txt");
+        if (out == null) return;
         try {
             java.io.PrintWriter w = new java.io.PrintWriter(
-                    new java.io.OutputStreamWriter(new java.io.FileOutputStream(fc.getSelectedFile()),
+                    new java.io.OutputStreamWriter(new java.io.FileOutputStream(out),
                             java.nio.charset.StandardCharsets.UTF_8));
             w.print(qc.exportText());
             w.close();

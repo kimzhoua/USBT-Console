@@ -9,7 +9,7 @@ public final class Icons {
     public enum Kind {
         REFRESH, BT, BOLT, USER, DOC, SLIDERS, CHEVRON, SEND, TERM,
         PLUS, TRASH, PLAY, STOP, SEARCH, INFO, CHECK, X, COPY, POWER, DOT, SUN, EYE, EYE_OFF, HIST,
-        PASTE, SELECT, CLEAR
+        PASTE, SELECT, CLEAR, FOLDER, CHEVRON_UP
     }
 
     private Icons() {}
@@ -109,6 +109,14 @@ public final class Icons {
                 p.moveTo(7.6, 9.8);
                 p.lineTo(12, 14.2);
                 p.lineTo(16.4, 9.8);
+                g.draw(p);
+                break;
+            }
+            case CHEVRON_UP: {
+                Path2D p = new Path2D.Double();
+                p.moveTo(7.6, 14.2);
+                p.lineTo(12, 9.8);
+                p.lineTo(16.4, 14.2);
                 g.draw(p);
                 break;
             }
@@ -218,6 +226,16 @@ public final class Icons {
                 eraser.closePath();
                 g.fill(eraser);
                 g.draw(new Line2D.Double(15.6, 6.4, 19.6, 10.4));
+                break;
+            }
+            case FOLDER: {
+                g.draw(new RoundRectangle2D.Double(3.2, 7.4, 17.6, 11.2, 2.0, 2.0));
+                Path2D tab = new Path2D.Double();
+                tab.moveTo(3.2, 8.4);
+                tab.lineTo(8.2, 8.4);
+                tab.lineTo(10.2, 10.6);
+                tab.lineTo(20.8, 10.6);
+                g.draw(tab);
                 break;
             }
             case POWER: {

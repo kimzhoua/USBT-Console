@@ -213,16 +213,14 @@ public class LogsDialog extends Sheet {
             Toast.show(this, "先选择一个条目");
             return;
         }
-        JFileChooser fc = new JFileChooser();
-        File dl = new File(System.getProperty("user.home"), "Downloads");
-        if (dl.isDirectory()) fc.setCurrentDirectory(dl);
         String base = Logs.stem(e[1]);
-        fc.setSelectedFile(new File(base + (base.toLowerCase().endsWith(".txt") ? "" : ".txt")));
-        if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        String def = base + (base.toLowerCase().endsWith(".txt") ? "" : ".txt");
+        File out = FilePickerDialog.save(this, def);
+        if (out == null) return;
         try {
-            Files.write(fc.getSelectedFile().toPath(),
+            Files.write(out.toPath(),
                     logs.read(e[2]).getBytes(Charset.forName("UTF-8")));
-            Toast.show(this, "已另存到 " + fc.getSelectedFile().getName());
+            Toast.show(this, "已另存到 " + out.getName());
         } catch (Throwable t) {
             ConfirmDialog.alert(this, "保存失败", String.valueOf(t.getMessage()));
         }
@@ -239,13 +237,9 @@ public class LogsDialog extends Sheet {
             exportSelected(l);
             return;
         }
-        JFileChooser fc = new JFileChooser();
-        File dl = new File(System.getProperty("user.home"), "Downloads");
-        if (dl.isDirectory()) fc.setCurrentDirectory(dl);
         String stamp = new java.text.SimpleDateFormat("yyMMdd_HHmm").format(new java.util.Date());
-        fc.setSelectedFile(new File("USBT日志_" + stamp + "_" + picked.size() + "条.zip"));
-        if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
-        File out = fc.getSelectedFile();
+        File out = FilePickerDialog.save(this, "USBT日志_" + stamp + "_" + picked.size() + "条.zip");
+        if (out == null) return;
         if (!out.getName().toLowerCase().endsWith(".zip")) out = new File(out.getPath() + ".zip");
         try {
             int n = 0;

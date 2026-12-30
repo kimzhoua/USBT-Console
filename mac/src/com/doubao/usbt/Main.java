@@ -1627,13 +1627,13 @@ public class Main extends JFrame {
             Toast.show(this, "屏幕还是空的");
             return;
         }
-        JFileChooser fc = new JFileChooser();
-        fc.setSelectedFile(new java.io.File("terminal-"
-                + new java.text.SimpleDateFormat("MMdd-HHmm").format(new java.util.Date()) + ".txt"));
-        if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        String def = "terminal-"
+                + new java.text.SimpleDateFormat("MMdd-HHmm").format(new java.util.Date()) + ".txt";
+        java.io.File out = FilePickerDialog.save(this, def);
+        if (out == null) return;
         try {
-            writeScreen(fc.getSelectedFile());
-            Toast.show(this, "已保存：" + fc.getSelectedFile().getName());
+            writeScreen(out);
+            Toast.show(this, "已保存：" + out.getName());
         } catch (Throwable t) {
             Toast.show(this, "保存失败：" + t.getMessage());
         }
