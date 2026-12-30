@@ -311,10 +311,24 @@ public class Main extends JFrame {
             protected void adjustVisibility(Rectangle nloc) {
                 if (followTail) super.adjustVisibility(nloc);
             }
+            // 终端是只读的，DefaultCaret 默认只在「可编辑」时才让光标可见；
+            // 这里改成只要拿到焦点就显示，不然屏幕上那根竖线就没了
+            @Override
+            public void focusGained(java.awt.event.FocusEvent e) {
+                setVisible(true);
+                setSelectionVisible(true);
+            }
+            @Override
+            public void focusLost(java.awt.event.FocusEvent e) {
+                setVisible(false);
+            }
         };
         dc.setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
         dc.setBlinkRate(500);
         term.setCaret(dc);
+        // 换 caret 时如果终端已经拿到焦点，新的 caret 收不到 focusGained 事件，
+        // 会一直停在 active=false 状态，屏幕上就看不到那根闪烁的光标
+        if (term.isFocusOwner()) dc.setVisible(true);
         JScrollPane sp = new JScrollPane(term);
         sp.setOpaque(false);
         sp.getViewport().setOpaque(false);
