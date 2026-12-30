@@ -128,6 +128,13 @@ public class TerminalActivity extends Activity {
     private long lineLockedAt;     // 锁上的时刻：万一设备没回换行，超时自己解开，别把真输出吃掉
     private boolean renderPosted;  // 已经排队重绘：一帧最多刷一次，速度快时不跟设备抢主线程
     private long swallowUntil;     // 这段时间内设备回的「退格/空格」不算数，本地已经删过了
+    /** 设备用 ESC[D + ESC[K 这种 ANSI 方式回的擦除回声，数量要单独记账，
+     *  否则本地删一格、回声又删一格，屏幕一次退两格（设备只退一格） */
+    private int pendErase;
+    /** 同理：← / → 的 ANSI 回声，不发出去也不重放，光标就只挪一次 */
+    private int pendArrowL, pendArrowR;
+    private long pendAt;
+    private boolean eraseEchoK;    // 刚吃掉一条 ESC[D，紧跟着的 ESC[K 属于同一条擦除回声
     private int rxCount;           // 收包计数
     private boolean caretOn = true;
     private final Runnable caretBlink = new Runnable() {
@@ -1047,10 +1054,18 @@ public class TerminalActivity extends Activity {
                 sendRaw(new byte[]{0x1B, '[', 'B'});
                 break;
             case 5:
-                if (sendRaw(new byte[]{0x1B, '[', 'D'})) caretLeft();   // 没发出去就别挪本地光标
+                if (sendRaw(new byte[]{0x1B, '[', 'D'})) {   // 没发出去就别挪本地光标
+                    pendArrowL++;
+                    pendAt = SystemClock.uptimeMillis();
+                    caretLeft();
+                }
                 break;
             case 6:
-                if (sendRaw(new byte[]{0x1B, '[', 'C'})) caretRight();
+                if (sendRaw(new byte[]{0x1B, '[', 'C'})) {
+                    pendArrowR++;
+                    pendAt = SystemClock.uptimeMillis();
+                    caretRight();
+                }
                 break;
             case 7:
                 doEnter();
@@ -4350,10 +4365,18 @@ public class TerminalActivity extends Activity {
         if (echoAhead.length() > 0 && SystemClock.uptimeMillis() - echoAheadAt > 1500) {
             echoAhead.setLength(0);      // 设备没回声（关了本地回显）：待抵消的字符作废，别拿去吃后面的真输出
         }
+        if ((pendErase > 0 || pendArrowL > 0 || pendArrowR > 0)
+                && SystemClock.uptimeMillis() - pendAt > 2000) {
+            pendErase = 0;               // 设备压根不回擦除回声，台账作废，别去吞后面的真输出
+            pendArrowL = 0;
+            pendArrowR = 0;
+            eraseEchoK = false;
+        }
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             if (SystemClock.uptimeMillis() < swallowUntil
                     && (c == '\b' || c == 0x7F || c == ' ')) {
+                if ((c == '\b' || c == 0x7F) && pendErase > 0) pendErase--;   // 这条就是那格的擦除回声
                 continue;          // 我们自己已经删过，设备回的这个 \b / 空格 / \b 三连别再画
             }
             if (c == 0x1B) {
@@ -4402,6 +4425,7 @@ public class TerminalActivity extends Activity {
                 for (int j = 0; j < n; j++) putChar(' ');
                 continue;
             }
+            eraseEchoK = false;      // 来了普通字符，说明擦除回声已经结束
             // 本地回显先显示过、设备又回了一遍的同一个字符，吃掉
             if (echoAhead.length() > 0 && echoAhead.charAt(0) == c) {
                 echoAhead.deleteCharAt(0);
@@ -4506,11 +4530,29 @@ public class TerminalActivity extends Activity {
                 moveCaretLine(step);
                 break;
             case 'C': {             // 右移
+                if (pendArrowR > 0) {          // 是我们按 → 的回声，本地已经挪过
+                    pendArrowR--;
+                    pendAt = SystemClock.uptimeMillis();
+                    eraseEchoK = false;
+                    break;
+                }
                 int end = lineEndOf(caretPos);
                 caretPos = Math.min(end, caretPos + step);
                 break;
             }
             case 'D': {             // 左移（回声重画全靠它回到行首）
+                if (pendErase > 0) {           // 我们删过一格，这条是擦除回声的左移，屏幕别跟着再挪
+                    pendErase--;
+                    pendAt = SystemClock.uptimeMillis();
+                    eraseEchoK = true;
+                    break;
+                }
+                if (pendArrowL > 0) {
+                    pendArrowL--;
+                    pendAt = SystemClock.uptimeMillis();
+                    eraseEchoK = false;
+                    break;
+                }
                 int start = lineStartOf(caretPos);
                 caretPos = Math.max(ownFloor(start), caretPos - step);
                 break;
@@ -4527,6 +4569,15 @@ public class TerminalActivity extends Activity {
                 caretPos = Math.min(lineEndOf(caretPos), lineStartOf(caretPos) + step - 1);
                 break;
             case 'K':               // 擦行：0/缺省 擦到行尾，1 擦到行首，2 整行
+                if (eraseEchoK) {              // 擦除回声的后半截：本地已经删过
+                    eraseEchoK = false;
+                    break;
+                }
+                if (pendErase > 0) {           // 没配 ESC[D 的擦除回声，同样本地已经删过
+                    pendErase--;
+                    pendAt = SystemClock.uptimeMillis();
+                    break;
+                }
                 eraseLine(n >= 2 ? 2 : (n == 1 ? 1 : 0));
                 break;
             case 'J':               // 擦屏
@@ -4823,6 +4874,8 @@ public class TerminalActivity extends Activity {
         // 用 0x08（BS）而不是 0x7F（DEL）：H3C/华为这类命令行认退格键是 BS，
         // Mac 版一直发 BS 在用同一台交换机上是好的，安卓这边跟着一致
         if (!sendRaw(new byte[]{0x08})) return;
+        pendErase++;                              // 设备会用 \b 或 ESC[D 回这条擦除，别让它在屏幕上再删一次
+        pendAt = SystemClock.uptimeMillis();
         if (lineBuf.length() > 0) lineBuf.deleteCharAt(lineBuf.length() - 1);
         mirrorDel();
         // 屏幕立刻删，不等设备；设备接着回的 \b / 空格 / \b 在 320ms 内一律吞掉，免得删两次
