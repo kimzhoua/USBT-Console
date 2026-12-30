@@ -254,15 +254,11 @@ public class BleDialog extends Sheet {
         }
 
         private void popup(MouseEvent e) {
-            JPopupMenu m = new JPopupMenu();
-            JMenuItem open = new JMenuItem("连接");
-            open.addActionListener(a -> connectHistory(key, name));
-            JMenuItem del = new JMenuItem("从最近连接里移除");
-            del.addActionListener(a -> forget(key));
-            m.add(open);
-            m.addSeparator();
-            m.add(del);
-            m.show(this, e.getX(), e.getY());
+            StyledMenu m = new StyledMenu();
+            m.add(new StyledMenu.Item("连接", Icons.Kind.BT, "", () -> connectHistory(key, name)));
+            m.separatorAfter();
+            m.add(new StyledMenu.Item("从最近连接里移除", Icons.Kind.TRASH, "", true, () -> forget(key)));
+            m.build().show(HistRow.this, e.getX(), e.getY());
         }
 
         @Override public Dimension getPreferredSize() {
@@ -507,7 +503,8 @@ public class BleDialog extends Sheet {
             BleLink link = new BleLink(p, listener);
             link.connect();
             remember(keyOf(p), nameOf(p).isEmpty() ? keyOf(p) : nameOf(p));
-            main.attachLink(link, link.name());
+            // 先进终端页继续等连接：链路在后台握手，状态由 onLinkState 翻成就绪 / 失败
+            main.attachPending(link, link.name());
             dispose();
         } catch (Throwable t) {
             main.logCrash("连接 BLE 设备", t);

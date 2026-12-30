@@ -176,21 +176,19 @@ public class LogsDialog extends Sheet {
             Toast.show(this, "没有日志可删");
             return;
         }
-        Object[] opts = {
+        String[] opts = {
                 "自动记录的日志 · " + n[0] + " 条",
                 "手动保存的日志 · " + n[1] + " 条",
                 "全部日志 · " + (n[0] + n[1]) + " 条",
                 "取消"};
-        int pick = JOptionPane.showOptionDialog(this, "先选一类。删掉就找不回来了。", "删除日志",
-                JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, opts, opts[3]);
+        int pick = ConfirmDialog.choose(this, "删除日志", "先选一类。删掉就找不回来了。", opts, 3);
         if (pick < 0 || pick == 3) return;
         String scope = pick == 0 ? "a" : (pick == 1 ? "m" : "all");
         int count = pick == 0 ? n[0] : (pick == 1 ? n[1] : n[0] + n[1]);
         String what = pick == 0 ? "自动记录的日志" : (pick == 1 ? "手动保存的日志" : "全部日志");
-        int ok = JOptionPane.showConfirmDialog(this,
-                "将删除 " + count + " 条" + what + "，删掉后无法恢复。", "确定删除？",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
-        if (ok != JOptionPane.OK_OPTION) return;
+        boolean ok = ConfirmDialog.confirm(this, "确定删除？",
+                "将删除 " + count + " 条" + what + "，删掉后无法恢复。", "删除", true);
+        if (!ok) return;
         int gone = logs.purge(scope);
         refresh();
         Toast.show(this, "已删除 " + gone + " 条日志");
@@ -226,7 +224,7 @@ public class LogsDialog extends Sheet {
                     logs.read(e[2]).getBytes(Charset.forName("UTF-8")));
             Toast.show(this, "已另存到 " + fc.getSelectedFile().getName());
         } catch (Throwable t) {
-            JOptionPane.showMessageDialog(this, "保存失败：" + t.getMessage(), "错误", JOptionPane.ERROR_MESSAGE);
+            ConfirmDialog.alert(this, "保存失败", String.valueOf(t.getMessage()));
         }
     }
 
@@ -271,8 +269,7 @@ public class LogsDialog extends Sheet {
             z.close();
             Toast.show(this, "已打包 " + n + " 条到 " + out.getName());
         } catch (Throwable t) {
-            JOptionPane.showMessageDialog(this, "打包失败：" + t.getMessage(), "错误",
-                    JOptionPane.ERROR_MESSAGE);
+            ConfirmDialog.alert(this, "打包失败", String.valueOf(t.getMessage()));
         }
     }
 
@@ -282,8 +279,7 @@ public class LogsDialog extends Sheet {
             Toast.show(this, "先选择一个条目");
             return;
         }
-        if (JOptionPane.showConfirmDialog(this, "删除日志「" + e[1] + "」？", "确认",
-                JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
+        if (ConfirmDialog.confirm(this, "确认", "删除日志「" + e[1] + "」？", "删除", true)) {
             logs.delete(e[0], e[2]);
             // 只把这一行摘掉：整页重建会丢滚动位置，看起来就是闪一下
             if (l == autoList) autoModel.removeElement(e);

@@ -529,30 +529,21 @@ public class Main extends JFrame {
     /** 端口旁边那个时钟按钮：列出以前连过、点一下直接连回去。 */
     private void showUsbHistory() {
         java.util.List<String[]> list = usbHist();
-        JPopupMenu menu = new JPopupMenu();
-        JMenuItem title = new JMenuItem("最近连接的串口");
-        title.setEnabled(false);
-        menu.add(title);
+        StyledMenu menu = new StyledMenu();
         if (list.isEmpty()) {
-            JMenuItem empty = new JMenuItem("还没有连接记录");
-            empty.setEnabled(false);
-            menu.add(empty);
+            menu.add(new StyledMenu.Item("还没有连接记录", Icons.Kind.HIST, "", () -> {}));
         } else {
             for (String[] e : list) {
-                JMenuItem it = new JMenuItem(e[0] + "    ·    " + histTime(e[1]));
-                it.addActionListener(a -> useHistPort(e[0]));
-                menu.add(it);
+                menu.add(new StyledMenu.Item(e[0] + "  ·  " + histTime(e[1]), Icons.Kind.HIST,
+                        "", () -> useHistPort(e[0])));
             }
-            menu.addSeparator();
-            JMenuItem clear = new JMenuItem("清除历史");
-            clear.addActionListener(a -> {
+            menu.separatorAfter();
+            menu.add(new StyledMenu.Item("清除历史", Icons.Kind.TRASH, "", true, () -> {
                 Prefs.set("usbHist", "");
                 Toast.show(this, "已清除串口历史");
-            });
-            menu.add(clear);
+            }));
         }
-        styleMenu(menu);
-        menu.show(histBtn, 0, histBtn.getHeight() + 4);
+        menu.build().show(histBtn, 0, histBtn.getHeight() + 4);
     }
 
     /** 从历史里挑一个端口：现在插着就直接连，拔了就给个提示。 */
@@ -611,7 +602,7 @@ public class Main extends JFrame {
         } catch (Throwable t) {
             link = null;
             setStatus("连接失败", Ui.DANGER, false);
-            JOptionPane.showMessageDialog(this, "串口打开失败：" + t.getMessage(), "连接", JOptionPane.ERROR_MESSAGE);
+            ConfirmDialog.alert(this, "串口打开失败", String.valueOf(t.getMessage()));
         }
     }
 
@@ -631,14 +622,27 @@ public class Main extends JFrame {
 
     /** 接入一条链路（串口 / BLE 通用），替换现有链路并开始自动记录。 */
     public void attachLink(Link l, String name) {
+        attachLink(l, name, false);
+    }
+
+    /** 接入一条还在握手的链路（BLE）：先按「连接中…」占位，等设备就绪后再翻成已连接。 */
+    public void attachPending(Link l, String name) {
+        attachLink(l, name, true);
+    }
+
+    private void attachLink(Link l, String name, boolean pending) {
         detachLink();
         rxText.reset(charset());
         pendingOut.setLength(0);
         lineStart = true;
         link = l;
         String detail = name == null ? "" : name;
-        setStatus("已连接", Ui.OK, true);
-        deviceLabel.setText(detail.isEmpty() ? "已连接" : detail);
+        if (pending) {
+            setStatus("连接中…", Ui.WARN, true);
+        } else {
+            setStatus("已连接", Ui.OK, true);
+        }
+        deviceLabel.setText(detail.isEmpty() ? "连接中…" : detail);
         deviceLabel.setForeground(Ui.TEXT);
         connectBtn.setText("断开");
         connectBtn.setVariant(Btn.Variant.SOFT);
@@ -670,6 +674,13 @@ public class Main extends JFrame {
             if ("connected".equals(state)) {
                 setStatus("已连接", Ui.OK, true);
                 deviceLabel.setText(detail == null || detail.isEmpty() ? "已连接" : detail);
+                deviceLabel.setForeground(Ui.TEXT);
+                connectBtn.setText("断开");
+                connectBtn.setVariant(Btn.Variant.SOFT);
+            } else if ("connecting".equals(state)) {
+                // BLE 还在握手：终端页保持「连接中…」，不把链路判成已连接
+                setStatus("连接中…", Ui.WARN, true);
+                if (detail != null && !detail.isEmpty()) deviceLabel.setText(detail);
                 deviceLabel.setForeground(Ui.TEXT);
                 connectBtn.setText("断开");
                 connectBtn.setVariant(Btn.Variant.SOFT);
@@ -1539,19 +1550,6 @@ public class Main extends JFrame {
     }
 
     /** 终端右键菜单：复制 / 粘贴 / 全选 / 清屏。 */
-    /** 弹层统一按当前主题着色，深色下别变成一块白板。 */
-    private void styleMenu(JPopupMenu m) {
-        m.setBackground(Ui.CARD);
-        m.setBorder(BorderFactory.createLineBorder(Ui.LINE));
-        for (java.awt.Component c : m.getComponents()) {
-            if (!(c instanceof JMenuItem)) continue;
-            JMenuItem it = (JMenuItem) c;
-            it.setOpaque(true);
-            it.setBackground(Ui.CARD);
-            it.setForeground(it.isEnabled() ? Ui.TEXT : Ui.FAINT);
-            it.setFont(Ui.sans(13));
-        }
-    }
 
     private void showTermMenu(MouseEvent e) {
         StyledMenu m = new StyledMenu();
@@ -1772,7 +1770,7 @@ public class Main extends JFrame {
 
     private void warnNoConn() {
         if (!promptNoConn()) return;
-        JOptionPane.showMessageDialog(this, "当前未连接设备", "提示", JOptionPane.INFORMATION_MESSAGE);
+        ConfirmDialog.alert(this, "提示", "当前未连接设备");
     }
 
     // ================= 设置读取 =================
@@ -1955,10 +1953,9 @@ public class Main extends JFrame {
             // 蓝牙初始化牵扯系统权限，出问题别让窗口直接没：把原因弹出来，同时记一份日志
             logCrash("打开 BLE 设备面板", t);
             String msg = String.valueOf(t);
-            JOptionPane.showMessageDialog(this,
+            ConfirmDialog.alert(this, "BLE 设备",
                     "蓝牙不可用：\n" + msg
-                            + "\n\n如果是首次使用，请到「系统设置 → 隐私与安全性 → 蓝牙」里给 USBT Console 授权后重开。",
-                    "BLE 设备", JOptionPane.ERROR_MESSAGE);
+                            + "\n\n如果是首次使用，请到「系统设置 → 隐私与安全性 → 蓝牙」里给 USBT Console 授权后重开。");
         }
     }
 

@@ -224,37 +224,19 @@ public class QuickDialog extends Sheet {
 
     private void menu(MouseEvent ev) {
         Component tile = ev.getComponent();
-        JPopupMenu m = new JPopupMenu();
-        JMenuItem send = item("发送");
-        send.addActionListener(a -> main.sendCommand(lastClickedBody, main.qcEnter()));
-        JMenuItem edit = item("编辑");
-        edit.addActionListener(a -> editCommand(lastClickedIdx));
-        JMenuItem del = item("删除");
-        del.setForeground(Ui.DANGER);
-        del.addActionListener(a -> {
-            if (JOptionPane.showConfirmDialog(this, "删除这条命令？", "确认", JOptionPane.YES_NO_OPTION)
-                    == JOptionPane.YES_OPTION) {
+        StyledMenu m = new StyledMenu();
+        m.add(new StyledMenu.Item("发送", Icons.Kind.SEND, "",
+                () -> main.sendCommand(lastClickedBody, main.qcEnter())));
+        m.add(new StyledMenu.Item("编辑", Icons.Kind.DOC, "", () -> editCommand(lastClickedIdx)));
+        m.add(new StyledMenu.Item("临时改参数发送", Icons.Kind.SLIDERS, "", () -> tempSend(lastClickedIdx)));
+        m.separatorAfter();
+        m.add(new StyledMenu.Item("删除", Icons.Kind.TRASH, "", true, () -> {
+            if (ConfirmDialog.confirm(this, "确认", "删除这条命令？", "删除", true)) {
                 qc.remove(lastClickedIdx);
                 refresh();
             }
-        });
-        m.add(send);
-        m.addSeparator();
-        m.add(edit);
-        JMenuItem temp = item("临时改参数发送");
-        temp.addActionListener(a -> tempSend(lastClickedIdx));
-        m.add(temp);
-        m.addSeparator();
-        m.add(del);
-        m.show(tile, ev.getX(), ev.getY());
-    }
-
-    private JMenuItem item(String text) {
-        JMenuItem it = new JMenuItem(text);
-        it.setFont(Ui.sans(13));
-        it.setForeground(Ui.TEXT);
-        it.setBorder(new EmptyBorder(6, 12, 6, 18));
-        return it;
+        }));
+        m.build().show(tile, ev.getX(), ev.getY());
     }
 
     private String lastClickedBody = "";
@@ -386,25 +368,14 @@ public class QuickDialog extends Sheet {
 
     /** 厂商管理菜单。 */
     private void vendorMenu(Btn anchor) {
-        JPopupMenu m = new JPopupMenu();
-        JMenuItem add1 = item("新增厂商…");
-        add1.addActionListener(a -> addVendor());
-        JMenuItem rename = item("重命名当前厂商…");
-        rename.addActionListener(a -> renameCurrentVendor());
-        JMenuItem del = item("删除当前厂商…");
-        del.setForeground(Ui.DANGER);
-        del.addActionListener(a -> deleteCurrentVendor());
-        JMenuItem imp = item("从文件导入…");
-        imp.addActionListener(a -> importCmds());
-        JMenuItem exp = item("导出到文件…");
-        exp.addActionListener(a -> exportCmds());
-        m.add(add1);
-        m.add(rename);
-        m.add(del);
-        m.addSeparator();
-        m.add(imp);
-        m.add(exp);
-        m.show(anchor, 0, anchor.getHeight());
+        StyledMenu m = new StyledMenu();
+        m.add(new StyledMenu.Item("新增厂商…", Icons.Kind.PLUS, "", this::addVendor));
+        m.add(new StyledMenu.Item("重命名当前厂商…", Icons.Kind.DOC, "", this::renameCurrentVendor));
+        m.add(new StyledMenu.Item("删除当前厂商…", Icons.Kind.TRASH, "", true, this::deleteCurrentVendor));
+        m.separatorAfter();
+        m.add(new StyledMenu.Item("从文件导入…", Icons.Kind.COPY, "", this::importCmds));
+        m.add(new StyledMenu.Item("导出到文件…", Icons.Kind.DOC, "", this::exportCmds));
+        m.build().show(anchor, 0, anchor.getHeight());
     }
 
     private void renameCurrentVendor() {
@@ -435,9 +406,9 @@ public class QuickDialog extends Sheet {
             return;
         }
         int n = qc.byVendor(cur).size();
-        if (JOptionPane.showConfirmDialog(this,
-                "删除厂商「" + cur + "」以及它下面的 " + n + " 条命令？", "确认",
-                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+        boolean ok = ConfirmDialog.confirm(this, "确认",
+                "删除厂商「" + cur + "」以及它下面的 " + n + " 条命令？", "删除", true);
+        if (!ok) return;
         qc.removeVendor(cur);
         qcReload(null);
         Toast.show(this, "已删除「" + cur + "」");

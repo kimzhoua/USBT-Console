@@ -268,8 +268,7 @@ public class AccountDialog extends Sheet {
     private void deleteSelected() {
         String[] e = currentSlot();
         if (e == null) return;
-        if (JOptionPane.showConfirmDialog(this, "删除账号「" + e[0] + "」？", "确认",
-                JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
+        if (ConfirmDialog.confirm(this, "确认", "删除账号「" + e[0] + "」？", "删除", true)) {
             accounts.delete(e[0]);
             refresh();
         }

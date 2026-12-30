@@ -45,6 +45,7 @@ public class BleLink implements Link {
     }
 
     public void connect() {
+        state("connecting", "正在连接 " + displayName + "…");
         new Thread(() -> {
             try {
                 peripheral.connect();
