@@ -907,7 +907,7 @@ public class Main extends JFrame {
         if (!connected()) { warnNoConn(); return; }
         caretBack = 0;
         sendRaw(String.valueOf(ch).getBytes(charset()));
-        if (ch == ' ') {                             // 空格翻页：屏幕上的 More 提示收掉，不留空格
+        if (ch == ' ' && cleanMore()) {              // 空格翻页：屏幕上的 More 提示收掉，不留空格
             if (dropShownMore()) {
                 echoAhead(" ");
                 return;
@@ -1792,7 +1792,10 @@ public class Main extends JFrame {
     public int enc() { return Prefs.getInt("enc", 0); }
     public int crcMode() { return Prefs.getInt("crc", 0); }
     public int termMode() { return Prefs.getInt("term", 2); }
-    public boolean own() { return Prefs.getBoolean("own", true); }
+    public boolean own() { return Prefs.getBoolean("own", false); }
+
+    /** 按空格翻页时要不要把屏幕上的 ---- More ---- 抹掉（设置里可关）。 */
+    public boolean cleanMore() { return Prefs.getBoolean("moreClean", true); }
     public boolean qcEnter() { return Prefs.getBoolean("qcEnter", true); }
     public boolean autoLog() { return Prefs.getBoolean("autolog", true); }
     public boolean promptNoConn() { return Prefs.getBoolean("promptNoConn", true); }
