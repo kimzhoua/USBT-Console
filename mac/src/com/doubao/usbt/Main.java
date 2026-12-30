@@ -904,11 +904,14 @@ public class Main extends JFrame {
         if (!connected()) { warnNoConn(); return; }
         caretBack = 0;
         sendRaw(String.valueOf(ch).getBytes(charset()));
-        if (!own()) return;
-        if (ch == ' ' && dropShownMore()) {          // 空格翻页：屏幕上的 More 提示收掉，不留空格
-            echoAhead(" ");
-            return;
+        if (ch == ' ') {                             // 空格翻页：屏幕上的 More 提示收掉，不留空格
+            if (dropShownMore()) {
+                echoAhead(" ");
+                return;
+            }
+            armMoreWait();                           // 提示还没上屏，等它到了再抹
         }
+        if (!own()) return;
         appendTextNow(String.valueOf(ch));
         echoAhead(String.valueOf(ch));
     }
@@ -1054,6 +1057,9 @@ public class Main extends JFrame {
     private int caretBack;
     /** 鼠标正在拖选文字，这时别抢滚动位置；只是有选区不算 */
     private boolean dragging;
+    /** 按过空格翻页、但提示还没上屏的时刻；0 表示没在等 */
+    private long moreWait;
+    private javax.swing.Timer moreTimer;
     /** 只有我们主动摆光标时才允许 caret 顺手滚动，选区变化不要动视口 */
     private boolean allowCaretScroll;
     /** 刚发出去的方向键个数：设备回的 ESC[C / ESC[D 只是挪光标，不能当成退格去删字 */
@@ -1293,6 +1299,34 @@ public class Main extends JFrame {
     private boolean dropShownMore() {
         if (term == null) return false;
         flushOut();                                  // 提示可能还压在缓冲里，先落地
+        return dropMoreNow();
+    }
+
+    /** 按过空格但提示当时还没到屏幕：接下来 3 秒里盯着，提示一露头就抹掉。 */
+    private void armMoreWait() {
+        moreWait = System.currentTimeMillis();
+        if (moreTimer == null) {
+            moreTimer = new javax.swing.Timer(150, e -> {
+                if (moreWait <= 0) { moreTimer.stop(); return; }
+                if (System.currentTimeMillis() - moreWait > 1500
+                        || !connected()) {
+                    moreWait = 0;
+                    moreTimer.stop();
+                    return;
+                }
+                flushOut();
+                if (dropMoreNow()) {
+                    moreWait = 0;
+                    moreTimer.stop();
+                }
+            });
+            moreTimer.setRepeats(true);
+        }
+        if (!moreTimer.isRunning()) moreTimer.start();
+    }
+
+    private boolean dropMoreNow() {
+        if (term == null) return false;
         javax.swing.text.Document doc = term.getDocument();
         int len = doc.getLength();
         if (len <= 0) return false;
@@ -1305,9 +1339,22 @@ public class Main extends JFrame {
         }
         int[] hit = lastMore(tail);
         if (hit == null) return false;
+        int start = from + hit[0];
+        int end = from + hit[1];
+        int cut = start;
         try {
-            doc.remove(from + hit[0], hit[1] - hit[0]);
-            logs.trimTail(hit[1] - hit[0]);           // 屏幕上抹掉的提示，日志里也抹掉
+            // 提示单独占一整行（行首可能带时间戳）时，连这一行一起收掉，别留一条空行
+            int lb = start;
+            while (lb > 0 && doc.getText(lb - 1, 1).charAt(0) != '\n') lb--;
+            String pre = doc.getText(lb, start - lb);
+            if (pre.trim().matches("(\\[[0-9]{2}:[0-9]{2}:[0-9]{2}\\])?")) {
+                cut = lb > 0 ? lb - 1 : lb;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            doc.remove(cut, end - cut);
+            logs.trimTail(end - cut);                 // 屏幕上抹掉的提示，日志里也抹掉
         } catch (Throwable t) {
             return false;
         }
