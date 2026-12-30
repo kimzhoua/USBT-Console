@@ -799,7 +799,9 @@ public class Main extends JFrame {
         if (!connected()) { warnNoConn(); return; }
         sendRaw(new byte[]{0x08});
         echoPending.setLength(0);
-        bsEcho = 1;                       // 设备接下来若回 ESC[1D，就不再重复删一次
+        // 本机回显时已经自己删了一格，设备回的 ESC[1D 只用来抵消，别再删第二格；
+        // 本机回显关掉时靠设备回显来删，所以这里不能登记抵消，否则屏幕上永远删不掉
+        bsEcho = own() ? 1 : 0;
         if (!own()) return;
         int len = term.getDocument().getLength();
         if (len <= 0) return;
@@ -873,8 +875,16 @@ public class Main extends JFrame {
                 break;
             case "↑": sendRaw(new byte[]{0x1B, '[', 'A'}); break;
             case "↓": sendRaw(new byte[]{0x1B, '[', 'B'}); break;
-            case "←": sendRaw(new byte[]{0x1B, '[', 'D'}); break;
-            case "→": sendRaw(new byte[]{0x1B, '[', 'C'}); break;
+            case "←":
+                arrowPending++;
+                arrowAt = System.currentTimeMillis();
+                sendRaw(new byte[]{0x1B, '[', 'D'});
+                break;
+            case "→":
+                arrowPending++;
+                arrowAt = System.currentTimeMillis();
+                sendRaw(new byte[]{0x1B, '[', 'C'});
+                break;
             case "⏎": sendRaw(endingBytes()); break;
             case "⌫": sendRaw(new byte[]{'\b'}); break;
         }
@@ -910,6 +920,9 @@ public class Main extends JFrame {
     private final StringBuilder csi = new StringBuilder();
     /** 本地已删掉一个字符、等设备回显的 CSI D 来抵消，避免一次退格删两格 */
     private int bsEcho;
+    /** 刚发出去的方向键个数：设备回的 ESC[C / ESC[D 只是挪光标，不能当成退格去删字 */
+    private int arrowPending;
+    private long arrowAt;
 
     private void echoAhead(String s) {
         if (s == null || s.isEmpty()) return;
@@ -1088,6 +1101,16 @@ public class Main extends JFrame {
             }
             if (s.isEmpty()) return;
         }
+        if (arrowPending > 0 && ansiState == 0) {      // 方向键回声里 ESC 被吃掉，只剩 [D / [C
+            for (String pat : new String[]{"[1D]", "[1D", "[D]", "[D", "[C]", "[C"}) {
+                if (s.startsWith(pat)) {
+                    arrowPending--;
+                    s = s.substring(pat.length());
+                    break;
+                }
+            }
+            if (s.isEmpty()) return;
+        }
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
@@ -1100,14 +1123,19 @@ public class Main extends JFrame {
             if (ansiState == 2) {                       // CSI：收到 0x40~0x7E 结束
                 if (c >= 0x40 && c <= 0x7E) {
                     ansiState = 0;
-                    if (c == 'D') {                     // 光标左移 = 退格
+                    if (c == 'D' || c == 'C') {          // 光标左/右移：可能是退格回应，也可能是方向键回声
                         int n = 1;
                         try {
                             n = csi.length() == 0 ? 1 : Integer.parseInt(csi.toString());
                         } catch (Throwable ignored) {
                         }
-                        if (bsEcho > 0) bsEcho--;
-                        else backChars(n);
+                        if (bsEcho > 0) {
+                            bsEcho--;                    // 自己已经删过，抵消掉
+                        } else if (arrowPending > 0) {
+                            arrowPending--;              // 按过方向键还没配上回声，这就是它，纯挪光标不删字
+                        } else if (c == 'D' && !own()) {
+                            backChars(n);                // 本机回显关掉时才靠设备这条删屏
+                        }
                     }
                     csi.setLength(0);
                 } else {
@@ -1122,7 +1150,7 @@ public class Main extends JFrame {
             if (c == 0x1B) { ansiState = 1; continue; }
             if (c == '\b' || c == 0x7F) {              // 设备用退格回显
                 if (bsEcho > 0) bsEcho--;
-                else backChars(1);
+                else if (!own()) backChars(1);           // 本机回显时自己已经删过，别删第二遍
                 continue;
             }
             if (c == '\r') continue;                   // CR 后面跟 LF，别多出一行
@@ -1130,7 +1158,10 @@ public class Main extends JFrame {
             if (c < 32) continue;
             out.append(c);
         }
-        if (out.length() > 0) appendText(out.toString());
+        if (out.length() > 0) {
+            arrowPending = 0;                        // 有新文字说明光标对话结束了，台账作废
+            appendText(out.toString());
+        }
     }
 
     /** 屏幕回删 n 个字符，不跨行。 */
