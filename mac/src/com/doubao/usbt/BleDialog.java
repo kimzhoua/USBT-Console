@@ -44,7 +44,7 @@ public class BleDialog extends Sheet {
         this.main = main;
         setBody(body());
         JPanel f = footer();
-        footerLeft().add(hint("通道优先按 Nordic UART 识别，找不到则自动挑成对的写 / 通知特征值"));
+        footerLeft().add(hint("通道优先按 Nordic UART 识别 · 断开后等 1–3 秒，别的手机才连得上"));
         Btn close = new Btn("关闭", Btn.Variant.GHOST).height(34).padX(20);
         close.addActionListener(e -> dispose());
         f.add(close);

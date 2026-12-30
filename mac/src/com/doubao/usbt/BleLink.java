@@ -192,22 +192,92 @@ public class BleLink implements Link {
 
     @Override
     public void close() {
+        if (closed) return;
         closed = true;
-        safeDisconnect();
+        connected = false;
+        Thread t = new Thread(() -> release(2500), "ble-release");
+        t.setDaemon(true);
+        t.start();
     }
 
-    private void safeDisconnect() {
+    /** 退出程序时用：阻塞等一会儿，免得 macOS 把连接留成“待重连”状态。 */
+    public void closeBlocking(long ms) {
+        closed = true;
+        connected = false;
+        if (!releasing.get()) {
+            releasing.set(true);
+            unsubscribeQuiet();
+            cancelOnce();               // 退出路径只发一次，不再补刀，别拖慢退出
+            long end = System.currentTimeMillis() + Math.max(200, ms);
+            while (System.currentTimeMillis() < end && stillConnected()) sleep(60);
+        } else {
+            long end = System.currentTimeMillis() + Math.max(200, ms);
+            while (System.currentTimeMillis() < end && stillConnected()) sleep(60);
+        }
+    }
+
+    private final java.util.concurrent.atomic.AtomicBoolean releasing =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    /**
+     * 真正把连接交还给系统：
+     * 1) 先退掉通知订阅，macOS 会立刻把这条链路降级为不再关注；
+     * 2) 无条件 cancelPeripheralConnection —— 关键点：即使 isConnected() 报 false，
+     *    CoreBluetooth 也可能留着“挂起连接”，设备一广播就自动连回来，别的手机就永远连不上；
+     * 3) 轮询等它真断，等不到再补一刀，并把结果告诉界面。
+     */
+    private void release(long timeoutMs) {
+        if (!releasing.compareAndSet(false, true)) return;
         try {
-            if (writeUuid != null && notifyUuid != null) {
-                try {
-                    peripheral.unsubscribe(serviceUuid, notifyUuid);
-                } catch (Throwable ignored) {
-                }
+            unsubscribeQuiet();
+            cancelOnce();
+
+            long end = System.currentTimeMillis() + Math.max(300, timeoutMs);
+            while (System.currentTimeMillis() < end && stillConnected()) sleep(80);
+            if (stillConnected()) {
+                cancelOnce();               // 补一刀：有的模块第一次 cancel 会被忽略
+                sleep(250);
             }
-            if (peripheral.isConnected()) peripheral.disconnect();
+
+            if (stillConnected()) {
+                state("released", "设备还没断开：这类模块一般只认一个连接，可关掉这台 Mac 的蓝牙强制释放");
+            } else {
+                state("released", "");
+            }
+        } finally {
+            releasing.set(false);
+        }
+    }
+
+    private void unsubscribeQuiet() {
+        try {
+            if (serviceUuid != null && notifyUuid != null) {
+                peripheral.unsubscribe(serviceUuid, notifyUuid);
+            }
         } catch (Throwable ignored) {
         }
+    }
+
+    private void cancelOnce() {
+        try {
+            peripheral.disconnect();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private boolean stillConnected() {
+        try {
+            return peripheral.isConnected();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 连接失败时兜底：同步断开，最多等 1 秒。 */
+    private void safeDisconnect() {
+        closed = true;
         connected = false;
+        release(1000);
     }
 
     // ---------------- 事件 ----------------

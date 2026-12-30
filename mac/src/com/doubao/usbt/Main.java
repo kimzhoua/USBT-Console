@@ -27,7 +27,7 @@ public class Main extends JFrame {
     final Accounts accounts = new Accounts();
     final Logs logs = new Logs();
 
-    private Link link;
+    private volatile Link link;
     private boolean ctrlHeld;
 
     private Drop<String> portDrop;
@@ -74,6 +74,15 @@ public class Main extends JFrame {
         logs.adoptOrphans();
         refreshPorts();
         startPortWatch();
+        // 关窗口直接退出时，先把 BLE 连接真正交还系统，否则 macOS 可能留着挂起连接
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try {
+                Link l = link;
+                if (l instanceof BleLink) ((BleLink) l).closeBlocking(900);
+                else if (l != null) l.close();
+            } catch (Throwable ignored) {
+            }
+        }, "usbt-shutdown"));
         refreshMeta();
         updateHint();
 
@@ -513,12 +522,14 @@ public class Main extends JFrame {
     }
 
     public void detachLink() {
+        boolean ble = false;
         if (link != null) {
+            ble = link instanceof BleLink;
             link.close();
             link = null;
         }
         logs.stopAuto();
-        setStatus("未连接", Ui.FAINT, false);
+        setStatus(ble ? "断开中…" : "未连接", ble ? Ui.WARN : Ui.FAINT, false);
         deviceLabel.setText("未选择设备");
         deviceLabel.setForeground(Ui.SUB);
         connectBtn.setText("连接");
@@ -534,6 +545,17 @@ public class Main extends JFrame {
                 deviceLabel.setForeground(Ui.TEXT);
                 connectBtn.setText("断开");
                 connectBtn.setVariant(Btn.Variant.SOFT);
+            } else if ("released".equals(state)) {
+                setStatus("未连接", Ui.FAINT, false);
+                deviceLabel.setText("未选择设备");
+                deviceLabel.setForeground(Ui.SUB);
+                connectBtn.setText("连接");
+                connectBtn.setVariant(Btn.Variant.PRIMARY);
+                link = null;
+                logs.stopAuto();
+                if (detail != null && !detail.isEmpty()) {
+                    Toast.show(Main.this, detail);
+                }
             } else if ("error".equals(state)) {
                 setStatus("连接失败", Ui.DANGER, false);
                 deviceLabel.setText(detail == null || detail.isEmpty() ? "未选择设备" : detail);
