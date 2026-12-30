@@ -44,6 +44,17 @@ public class Main extends JFrame {
     private JPanel hintPanel;
 
     private long rxBytes, txBytes;
+
+    /** 串口字节流解码器：多字节字符被拆包时不会解成乱码 */
+    private final com.doubao.usbt.core.StreamText rxText =
+            new com.doubao.usbt.core.StreamText(java.nio.charset.StandardCharsets.UTF_8);
+    /** 收字节先攒着，50ms 一次批量上屏，免得每包都全量重排文本 */
+    private final StringBuilder pendingOut = new StringBuilder();
+    private javax.swing.Timer flushTimer;
+    /** 时间戳模式下用：当前是否处在行首 */
+    private boolean lineStart = true;
+    /** 串口热插拔轮询 */
+    private javax.swing.Timer portTimer;
     /** 上一次建界面时底部工具栏是否隐藏，用来判断设置改完要不要重建。 */
     private boolean lastKeysHidden;
 
@@ -62,6 +73,7 @@ public class Main extends JFrame {
 
         logs.adoptOrphans();
         refreshPorts();
+        startPortWatch();
         refreshMeta();
         updateHint();
 
@@ -166,6 +178,7 @@ public class Main extends JFrame {
         portDrop = new Drop<String>("没有发现串口");
         portDrop.height(34);
         portDrop.width(300);
+        portDrop.onChange(v -> Prefs.set("usbPort", v == null ? "" : v));
         c.fill = GridBagConstraints.HORIZONTAL;
         c.weightx = 0;
         conn.add(portDrop, c);
@@ -423,10 +436,20 @@ public class Main extends JFrame {
 
     private void refreshPorts() {
         String sel = portDrop.getSelected();
+        if (sel == null || sel.isEmpty()) sel = Prefs.getString("usbPort", "");
         java.util.List<String> ports = java.util.Arrays.asList(SerialLink.listPorts());
         portDrop.setItems(ports);
         if (sel != null && ports.contains(sel)) portDrop.setSelected(sel);
         portDrop.setEnabled(!ports.isEmpty());
+    }
+
+    /** 插拔适配器不用手动点刷新：没连接时每 2 秒看一眼列表。 */
+    private void startPortWatch() {
+        if (portTimer != null) return;
+        portTimer = new javax.swing.Timer(2000, e -> {
+            if (!connected() && portDrop != null) refreshPorts();
+        });
+        portTimer.start();
     }
 
     private void onConnectToggle() {
@@ -473,6 +496,9 @@ public class Main extends JFrame {
     /** 接入一条链路（串口 / BLE 通用），替换现有链路并开始自动记录。 */
     public void attachLink(Link l, String name) {
         detachLink();
+        rxText.reset(charset());
+        pendingOut.setLength(0);
+        lineStart = true;
         link = l;
         String detail = name == null ? "" : name;
         setStatus("已连接", Ui.OK, true);
@@ -541,6 +567,8 @@ public class Main extends JFrame {
 
     /** 应用设置后刷新状态条与字号。 */
     public void applySettings() {
+        rxText.reset(charset());
+        term.setForeground(Ui.TERM_FG);
         if (keysHidden() != lastKeysHidden) {
             rebuildUi();
             return;
@@ -580,10 +608,14 @@ public class Main extends JFrame {
     void onRx(byte[] data) {
         rxBytes += data.length;
         String text;
-        try {
-            text = new String(data, charset());
-        } catch (Throwable t) {
-            text = Hex.clean(data);
+        if (hexView()) {
+            text = Hex.toHex(data) + "\n";
+        } else {
+            try {
+                text = rxText.feed(data);
+            } catch (Throwable t) {
+                text = Hex.clean(data);
+            }
         }
         final String out = text;
         SwingUtilities.invokeLater(() -> {
@@ -657,6 +689,14 @@ public class Main extends JFrame {
                 case KeyEvent.VK_C: copySelection(); return true;
                 case KeyEvent.VK_V: pasteClipboard(); return true;
                 case KeyEvent.VK_A: term.selectAll(); return true;
+                case KeyEvent.VK_F: findInTerminal(); return true;
+                case KeyEvent.VK_G: findNext(); return true;
+                case KeyEvent.VK_K: clearTerminal(); return true;
+                case KeyEvent.VK_S: saveScreen(); return true;
+                case KeyEvent.VK_EQUALS:
+                case KeyEvent.VK_PLUS: fontStep(1); return true;
+                case KeyEvent.VK_MINUS: fontStep(-1); return true;
+                case KeyEvent.VK_0: fontStep(0); return true;
                 default: return false;
             }
         }
@@ -700,7 +740,7 @@ public class Main extends JFrame {
         sendRaw(String.valueOf(ch).getBytes(charset()));
         logs.appendIn(String.valueOf(ch));
         if (own()) {
-            appendText(String.valueOf(ch));
+            appendTextNow(String.valueOf(ch));
             echoAhead(String.valueOf(ch));
         }
     }
@@ -710,7 +750,7 @@ public class Main extends JFrame {
         sendRaw(endingBytes());
         echoPending.setLength(0);               // 回车后不再等字符回显
         logs.appendIn("\n");
-        if (own()) appendText("\n");
+        if (own()) appendTextNow("\n");
     }
 
     private void termBackspace() {
@@ -853,20 +893,88 @@ public class Main extends JFrame {
     }
 
     void appendTx(String text) {
-        appendText("\u2039 " + text);
+        appendTextNow("\u2039 " + text);
     }
 
+    /** 设备输出走这里：先进缓冲，50ms 落地一次。 */
     private void appendText(String text) {
+        enqueueOut(text, false);
+    }
+
+    /** 本机回显（自己敲的字、发的命令）要立刻可见，不等批量。 */
+    private void appendTextNow(String text) {
+        enqueueOut(text, true);
+    }
+
+    private void enqueueOut(String text, boolean immediate) {
         if (text == null || text.isEmpty()) return;
         text = stripControls(text);
         if (text.isEmpty()) return;
-        String cur = term.getText();
-        if (cur.length() > MAX_TERM) {
-            term.replaceRange("", 0, Math.min(8000, cur.length() - MAX_TERM));
+        pendingOut.append(text);
+        if (immediate) flushOut();
+        else scheduleFlush();
+    }
+
+    private void scheduleFlush() {
+        if (flushTimer == null) {
+            flushTimer = new javax.swing.Timer(50, e -> flushOut());
+            flushTimer.setRepeats(false);
         }
-        term.append(text);
-        term.setCaretPosition(term.getDocument().getLength());
+        if (!flushTimer.isRunning()) flushTimer.start();
+    }
+
+    /** 把缓冲一次性插到文档末尾；只在光标本来就在末尾时才自动滚到底。 */
+    private void flushOut() {
+        if (flushTimer != null && flushTimer.isRunning()) flushTimer.stop();
+        if (pendingOut.length() == 0 || term == null) return;
+        String s = pendingOut.toString();
+        pendingOut.setLength(0);
+
+        javax.swing.text.Document doc = term.getDocument();
+        int len = doc.getLength();
+        int over = len + s.length() - MAX_TERM;
+        if (over > 0) {
+            try {
+                doc.remove(0, Math.min(len, Math.max(8000, over)));
+            } catch (Throwable ignored) {
+            }
+        }
+        if (timestamps()) s = stamp(s);
+        int caret = 0;
+        try {
+            caret = term.getCaretPosition();
+        } catch (Throwable ignored) {
+        }
+        boolean atEnd = caret >= doc.getLength();
+        try {
+            doc.insertString(doc.getLength(), s, null);
+        } catch (Throwable ignored) {
+        }
+        if (atEnd) term.setCaretPosition(doc.getLength());
         updateHint();
+    }
+
+    /** 每行开头补 [HH:mm:ss]，抓设备日志时用来对时序。 */
+    private String stamp(String s) {
+        StringBuilder b = new StringBuilder(s.length() + 32);
+        String prefix = null;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (lineStart && c != '\n' && c != '\r') {
+                if (prefix == null) {
+                    prefix = "[" + new java.text.SimpleDateFormat("HH:mm:ss")
+                            .format(new java.util.Date()) + "] ";
+                }
+                b.append(prefix);
+                lineStart = false;
+            }
+            b.append(c);
+            if (c == '\n') {
+                lineStart = true;
+                prefix = null;
+            }
+        }
+        return b.toString();
     }
 
     /**
@@ -957,17 +1065,160 @@ public class Main extends JFrame {
         paste.addActionListener(a -> pasteClipboard());
         JMenuItem all = new JMenuItem("全选");
         all.addActionListener(a -> term.selectAll());
-        JMenuItem clear = new JMenuItem("清屏");
-        clear.addActionListener(a -> {
-            term.setText("");
-            updateHint();
-        });
+        JMenuItem clear = new JMenuItem("清屏           ⌘K");
+        clear.addActionListener(a -> clearTerminal());
+        JMenuItem find = new JMenuItem("查找…          ⌘F");
+        find.addActionListener(a -> findInTerminal());
+        JMenuItem save = new JMenuItem("保存屏幕为文本…  ⌘S");
+        save.addActionListener(a -> saveScreen());
+        JMenuItem hex = new JMenuItem("发送十六进制…");
+        hex.addActionListener(a -> openHexSend());
         m.add(copy);
         m.add(paste);
         m.addSeparator();
         m.add(all);
+        m.add(find);
+        m.add(save);
+        m.addSeparator();
+        m.add(hex);
         m.add(clear);
         m.show(term, e.getX(), e.getY());
+    }
+
+    // ================= 终端小工具：查找 / 清屏 / 存屏 / 字号 / 十六进制 =================
+
+    private String lastFind = "";
+
+    /** ⌘F：弹出输入框，从当前光标往后找，到底再绕回开头。 */
+    void findInTerminal() {
+        if (term == null) return;
+        JTextField f = new JTextField(lastFind, 24);
+        f.setFont(Ui.mono(13));
+        Object r = JOptionPane.showConfirmDialog(this, new Object[]{"查找内容（⌘G 继续找下一个）", f},
+                "在终端里查找", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (!(r instanceof Integer) || (Integer) r != JOptionPane.OK_OPTION) {
+            term.requestFocusInWindow();
+            return;
+        }
+        String q = f.getText();
+        if (q == null || q.isEmpty()) {
+            term.requestFocusInWindow();
+            return;
+        }
+        lastFind = q;
+        findNext();
+    }
+
+    /** ⌘G：继续找。 */
+    void findNext() {
+        if (term == null) return;
+        if (lastFind.isEmpty()) {
+            findInTerminal();
+            return;
+        }
+        String text = term.getText();
+        int from = Math.min(term.getSelectionEnd(), text.length());
+        int i = text.indexOf(lastFind, from);
+        if (i < 0) i = text.indexOf(lastFind);          // 到末尾了，从头再来
+        if (i < 0) {
+            Toast.show(this, "没找到「" + lastFind + "」");
+            return;
+        }
+        term.requestFocusInWindow();
+        term.setCaretPosition(i);
+        term.moveCaretPosition(i + lastFind.length());
+    }
+
+    /** ⌘K：清屏（不动连接、不清日志）。 */
+    void clearTerminal() {
+        pendingOut.setLength(0);
+        lineStart = true;
+        echoPending.setLength(0);
+        if (term != null) term.setText("");
+        updateHint();
+    }
+
+    /** ⌘+ / ⌘- / ⌘0：调终端字号。 */
+    void fontStep(int dir) {
+        int n = dir == 0 ? 13 : Math.max(10, Math.min(22, fontSize() + dir));
+        Prefs.setInt("font", n);
+        if (term != null) term.setFont(Ui.mono(n));
+        Toast.show(this, "字号 " + n);
+    }
+
+    /** ⌘S：把当前屏幕存成 txt。 */
+    void saveScreen() {
+        if (term == null || term.getText().isEmpty()) {
+            Toast.show(this, "屏幕还是空的");
+            return;
+        }
+        JFileChooser fc = new JFileChooser();
+        fc.setSelectedFile(new java.io.File("terminal-"
+                + new java.text.SimpleDateFormat("MMdd-HHmm").format(new java.util.Date()) + ".txt"));
+        if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        try {
+            writeScreen(fc.getSelectedFile());
+            Toast.show(this, "已保存：" + fc.getSelectedFile().getName());
+        } catch (Throwable t) {
+            Toast.show(this, "保存失败：" + t.getMessage());
+        }
+    }
+
+    /** 把屏幕内容写成 UTF-8 文本（⌘S 与面板共用）。 */
+    void writeScreen(java.io.File f) throws Exception {
+        java.io.PrintWriter w = new java.io.PrintWriter(
+                new java.io.OutputStreamWriter(new java.io.FileOutputStream(f),
+                        java.nio.charset.StandardCharsets.UTF_8));
+        w.print(term == null ? "" : term.getText());
+        w.close();
+    }
+
+    /** 右键「发送十六进制」：把 48 65 6C 这样的字节串原样发下去。 */
+    void openHexSend() {
+        if (!connected()) {
+            warnNoConn();
+            return;
+        }
+        new HexSendSheet().setVisible(true);
+    }
+
+    private class HexSendSheet extends Sheet {
+        private final Field field;
+
+        HexSendSheet() {
+            super(Main.this, "发送十六进制", "空格、逗号、0x 前缀都能认，例：48 65 6C 6C 6F", 520, 300);
+            field = new Field("48 65 6C", Ui.mono(14), 38);
+
+            JPanel v = new JPanel(new BorderLayout(0, 10));
+            v.setOpaque(false);
+            v.add(field, BorderLayout.NORTH);
+            JLabel tip = new JLabel("按字节原样发出，不追加结尾符、不加校验");
+            tip.setFont(Ui.sans(11));
+            tip.setForeground(Ui.FAINT);
+            tip.setBorder(new EmptyBorder(6, 2, 0, 0));
+            v.add(tip, BorderLayout.CENTER);
+            setBody(v);
+
+            JPanel f = footer();
+            Btn cancel = new Btn("取消", Btn.Variant.GHOST).height(34).padX(18);
+            cancel.addActionListener(e -> dispose());
+            Btn send = new Btn("发送", Icons.Kind.SEND, Btn.Variant.PRIMARY).height(34).padX(20).bold();
+            send.addActionListener(e -> sendNow());
+            f.add(cancel);
+            f.add(send);
+        }
+
+        private void sendNow() {
+            byte[] bytes = Hex.parse(field.getText());
+            if (bytes == null || bytes.length == 0) {
+                Toast.show(this, "格式不对，例：48 65 6C");
+                return;
+            }
+            sendRaw(bytes);
+            logs.appendIn("\u2039 " + Hex.toHex(bytes) + "\n");
+            appendTextNow("\u203a " + Hex.toHex(bytes) + "\n");
+            dispose();
+        }
     }
 
     /** 复制选中的终端文字。 */
@@ -1072,6 +1323,12 @@ public class Main extends JFrame {
     public boolean keysHidden() { return Prefs.getBoolean("hideKeys", false); }
     public int fontSize() { return Prefs.getInt("font", 13); }
 
+    /** 每行前面加 [HH:mm:ss] */
+    public boolean timestamps() { return Prefs.getBoolean("ts", false); }
+
+    /** 收的数据按十六进制显示 */
+    public boolean hexView() { return Prefs.getInt("hexView", 0) == 1; }
+
     // ================= 面板入口 =================
 
     /** 切换深浅主题：换调色板 → 重建界面 → 复原终端内容与连接状态。 */
@@ -1086,6 +1343,7 @@ public class Main extends JFrame {
 
     /** 重建整个界面（换主题、切底部工具栏都走这里），终端内容与连接状态原样搬回来。 */
     private void rebuildUi() {
+        flushOut();
         String keep = term == null ? "" : term.getText();
         int caret = term == null ? 0 : term.getCaretPosition();
         long rx = rxBytes, tx = txBytes;

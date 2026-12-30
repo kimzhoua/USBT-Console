@@ -141,6 +141,131 @@ public final class QuickCommands {
         return true;
     }
 
+    /** 厂商改名：分组名和它下面每条命令一起改。 */
+    public boolean renameVendor(String from, String to) {
+        String n = to == null ? "" : to.trim().replace("\n", "").replace("\r", "");
+        if (from == null || n.isEmpty() || from.equals(n) || "通用".equals(n)) return false;
+        List<String> cur = vendors();
+        if (!cur.contains(from)) return false;
+        for (String x : cur) if (x.equalsIgnoreCase(n)) return false;
+
+        for (String[] e : cmds) if (e[0].equals(from)) e[0] = n;
+        save();
+
+        StringBuilder sb = new StringBuilder();
+        for (String x : cur) {
+            if (x.equals(from)) x = n;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(x);
+        }
+        Prefs.set("qcv", sb.toString());
+        return true;
+    }
+
+    /** 删厂商：连同它下面的命令一起删（调用方负责确认）。 */
+    public int removeVendor(String name) {
+        if (name == null || "通用".equals(name)) return 0;
+        int n = 0;
+        for (int i = cmds.size() - 1; i >= 0; i--) {
+            if (cmds.get(i)[0].equals(name)) {
+                cmds.remove(i);
+                n++;
+            }
+        }
+        save();
+        StringBuilder sb = new StringBuilder();
+        for (String x : vendors()) {
+            if (x.equals(name)) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(x);
+        }
+        Prefs.set("qcv", sb.toString());
+        return n;
+    }
+
+    /**
+     * 导出成可读文本：
+     * [厂商] 一段列出全部分组，[命令] 一段一行一条（厂商\t名称\t命令，命令里的换行写成 \n）。
+     */
+    public String exportText() {
+        StringBuilder b = new StringBuilder();
+        b.append("# USBT Console 快捷命令\n");
+        b.append("# 命令一行的格式：厂商<TAB>名称<TAB>命令，命令里换行写成 \\n\n");
+        b.append("[厂商]\n");
+        for (String v : vendors()) b.append(v).append('\n');
+        b.append("\n[命令]\n");
+        for (String[] e : cmds) {
+            b.append(e[0]).append('\t').append(e[1]).append('\t')
+                    .append(e[2].replace(String.valueOf(MULTI), "\\n")).append('\n');
+        }
+        return b.toString();
+    }
+
+    /**
+     * 导入：认自己导出的格式，也认安卓那边 Prefs 里 qc 的原始串（\u0002 / \u0001 分隔）。
+     * 返回 {新增厂商数, 新增命令数}。
+     */
+    public int[] importText(String text) {
+        int addedV = 0, addedC = 0;
+        if (text == null || text.trim().isEmpty()) return new int[]{0, 0};
+        List<String> wantVendors = new ArrayList<String>();
+        List<String[]> wantCmds = new ArrayList<String[]>();
+        boolean vendorSection = false;
+
+        for (String rawLine : text.split("\r?\n")) {
+            String line = rawLine;
+            if (line.startsWith("#")) continue;
+            if (line.trim().equalsIgnoreCase("[厂商]")) { vendorSection = true; continue; }
+            if (line.trim().equalsIgnoreCase("[命令]")) { vendorSection = false; continue; }
+            if (line.trim().isEmpty()) continue;
+
+            if (line.indexOf(VER) >= 0 || line.indexOf(SEP) >= 0) {
+                // 安卓原始串
+                String vendor = "通用", rest = line;
+                int v = line.indexOf(VER);
+                if (v >= 0) {
+                    vendor = line.substring(0, v);
+                    rest = line.substring(v + 1);
+                }
+                int k = rest.indexOf(SEP);
+                if (k < 0) wantCmds.add(new String[]{vendor, "", rest});
+                else wantCmds.add(new String[]{vendor, rest.substring(0, k), rest.substring(k + 1)});
+                continue;
+            }
+            if (vendorSection) {
+                String v = line.trim();
+                if (!v.isEmpty() && !wantVendors.contains(v)) wantVendors.add(v);
+                continue;
+            }
+            String[] parts = line.split("\t", 3);
+            if (parts.length == 3) {
+                String body = parts[2].replace("\\n", String.valueOf(MULTI));
+                if (!body.trim().isEmpty()) {
+                    wantCmds.add(new String[]{parts[0].trim(), parts[1].trim(), body});
+                }
+            } else if (parts.length == 2) {
+                wantCmds.add(new String[]{parts[0].trim(), parts[1].trim(), parts[1].trim()});
+            }
+        }
+
+        for (String v : wantVendors) if (addVendor(v)) addedV++;
+        for (String[] e : wantCmds) {
+            boolean has = false;
+            for (String[] old : cmds) {
+                if (old[0].equals(e[0]) && (old[1].equals(e[1]) || old[2].trim().equals(e[2].trim()))) {
+                    has = true;
+                    break;
+                }
+            }
+            if (has) continue;
+            if (addVendor(e[0])) addedV++;
+            cmds.add(e);
+            addedC++;
+        }
+        if (addedC > 0) save();
+        return new int[]{addedV, addedC};
+    }
+
     private void load() {
         cmds.clear();
         String raw = Prefs.getString("qc", "");

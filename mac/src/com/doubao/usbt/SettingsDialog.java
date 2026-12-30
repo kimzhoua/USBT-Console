@@ -15,10 +15,11 @@ public class SettingsDialog extends Sheet {
     private Drop<String> crcDrop;
     private int font;
     private JLabel fontValue;
-    private Switch ownSw, logSw, promptSw, keysSw;
+    private Switch ownSw, logSw, promptSw, keysSw, tsSw;
+    private Drop<String> viewDrop;
 
     public SettingsDialog(Main main) {
-        super(main, "设置", "终端解析方式与本机行为，保存后立即生效", 580, 720);
+        super(main, "设置", "终端解析方式与本机行为，保存后立即生效", 580, 780);
         this.main = main;
         this.font = main.fontSize();
         setBody(body());
@@ -51,6 +52,10 @@ public class SettingsDialog extends Sheet {
         io.add(row("校验", "发送命令时附加的 CRC 校验", crcDrop = new Drop<String>("无校验")));
         io.add(line());
         io.add(row("字号", "终端等宽字体大小", stepper()));
+        io.add(line());
+        viewDrop = new Drop<String>("文本");
+        viewDrop.setPreferredSize(new Dimension(150, 34));
+        io.add(row("显示", "收到的数据按文本还是十六进制显示", viewDrop));
         gc.gridy = 1; gc.insets = new Insets(0, 0, 20, 0);
         body.add(io, gc);
 
@@ -66,6 +71,9 @@ public class SettingsDialog extends Sheet {
         crcDrop.setSelectedIndex(Math.min(2, Math.max(0, main.crcMode())));
         crcDrop.setPreferredSize(new Dimension(200, 34));
 
+        viewDrop.setItems(java.util.Arrays.asList("文本", "十六进制"));
+        viewDrop.setSelectedIndex(main.hexView() ? 1 : 0);
+
         gc.gridy = 2; gc.insets = new Insets(0, 0, 8, 0);
         body.add(sectionLabel("行为"), gc);
         Card behave = new Card();
@@ -74,6 +82,7 @@ public class SettingsDialog extends Sheet {
         logSw = new Switch(main.autoLog());
         promptSw = new Switch(main.promptNoConn());
         keysSw = new Switch(!main.keysHidden());
+        tsSw = new Switch(main.timestamps());
         behave.add(row("接管本行（本地回显）", "发送的命令在终端里显示一行，便于对照设备回显", ownSw));
         behave.add(line());
         behave.add(row("连接后自动记录会话", "断开时归档到「日志」的自动记录", logSw));
@@ -81,13 +90,27 @@ public class SettingsDialog extends Sheet {
         behave.add(row("未连接时弹出提示", "在未连接状态下点按键或发送时提醒", promptSw));
         behave.add(line());
         behave.add(row("显示底部工具栏", "Tab / Esc / 方向键那排软按键，关掉后终端更高", keysSw));
+        behave.add(line());
+        behave.add(row("每行加时间戳", "抓设备日志时按行标 [时:分:秒]，便于对时序", tsSw));
         gc.gridy = 3; gc.insets = new Insets(0, 0, 0, 0);
         body.add(behave, gc);
         gc.gridy = 4; gc.weighty = 1; gc.fill = GridBagConstraints.BOTH;
         JPanel filler = new JPanel();
         filler.setOpaque(false);
         body.add(filler, gc);
-        return body;
+
+        // 行数变多后小屏幕上放不下，给内容区加滚动条
+        JPanel holder = new JPanel(new BorderLayout());
+        holder.setOpaque(false);
+        holder.add(body, BorderLayout.NORTH);
+        JScrollPane sp = new JScrollPane(holder);
+        sp.setBorder(BorderFactory.createEmptyBorder());
+        sp.setOpaque(false);
+        sp.getViewport().setOpaque(false);
+        sp.getVerticalScrollBar().setUnitIncrement(18);
+        Ui.slimScroll(sp, new Color(0, 0, 0, 0));
+        sp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        return sp;
     }
 
     private JComponent stepper() {
@@ -172,6 +195,8 @@ public class SettingsDialog extends Sheet {
         Prefs.setBool("autolog", logSw.isSelected());
         Prefs.setBool("promptNoConn", promptSw.isSelected());
         Prefs.setBool("hideKeys", !keysSw.isSelected());
+        Prefs.setBool("ts", tsSw.isSelected());
+        Prefs.setInt("hexView", Math.max(0, viewDrop.getSelectedIndex()));
         main.applySettings();
         dispose();
     }

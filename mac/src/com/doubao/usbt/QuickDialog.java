@@ -61,6 +61,11 @@ public class QuickDialog extends Sheet {
         addVendor.addActionListener(e -> addVendor());
         bar.add(addVendor);
 
+        Btn manage = new Btn("", Icons.Kind.SLIDERS, Btn.Variant.GHOST).height(34).padX(10);
+        manage.setToolTipText("厂商管理：重命名 / 删除 / 导入 / 导出");
+        manage.addActionListener(e -> vendorMenu(manage));
+        bar.add(manage);
+
         bar.add(Box.createHorizontalStrut(4));
         Switch enterSw = new Switch(main.qcEnter());
         enterSw.onChange(v -> Prefs.setBool("qcEnter", v));
@@ -377,6 +382,118 @@ public class QuickDialog extends Sheet {
             Prefs.set("qcLast", n);
             refresh();
         }
+    }
+
+    /** 厂商管理菜单。 */
+    private void vendorMenu(Btn anchor) {
+        JPopupMenu m = new JPopupMenu();
+        JMenuItem add1 = item("新增厂商…");
+        add1.addActionListener(a -> addVendor());
+        JMenuItem rename = item("重命名当前厂商…");
+        rename.addActionListener(a -> renameCurrentVendor());
+        JMenuItem del = item("删除当前厂商…");
+        del.setForeground(Ui.DANGER);
+        del.addActionListener(a -> deleteCurrentVendor());
+        JMenuItem imp = item("从文件导入…");
+        imp.addActionListener(a -> importCmds());
+        JMenuItem exp = item("导出到文件…");
+        exp.addActionListener(a -> exportCmds());
+        m.add(add1);
+        m.add(rename);
+        m.add(del);
+        m.addSeparator();
+        m.add(imp);
+        m.add(exp);
+        m.show(anchor, 0, anchor.getHeight());
+    }
+
+    private void renameCurrentVendor() {
+        String cur = currentVendor;
+        if (cur == null || "通用".equals(cur)) {
+            Toast.show(this, "「通用」不能改名");
+            return;
+        }
+        String n = JOptionPane.showInputDialog(this, "新的厂商名：", cur);
+        if (n == null) return;
+        if (!qc.renameVendor(cur, n.trim())) {
+            Toast.show(this, "改名失败：名字为空或已存在");
+            return;
+        }
+        // 改名后命令的厂商字段也变了，重新载入列表
+        qcReload(null);
+        currentVendor = n.trim();
+        Prefs.set("qcLast", currentVendor);
+        vendorDrop.setSelected(currentVendor);
+        refresh();
+    }
+
+    private void deleteCurrentVendor() {
+        String cur = currentVendor;
+        if (cur == null || "通用".equals(cur)) {
+            Toast.show(this, "「通用」不能删除");
+            return;
+        }
+        int n = qc.byVendor(cur).size();
+        if (JOptionPane.showConfirmDialog(this,
+                "删除厂商「" + cur + "」以及它下面的 " + n + " 条命令？", "确认",
+                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+        qc.removeVendor(cur);
+        qcReload(null);
+        Toast.show(this, "已删除「" + cur + "」");
+    }
+
+    /** 重新装载厂商列表，尽量保住当前选择。 */
+    private void qcReload(String prefer) {
+        List<String> vs = qc.vendorsAll();
+        vendorDrop.setItems(vs);
+        String want = prefer != null ? prefer : currentVendor;
+        if (want != null && vs.contains(want)) {
+            currentVendor = want;
+            vendorDrop.setSelected(want);
+        } else {
+            currentVendor = vendorDrop.getSelected();
+        }
+        refresh();
+    }
+
+    private void importCmds() {
+        JFileChooser fc = new JFileChooser();
+        if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        try {
+            String text = readText(fc.getSelectedFile());
+            int[] r = qc.importText(text);
+            qcReload(null);
+            Toast.show(this, "导入完成：新增 " + r[0] + " 个厂商、" + r[1] + " 条命令");
+        } catch (Throwable t) {
+            Toast.show(this, "导入失败：" + t.getMessage());
+        }
+    }
+
+    private void exportCmds() {
+        JFileChooser fc = new JFileChooser();
+        fc.setSelectedFile(new java.io.File("quick-commands.txt"));
+        if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        try {
+            java.io.PrintWriter w = new java.io.PrintWriter(
+                    new java.io.OutputStreamWriter(new java.io.FileOutputStream(fc.getSelectedFile()),
+                            java.nio.charset.StandardCharsets.UTF_8));
+            w.print(qc.exportText());
+            w.close();
+            Toast.show(this, "已导出 " + qc.list().size() + " 条命令");
+        } catch (Throwable t) {
+            Toast.show(this, "导出失败：" + t.getMessage());
+        }
+    }
+
+    /** 读文本：先按 UTF-8，读不通再按 GBK（Windows 上编辑过的文件常是 GBK）。 */
+    private static String readText(java.io.File f) throws Exception {
+        byte[] raw = java.nio.file.Files.readAllBytes(f.toPath());
+        String s = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+        if (s.indexOf('\uFFFD') >= 0) {
+            String gbk = new String(raw, java.nio.charset.Charset.forName("GBK"));
+            if (gbk.indexOf('\uFFFD') < 0) return gbk;
+        }
+        return s;
     }
 
     private void editCommand(int idx) {

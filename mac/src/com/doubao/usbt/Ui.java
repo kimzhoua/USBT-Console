@@ -480,6 +480,7 @@ public final class Ui {
         JScrollBar bar = sp.getVerticalScrollBar();
         bar.setPreferredSize(new Dimension(10, 0));
         bar.setUnitIncrement(18);
+        bar.setOpaque(false);
         bar.setUI(new BasicScrollBarUI() {
             @Override
             protected void configureScrollBarColors() {
