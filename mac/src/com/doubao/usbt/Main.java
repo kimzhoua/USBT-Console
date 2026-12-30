@@ -78,6 +78,7 @@ public class Main extends JFrame {
         setSize(new Dimension(1180, 780));
         setLocationRelativeTo(null);
         setContentPane(buildRoot());
+        setJMenuBar(buildMenuBar());
 
         logs.adoptOrphans();
         refreshPorts();
@@ -1944,6 +1945,41 @@ public class Main extends JFrame {
         revalidate();
         repaint();
         if (term != null) term.requestFocusInWindow();
+    }
+
+    /** 顶部菜单栏（macOS 上显示在系统菜单栏）：设置、各面板、视图与退出。 */
+    private JMenuBar buildMenuBar() {
+        JMenuBar bar = new JMenuBar();
+
+        JMenu app = new JMenu("USBT Console");
+        app.add(menuItem("设置…", "meta COMMA", this::openSettings));
+        app.addSeparator();
+        app.add(menuItem("退出 USBT Console", "meta Q", () -> System.exit(0)));
+        bar.add(app);
+
+        JMenu win = new JMenu("窗口");
+        win.add(menuItem("快捷命令", "meta 1", this::openQuick));
+        win.add(menuItem("账号", "meta 2", this::openAccounts));
+        win.add(menuItem("日志", "meta 3", this::openLogs));
+        win.addSeparator();
+        win.add(menuItem("BLE 设备", "meta B", this::openBle));
+        bar.add(win);
+
+        JMenu view = new JMenu("视图");
+        view.add(menuItem(Ui.isLight() ? "切换到深色" : "切换到浅色", "meta T", this::toggleTheme));
+        view.addSeparator();
+        view.add(menuItem("放大字号", "meta PLUS", () -> fontStep(1)));
+        view.add(menuItem("缩小字号", "meta MINUS", () -> fontStep(-1)));
+        view.add(menuItem("恢复默认字号", "meta 0", () -> fontStep(0)));
+        bar.add(view);
+        return bar;
+    }
+
+    private static JMenuItem menuItem(String text, String accel, Runnable action) {
+        JMenuItem mi = new JMenuItem(text);
+        if (accel != null && !accel.isEmpty()) mi.setAccelerator(KeyStroke.getKeyStroke(accel));
+        mi.addActionListener(e -> action.run());
+        return mi;
     }
 
     private void openBle() {
