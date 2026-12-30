@@ -192,13 +192,6 @@ public class Main extends JFrame {
         c.weightx = 0;
         conn.add(portDrop, c);
 
-        // 端口框固定长度，中间留白把速率 / 连接按钮推到右边
-        JPanel glue = new JPanel();
-        glue.setOpaque(false);
-        c.weightx = 1;
-        conn.add(glue, c);
-        c.weightx = 0;
-
         c.fill = GridBagConstraints.NONE;
         conn.add(caption("速率"), c);
         baudDrop = new Drop<String>("115200").height(34);
@@ -218,6 +211,15 @@ public class Main extends JFrame {
         connectBtn.padX(16);
         connectBtn.addActionListener(e -> onConnectToggle());
         conn.add(connectBtn, c);
+
+        // USB 那三样（速率 / 刷新 / 连接）跟着端口走，右边只留 BLE 设备
+        JPanel glue = new JPanel();
+        glue.setOpaque(false);
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.weightx = 1;
+        conn.add(glue, c);
+        c.weightx = 0;
+        c.fill = GridBagConstraints.NONE;
 
         Btn ble = new Btn("BLE 设备", Icons.Kind.BT, Btn.Variant.GHOST).height(34);
         ble.addActionListener(e -> openBle());
