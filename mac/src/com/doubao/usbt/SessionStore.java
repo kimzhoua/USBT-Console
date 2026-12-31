@@ -62,6 +62,28 @@ public final class SessionStore {
         save(all);
     }
 
+    /** 重排：把 s 移到目标文件夹；anchorId 为空时插到该文件夹末尾，否则插到锚点会话之前/之后。 */
+    public void moveTo(Session s, String folder, String anchorId, boolean before) {
+        if (s == null) return;
+        if (folder == null) folder = "";
+        List<Session> all = list();
+        all.removeIf(x -> x.id.equals(s.id));
+        s.folder = folder;
+        if (anchorId != null) {
+            int ai = -1;
+            for (int i = 0; i < all.size(); i++) if (anchorId.equals(all.get(i).id)) { ai = i; break; }
+            if (ai >= 0) {
+                all.add(before ? ai : ai + 1, s);
+                save(all);
+                return;
+            }
+        }
+        int last = -1;
+        for (int i = 0; i < all.size(); i++) if (folder.equals(all.get(i).folder)) last = i;
+        if (last < 0) all.add(s); else all.add(last + 1, s);
+        save(all);
+    }
+
     private static String identity(Session s) {
         switch (s.type) {
             case Session.SERIAL: return "serial|" + s.port;

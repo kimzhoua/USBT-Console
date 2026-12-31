@@ -39,6 +39,12 @@ public class SessionSidebar extends JPanel {
     private boolean dragJustEnded;
     private static final int DRAG_THRESHOLD = 5;
 
+    // ---- 重排预览：目标位置插入等高占位槽，把后面的行挤开 ----
+    private JPanel dragGap;
+    private String targetFolder;
+    private SessionRow anchorRow;
+    private boolean gapBefore;
+
     public SessionSidebar(Main main, SessionStore store) {
         this.main = main;
         this.store = store;
@@ -258,28 +264,100 @@ public class SessionSidebar extends JPanel {
         JLayeredPane lp = rp.getLayeredPane();
         Point cur = SwingUtilities.convertPoint(dragRow, e.getPoint(), lp);
         dragLayer.setLocation(cur.x - dragOffset.x, cur.y - dragOffset.y);
-        setHover(folderAt(e));
+
+        Point cp = SwingUtilities.convertPoint(dragRow, e.getPoint(), content);
+        Component hit = hitAt(cp);
+        anchorRow = null;
+        gapBefore = false;
+        if (hit instanceof FolderHeader h) {
+            targetFolder = h.folder;
+            setHover(targetFolder);
+            placeGap(targetFolder, null, false);
+        } else if (hit instanceof SessionRow r) {
+            targetFolder = r.session.folder;
+            setHover(targetFolder);
+            if (r == dragRow) {
+                removeGap();
+            } else {
+                gapBefore = cp.y - r.getBounds().y < r.getHeight() / 2.0;
+                anchorRow = r;
+                placeGap(targetFolder, r, gapBefore);
+            }
+        } else {
+            targetFolder = "";
+            setHover("");
+            placeGap("", null, false);
+        }
     }
 
-    /** 按光标落点判断目标文件夹：落在文件夹头或某会话行上归到对应分组，空白处归根目录。 */
-    private String folderAt(MouseEvent e) {
-        Point cp = SwingUtilities.convertPoint(dragRow, e.getPoint(), content);
-        for (Component c : content.getComponents()) {
-            if (c.getBounds().contains(cp)) {
-                if (c instanceof FolderHeader h) return h.folder;
-                if (c instanceof SessionRow r) return r.session.folder;
-            }
+    private Component hitAt(Point cp) {
+        for (Component c : content.getComponents())
+            if (c.getBounds().contains(cp)) return c;
+        return null;
+    }
+
+    /** 在目标位置插入占位槽；锚点行之前/之后，或插到某文件夹末尾。 */
+    private void placeGap(String folder, SessionRow anchor, boolean before) {
+        ensureGap();
+        removeGap();
+        int index;
+        if (anchor != null) {
+            index = content.getComponentZOrder(anchor);
+            if (!before) index++;
+        } else {
+            index = endOfFolderIndex(folder);
         }
-        return "";
+        if (index < 0) index = content.getComponentCount();
+        content.add(dragGap, index);
+        content.revalidate();
+        content.repaint();
+    }
+
+    private int endOfFolderIndex(String folder) {
+        Component[] c = content.getComponents();
+        int h = -1;
+        for (int i = 0; i < c.length; i++)
+            if (c[i] instanceof FolderHeader fh && fh.folder.equals(folder)) { h = i; break; }
+        if (h < 0) return content.getComponentCount();
+        int last = h;
+        for (int i = h + 1; i < c.length; i++) {
+            if (c[i] instanceof FolderHeader) break;
+            if (c[i] instanceof SessionRow) last = i;
+        }
+        return last + 1;
+    }
+
+    private void ensureGap() {
+        if (dragGap != null) return;
+        dragGap = new JPanel() {
+            @Override protected void paintComponent(Graphics g0) {
+                Graphics2D g = Ui.quality(g0);
+                int w = getWidth(), h = getHeight();
+                Ui.fill(g, 2, 3, w - 4, h - 6, 10, Ui.ACCENT_SOFT);
+                g.setColor(Ui.ACCENT);
+                g.fillRect(2, 6, 3, h - 12);
+                g.dispose();
+            }
+        };
+        dragGap.setPreferredSize(new Dimension(200, 56));
+        dragGap.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
+        dragGap.setOpaque(false);
+    }
+
+    private void removeGap() {
+        if (dragGap != null && dragGap.getParent() != null) content.remove(dragGap);
     }
 
     private void releaseRow(MouseEvent e) {
         if (dragActive && dragSession != null) {
-            String folder = hoverFolder == null ? "" : hoverFolder;
-            boolean changed = !java.util.Objects.equals(dragSession.folder, folder);
             Session s = dragSession;
+            String folder = targetFolder == null ? "" : targetFolder;
+            String anchorId = anchorRow == null || anchorRow == dragRow ? null : anchorRow.session.id;
+            boolean folderChanged = !java.util.Objects.equals(s.folder, folder);
+            boolean reorder = anchorId != null;
             cleanupDrag();
-            if (changed) moveSession(s, folder);
+            if (folderChanged || reorder) store.moveTo(s, folder, anchorId, gapBefore);
+            refresh();
             dragJustEnded = true;
             SwingUtilities.invokeLater(() -> dragJustEnded = false);
             return;
@@ -293,10 +371,14 @@ public class SessionSidebar extends JPanel {
             if (rp != null) rp.getLayeredPane().remove(dragLayer);
             dragLayer = null;
         }
+        removeGap();
         dragRow = null;
         dragSession = null;
         dragPress = null;
         dragActive = false;
+        targetFolder = null;
+        anchorRow = null;
+        gapBefore = false;
         setHover(null);
     }
 
