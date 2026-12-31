@@ -32,6 +32,9 @@ public class Main extends JFrame {
     /** 直连失败过的 BLE 地址（本次运行内），下次点它改走扫描面板。 */
     private final java.util.Set<String> bleDirectFailed = new java.util.HashSet<String>();
 
+    /** 拆标签期间的暂停标志：避免 tabs.remove 触发的切换回调按已摘视图重算头部状态。 */
+    private boolean tearingDown;
+
     private volatile Link link;
     /** 在线会话表；Stage 2 起一个标签页对应一个 LiveSession，可并行。 */
     private final java.util.List<LiveSession> live = new java.util.ArrayList<>();
@@ -361,7 +364,7 @@ public class Main extends JFrame {
 
     /** 切换标签：按视图找回所属在线会话，重绑活动链路 / 终端别名。 */
     private void onTabSelected() {
-        if (tabs == null) return;
+        if (tabs == null || tearingDown) return;
         Component c = tabs.getSelectedComponent();
         TerminalView v = (c instanceof TerminalView) ? (TerminalView) c : null;
         LiveSession ls = null;
@@ -880,6 +883,7 @@ public class Main extends JFrame {
     /** 断开指定在线会话：关链路、摘标签、从在线表移除；若它是活动会话则切到下一个或占位页。 */
     private void detachSession(LiveSession ls) {
         if (ls == null) return;
+        boolean wasActive = ls == active;
         live.remove(ls);
         if (ls.link != null) {
             ls.link.close();
@@ -889,16 +893,22 @@ public class Main extends JFrame {
             if (ls.view.flushTimer != null) ls.view.flushTimer.stop();
             if (ls.view.moreTimer != null) ls.view.moreTimer.stop();
         }
-        removeSessionTab(ls);
-        boolean wasActive = ls == active;
+        // 摘标签会触发切换回调，此时视图已摘掉、状态不该按它算：先按下暂停键，收尾统一重绑
+        boolean guard = tearingDown;
+        tearingDown = true;
+        try {
+            removeSessionTab(ls);
+        } finally {
+            tearingDown = guard;
+        }
         if (wasActive) {
             active = null;
             link = null;
             LiveSession next = live.isEmpty() ? null : live.get(live.size() - 1);
-            if (next != null) tabs.setSelectedComponent(next.view);
+            if (next != null && next.view != null) tabs.setSelectedComponent(next.view);
             else showHomeTab();
-            onTabSelected();
         }
+        onTabSelected();
         logs.stopAuto(ls);
         stopRecording(true);
         if (live.isEmpty()) {
@@ -2114,6 +2124,7 @@ public class Main extends JFrame {
 
     /** 结束记录并落盘成一份手动日志；quiet 用于断开连接时不弹提示。 */
     public void stopRecording(boolean quiet) {
+        if (termView == null) return;   // 关标签时活动视图已摘掉，这里不能当成错误
         if (termView.recArmed) {
             termView.recArmed = false;
             termView.recPendingName = "";
