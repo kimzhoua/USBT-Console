@@ -38,6 +38,8 @@ public class SessionSidebar extends JPanel {
     private boolean dragActive;
     private boolean dragJustEnded;
     private static final int DRAG_THRESHOLD = 5;
+    /** 单条会话行高度（px）。 */
+    private static final int ROW_H = 48;
 
     // ---- 重排预览：目标位置插入等高占位槽，把后面的行挤开 ----
     private JPanel dragGap;
@@ -113,7 +115,7 @@ public class SessionSidebar extends JPanel {
         content.add(header);
         if (collapsed) return;
         for (Session s : sessions) content.add(new SessionRow(s));
-        content.add(Box.createVerticalStrut(4));
+        content.add(Box.createVerticalStrut(6));
     }
 
     // ---------------- 操作 ----------------
@@ -349,8 +351,8 @@ public class SessionSidebar extends JPanel {
                 g.dispose();
             }
         };
-        dragGap.setPreferredSize(new Dimension(200, 56));
-        dragGap.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
+        dragGap.setPreferredSize(new Dimension(200, ROW_H));
+        dragGap.setMaximumSize(new Dimension(Integer.MAX_VALUE, ROW_H));
         dragGap.setOpaque(false);
     }
 
@@ -383,8 +385,8 @@ public class SessionSidebar extends JPanel {
         }
         removeGap();
         if (dragRow != null) {
-            dragRow.setPreferredSize(new Dimension(200, 56));
-            dragRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
+            dragRow.setPreferredSize(new Dimension(200, ROW_H));
+            dragRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, ROW_H));
         }
         dragRow = null;
         dragSession = null;
@@ -482,8 +484,8 @@ public class SessionSidebar extends JPanel {
 
         SessionRow(Session s) {
             this.session = s;
-            setPreferredSize(new Dimension(200, 56));
-            setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
+            setPreferredSize(new Dimension(200, ROW_H));
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, ROW_H));
             setOpaque(false);
             addMouseListener(new java.awt.event.MouseAdapter() {
                 @Override public void mousePressed(MouseEvent e) {
@@ -533,21 +535,21 @@ public class SessionSidebar extends JPanel {
             g.fillRect(2, 6, 3, h - 12);
         }
 
-        int pad = 22;
+        int pad = 18;
         Icons.draw(g, iconOf(s), pad + 2, h / 2.0 - 10, 20, sel ? Ui.ACCENT : Ui.SUB);
 
         g.setFont(Ui.sansBold(13));
         FontMetrics fm = g.getFontMetrics();
         g.setColor(Ui.TEXT);
-        g.drawString(Ui.ellipsize(s.title(), fm, w - pad - 30), pad + 28, (float) (h / 2.0 - 2));
+        g.drawString(Ui.ellipsize(s.title(), fm, w - pad - 30), pad + 28, (float) (h / 2.0 - 3));
 
         g.setFont(Ui.sans(11));
         FontMetrics sm = g.getFontMetrics();
         g.setColor(Ui.FAINT);
-        g.drawString(Ui.ellipsize(s.describe(), sm, w - pad - 30), pad + 28, (float) (h / 2.0 + 15));
+        g.drawString(Ui.ellipsize(s.describe(), sm, w - pad - 30), pad + 28, (float) (h / 2.0 + 13));
 
-        // 行间分割线：清晰区分每条会话
-        g.setColor(Ui.LINE_SOFT);
-        g.fillRect(pad, h - 1, w - pad - 10, 1);
+        // 行间分割线：颜色加深、接近整行宽，清晰区分每条会话
+        g.setColor(Ui.LINE);
+        g.fillRect(12, h - 1, w - 24, 1);
     }
 }
