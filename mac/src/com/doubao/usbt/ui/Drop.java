@@ -155,7 +155,7 @@ public class Drop<T> extends JComponent {
 
     @Override
     public Dimension getMinimumSize() {
-        return new Dimension(80, height);
+        return new Dimension(44, height);
     }
 
     @Override

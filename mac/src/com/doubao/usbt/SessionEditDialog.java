@@ -51,18 +51,25 @@ public class SessionEditDialog extends Sheet {
         form.add(full(nameField));
         form.add(Box.createVerticalStrut(12));
 
-        // 文件夹：选保存到哪个分组，旁边可直接新建文件夹
-        JPanel folderInner = new JPanel(new BorderLayout(8, 0));
-        folderInner.setOpaque(false);
+        // 文件夹：标题行右侧可就地新建，下拉单独占整行
+        JLabel folderLabel = new JLabel("文件夹");
+        folderLabel.setFont(Ui.sansBold(11));
+        folderLabel.setForeground(Ui.FAINT);
+        JPanel folderHead = new JPanel();
+        folderHead.setLayout(new BoxLayout(folderHead, BoxLayout.X_AXIS));
+        folderHead.setOpaque(false);
+        folderHead.setAlignmentX(Component.LEFT_ALIGNMENT);
+        folderHead.add(folderLabel);
+        folderHead.add(Box.createHorizontalGlue());
+        Btn addFolder = new Btn("新建", Icons.Kind.PLUS, Btn.Variant.GHOST).height(28).padX(10);
+        addFolder.setToolTipText("新建文件夹");
+        addFolder.addActionListener(e -> newFolder());
+        folderHead.add(addFolder);
+        form.add(full(folderHead));
         folderDrop = new Drop<>(ROOT_LABEL);
         folderDrop.height(36);
         reloadFolders(s.folder);
-        folderInner.add(folderDrop, BorderLayout.CENTER);
-        Btn addFolder = new Btn("", Icons.Kind.PLUS, Btn.Variant.GHOST).height(36).padX(10);
-        addFolder.setToolTipText("新建文件夹");
-        addFolder.addActionListener(e -> newFolder());
-        folderInner.add(addFolder, BorderLayout.EAST);
-        form.add(full(row("文件夹", folderInner)));
+        form.add(full(folderDrop));
         form.add(Box.createVerticalStrut(12));
 
         form.add(full(sectionLabel("类型")));
