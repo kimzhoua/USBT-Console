@@ -77,23 +77,8 @@ exec "\$DIR/Contents/runtime/Contents/Home/bin/java" \\
 LAUNCHER
 chmod +x "build/$APP/Contents/MacOS/USBT Console"
 
-echo "[5/5] 打 zip"
-# 随包放一个一键放行脚本：去掉隔离属性后直接打开，免得到系统设置里手动点允许
-cat > "build/首次打开.command" <<CMD
-#!/bin/sh
-DIR="\$(cd "\$(dirname "\$0")" && pwd)"
-APP="\$DIR/USBT Console.app"
-if [ ! -d "\$APP" ]; then
-  echo "找不到 USBT Console.app，请确认它和本脚本在同一文件夹。"
-  read -r _
-  exit 1
-fi
-/usr/bin/xattr -dr com.apple.quarantine "\$APP" 2>/dev/null
-open "\$APP"
-CMD
-chmod +x "build/首次打开.command"
-
+echo "[5/5] 打 zip（仅 .app，不再附带首次打开脚本）"
 rm -f USBT-Console-mac-arm64.zip
-( cd build && zip -qr "../USBT-Console-mac-arm64.zip" "$APP" "首次打开.command" )
+( cd build && zip -qr "../USBT-Console-mac-arm64.zip" "$APP" )
 ls -lh USBT-Console-mac-arm64.zip
 echo "完成：USBT-Console-mac-arm64.zip"

@@ -13,6 +13,8 @@ public class ServerDialog extends Sheet {
     private final ServerManager servers;
     private final Field dirField;
     private final Field ftpPortField;
+    private final Field ftpUserField;
+    private final PassField ftpPassField;
     private final Field tftpPortField;
     private final JLabel ftpStatus;
     private final JLabel tftpStatus;
@@ -21,7 +23,7 @@ public class ServerDialog extends Sheet {
     private final JLabel ipLabel;
 
     public ServerDialog(Window owner, ServerManager servers) {
-        super(owner, "文件服务器", "给局域网内的交换机 / 路由器上传下载配置、固件（匿名共享）", 580, 470);
+        super(owner, "文件服务器", "给局域网内的交换机 / 路由器上传下载配置、固件（FTP 可选账号密码）", 580, 510);
         this.servers = servers;
 
         JPanel body = new JPanel();
@@ -44,9 +46,13 @@ public class ServerDialog extends Sheet {
 
         // FTP 卡片
         body.add(sectionLabel("FTP 服务器"));
-        body.add(serverCard("FTP", ftpPortField = new Field("21", Ui.sans(13), 36),
-                ftpStatus = new JLabel(), ftpToggle = new Btn("启动", Btn.Variant.PRIMARY),
-                true));
+        ftpPortField = new Field("21", Ui.sans(13), 36);
+        ftpUserField = new Field("留空则匿名", Ui.sans(13), 36);
+        ftpPassField = new PassField("密码", Ui.sans(13), 36);
+        ftpPassField.setReveal(false);
+        ftpStatus = new JLabel();
+        ftpToggle = new Btn("启动", Btn.Variant.PRIMARY);
+        body.add(buildFtpCard());
         body.add(Box.createVerticalStrut(14));
 
         // TFTP 卡片
@@ -66,6 +72,66 @@ public class ServerDialog extends Sheet {
         ftpToggle.addActionListener(e -> toggleFtp());
         tftpToggle.addActionListener(e -> toggleTftp());
         refresh();
+    }
+
+    private JPanel buildFtpCard() {
+        Card card = new Card(new BorderLayout(10, 8)).radius(11);
+        card.setBorder(new EmptyBorder(12, 14, 12, 14));
+
+        // 上行：名称 + 端口 ｜ 状态 + 开关
+        JPanel top = new JPanel(new BorderLayout(10, 0));
+        top.setOpaque(false);
+        JPanel left = new JPanel(new BorderLayout(10, 0));
+        left.setOpaque(false);
+        JLabel name = new JLabel("FTP");
+        name.setFont(Ui.sansBold(14));
+        name.setForeground(Ui.TEXT);
+        left.add(name, BorderLayout.WEST);
+        JPanel portBox = new JPanel(new BorderLayout(6, 0));
+        portBox.setOpaque(false);
+        JLabel cap = new JLabel("端口");
+        cap.setFont(Ui.sans(12));
+        cap.setForeground(Ui.SUB);
+        portBox.add(cap, BorderLayout.WEST);
+        ftpPortField.setPreferredSize(new Dimension(90, 36));
+        portBox.add(ftpPortField, BorderLayout.CENTER);
+        left.add(portBox, BorderLayout.CENTER);
+        top.add(left, BorderLayout.WEST);
+
+        JPanel right = new JPanel(new BorderLayout(10, 0));
+        right.setOpaque(false);
+        ftpStatus.setFont(Ui.sans(12));
+        ftpStatus.setForeground(Ui.FAINT);
+        right.add(ftpStatus, BorderLayout.CENTER);
+        ftpToggle.height(36).padX(18);
+        right.add(ftpToggle, BorderLayout.EAST);
+        top.add(right, BorderLayout.EAST);
+        card.add(top, BorderLayout.NORTH);
+
+        // 下行：账号 / 密码（留空用户名即匿名）
+        JPanel auth = new JPanel(new BorderLayout(8, 0));
+        auth.setOpaque(false);
+        JPanel userBox = new JPanel(new BorderLayout(6, 0));
+        userBox.setOpaque(false);
+        JLabel uCap = new JLabel("用户名");
+        uCap.setFont(Ui.sans(12));
+        uCap.setForeground(Ui.SUB);
+        userBox.add(uCap, BorderLayout.WEST);
+        ftpUserField.setPreferredSize(new Dimension(150, 36));
+        userBox.add(ftpUserField, BorderLayout.CENTER);
+        auth.add(userBox, BorderLayout.WEST);
+
+        JPanel passBox = new JPanel(new BorderLayout(6, 0));
+        passBox.setOpaque(false);
+        JLabel pCap = new JLabel("密码");
+        pCap.setFont(Ui.sans(12));
+        pCap.setForeground(Ui.SUB);
+        passBox.add(pCap, BorderLayout.WEST);
+        ftpPassField.setPreferredSize(new Dimension(160, 36));
+        passBox.add(ftpPassField, BorderLayout.CENTER);
+        auth.add(passBox, BorderLayout.CENTER);
+        card.add(auth, BorderLayout.CENTER);
+        return card;
     }
 
     private JPanel serverCard(String kind, Field portField, JLabel status, Btn toggle, boolean isFtp) {
@@ -121,6 +187,7 @@ public class ServerDialog extends Sheet {
             servers.stopFtp();
         } else {
             persistPorts();
+            servers.setFtpAuth(ftpUserField.getText(), new String(ftpPassField.getPassword()));
             try {
                 servers.startFtp();
             } catch (Throwable t) {
@@ -163,6 +230,10 @@ public class ServerDialog extends Sheet {
         ftpToggle.setText(f ? "停止" : "启动");
         ftpToggle.setVariant(f ? Btn.Variant.SOFT : Btn.Variant.PRIMARY);
         ftpPortField.setEnabled(!f);
+        ftpUserField.setText(servers.ftpUser());
+        ftpPassField.setText(servers.ftpPass());
+        ftpUserField.setEnabled(!f);
+        ftpPassField.setEnabled(!f);
 
         boolean t = servers.tftpRunning();
         tftpStatus.setText(servers.tftpStatus());

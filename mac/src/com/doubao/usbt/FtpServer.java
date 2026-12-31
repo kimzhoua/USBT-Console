@@ -24,14 +24,25 @@ public class FtpServer {
 
     private final File root;
     private final int port;
+    private final String user;
+    private final String pass;
     private ServerSocket server;
     private volatile boolean running;
     private Thread mainThread;
 
     public FtpServer(File root, int port) {
+        this(root, port, "", "");
+    }
+
+    public FtpServer(File root, int port, String user, String pass) {
         this.root = root;
         this.port = port;
+        this.user = user == null ? "" : user;
+        this.pass = pass == null ? "" : pass;
     }
+
+    /** 配了用户名就开启账号密码认证；留空则仍是匿名。 */
+    private boolean authEnabled() { return !user.isEmpty(); }
 
     public boolean isRunning() { return running; }
 
@@ -74,6 +85,8 @@ public class FtpServer {
         private String cwd = "";
         private ServerSocket passive;
         private boolean binary = true;
+        private boolean loggedIn;
+        private String pendingUser;
 
         Control(Socket s) { this.sock = s; }
 
@@ -81,7 +94,8 @@ public class FtpServer {
             try {
                 in = new BufferedReader(new InputStreamReader(sock.getInputStream(), StandardCharsets.ISO_8859_1));
                 out = new PrintWriter(sock.getOutputStream(), true);
-                reply(220, "USBT Console FTP 服务器（匿名）");
+                loggedIn = !authEnabled();
+                reply(220, "USBT Console FTP 服务器" + (authEnabled() ? "" : "（匿名）"));
                 String line;
                 while (running && (line = in.readLine()) != null) {
                     if (line.isEmpty()) continue;
@@ -128,12 +142,30 @@ public class FtpServer {
         }
 
         private void handle(String cmd, String arg) throws Exception {
+            // 登录前后都允许的控制命令：处理完直接返回，不再进入业务分发
             switch (cmd) {
-                case "USER": reply(331, "用户名可任意，匿名登录"); break;
-                case "PASS": reply(230, "已登录"); break;
-                case "SYST": reply(215, "UNIX"); break;
-                case "FEAT": reply(211, "Features"); break;
-                case "NOOP": reply(200, "OK"); break;
+                case "USER":
+                    if (!authEnabled()) reply(331, "用户名可任意，匿名登录");
+                    else { pendingUser = arg; reply(331, "请输入密码"); }
+                    return;
+                case "PASS":
+                    if (!authEnabled()) { loggedIn = true; reply(230, "已登录"); }
+                    else if (pendingUser != null && pendingUser.equals(user)
+                            && pass.equals(arg == null ? "" : arg)) {
+                        loggedIn = true; reply(230, "登录成功");
+                    } else {
+                        loggedIn = false; reply(530, "用户名或密码错误");
+                    }
+                    return;
+                case "SYST": reply(215, "UNIX"); return;
+                case "FEAT": reply(211, "Features"); return;
+                case "NOOP": reply(200, "OK"); return;
+                case "OPTS": reply(200, "OK"); return;
+                case "QUIT": reply(221, "再见"); return;
+            }
+            // 其余业务命令必须先登录
+            if (authEnabled() && !loggedIn) { reply(530, "请先登录"); return; }
+            switch (cmd) {
                 case "PWD": reply(257, "\"/" + cwd + "\" is current directory"); break;
                 case "CWD": {
                     File f = safeFile(arg);
@@ -159,7 +191,6 @@ public class FtpServer {
                     break;
                 }
                 case "PORT": reply(200, "被动模式即可"); break;
-                case "QUIT": reply(221, "再见"); break;
                 default: reply(202, "未实现的命令 " + cmd);
             }
         }

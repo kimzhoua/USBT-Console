@@ -12,6 +12,8 @@ public final class ServerManager {
     private File root;
     private int ftpPort;
     private int tftpPort;
+    private String ftpUser;
+    private String ftpPass;
     private FtpServer ftp;
     private TftpServer tftp;
 
@@ -19,6 +21,8 @@ public final class ServerManager {
         root = new File(Prefs.getString("serverDir", defaultRoot().getPath()));
         ftpPort = Prefs.getInt("ftpPort", 21);
         tftpPort = Prefs.getInt("tftpPort", 69);
+        ftpUser = Prefs.getString("ftpUser", "");
+        ftpPass = Prefs.getString("ftpPass", "");
     }
 
     private static File defaultRoot() {
@@ -31,6 +35,8 @@ public final class ServerManager {
     public File root() { return root; }
     public int ftpPort() { return ftpPort; }
     public int tftpPort() { return tftpPort; }
+    public String ftpUser() { return ftpUser; }
+    public String ftpPass() { return ftpPass; }
     public boolean ftpRunning() { return ftp != null && ftp.isRunning(); }
     public boolean tftpRunning() { return tftp != null && tftp.isRunning(); }
 
@@ -46,9 +52,16 @@ public final class ServerManager {
         Prefs.setInt("tftpPort", tftp);
     }
 
+    public void setFtpAuth(String user, String pass) {
+        ftpUser = user == null ? "" : user.trim();
+        ftpPass = pass == null ? "" : pass;
+        Prefs.set("ftpUser", ftpUser);
+        Prefs.set("ftpPass", ftpPass);
+    }
+
     public void startFtp() throws Exception {
         if (ftpRunning()) return;
-        ftp = new FtpServer(root, ftpPort);
+        ftp = new FtpServer(root, ftpPort, ftpUser, ftpPass);
         ftp.start();
     }
 
