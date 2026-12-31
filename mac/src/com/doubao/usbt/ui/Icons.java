@@ -9,7 +9,7 @@ public final class Icons {
     public enum Kind {
         REFRESH, BT, BOLT, USER, DOC, SLIDERS, CHEVRON, SEND, TERM,
         PLUS, TRASH, PLAY, STOP, SEARCH, INFO, CHECK, X, COPY, POWER, DOT, SUN, EYE, EYE_OFF, HIST,
-        PASTE, SELECT, CLEAR, FOLDER, CHEVRON_UP, SERVER, SERIAL, GLOBE
+        PASTE, SELECT, CLEAR, FOLDER, CHEVRON_UP, SERVER, SERIAL, GLOBE, ENTER, BACK
     }
 
     private Icons() {}
@@ -25,6 +25,34 @@ public final class Icons {
         g.setStroke(new BasicStroke(1.9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
 
         switch (k) {
+            case ENTER: {
+                // ↵：右边竖直下来，拐向左边，箭头朝左
+                Path2D p = new Path2D.Double();
+                p.moveTo(18.8, 5.2);
+                p.lineTo(18.8, 10.4);
+                p.quadTo(18.8, 13.4, 15.8, 13.4);
+                p.lineTo(7.4, 13.4);
+                g.draw(p);
+                Path2D head = new Path2D.Double();
+                head.moveTo(10.4, 10.4);
+                head.lineTo(7.4, 13.4);
+                head.lineTo(10.4, 16.4);
+                g.draw(head);
+                break;
+            }
+            case BACK: {
+                Path2D p = new Path2D.Double();
+                p.moveTo(8.8, 5.0);
+                p.lineTo(20.6, 5.0);
+                p.lineTo(20.6, 19.0);
+                p.lineTo(8.8, 19.0);
+                p.lineTo(3.0, 12.0);
+                p.closePath();
+                g.draw(p);
+                g.draw(new Line2D.Double(11.9, 9.4, 16.5, 14.6));
+                g.draw(new Line2D.Double(16.5, 9.4, 11.9, 14.6));
+                break;
+            }
             case SUN: {
                 g.draw(new Ellipse2D.Double(8.2, 8.2, 7.6, 7.6));
                 for (int i = 0; i < 8; i++) {

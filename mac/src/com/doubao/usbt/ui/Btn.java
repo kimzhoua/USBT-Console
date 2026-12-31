@@ -19,10 +19,11 @@ public class Btn extends JComponent {
     private String text;
     private Icons.Kind icon;
     private Variant variant;
-    private int height = 34;
-    private int radius = 9;
-    private int padX = 14;
-    private boolean hover, pressed, active;
+    protected int height = 34;
+    protected int radius = 9;
+    protected int padX = 14;
+    // 子类（如 KeyCap）需要按状态自绘，故用 protected
+    protected boolean hover, pressed, active;
     private boolean bold, monoFont;
     private final List<ActionListener> listeners = new ArrayList<>();
 
