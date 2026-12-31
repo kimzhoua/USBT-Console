@@ -15,7 +15,7 @@ public class SettingsDialog extends Sheet {
     private Drop<String> crcDrop;
     private int font;
     private JLabel fontValue;
-    private Switch ownSw, moreSw, logSw, promptSw, keysSw, tsSw;
+    private Switch ownSw, moreSw, logSw, promptSw, keysSw, tsSw, connBarSw;
     private Drop<String> viewDrop;
 
     public SettingsDialog(Main main) {
@@ -79,11 +79,14 @@ public class SettingsDialog extends Sheet {
         Card behave = new Card();
         behave.setLayout(new BoxLayout(behave, BoxLayout.Y_AXIS));
         ownSw = new Switch(main.own());
+        connBarSw = new Switch(main.showConnBar());
         logSw = new Switch(main.autoLog());
         promptSw = new Switch(main.promptNoConn());
         keysSw = new Switch(!main.keysHidden());
         tsSw = new Switch(main.timestamps());
         moreSw = new Switch(main.cleanMore());
+        behave.add(row("显示连接工具栏", "顶部端口、速率、连接、BLE 设备那一排，关掉后终端区域更大", connBarSw));
+        behave.add(line());
         behave.add(row("接管本行（本地回显）", "发送的命令在终端里显示一行，便于对照设备回显", ownSw));
         behave.add(line());
         behave.add(row("按空格收掉分页提示", "H3C 的 ---- More ---- 在按空格翻页时从屏幕上抹掉；关掉则原样留着", moreSw));
@@ -195,6 +198,7 @@ public class SettingsDialog extends Sheet {
         Prefs.setInt("crc", Math.max(0, crcDrop.getSelectedIndex()));
         Prefs.setInt("font", font);
         Prefs.setBool("own", ownSw.isSelected());
+        Prefs.setBool("showConnBar", connBarSw.isSelected());
         Prefs.setBool("moreClean", moreSw.isSelected());
         Prefs.setBool("autolog", logSw.isSelected());
         Prefs.setBool("promptNoConn", promptSw.isSelected());

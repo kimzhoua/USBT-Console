@@ -38,6 +38,8 @@ public class Main extends JFrame {
     private static final String USB_HIST_SEP = "\u0001";
     private Drop<String> baudDrop;
     private Btn connectBtn;
+    /** 顶部连接工具栏（端口 / 速率 / 连接 / BLE），可在设置里隐藏。 */
+    private Card connBar;
     private Btn ctrlBtn;
     private Pill pill;
     private JLabel deviceLabel;
@@ -201,62 +203,63 @@ public class Main extends JFrame {
         row.add(right, BorderLayout.EAST);
         header.add(row, BorderLayout.NORTH);
 
-        Card conn = new Card(new GridBagLayout()).radius(11);
-        conn.setBorder(new EmptyBorder(8, 12, 8, 12));
+        connBar = new Card(new GridBagLayout()).radius(11);
+        connBar.setBorder(new EmptyBorder(8, 12, 8, 12));
         GridBagConstraints c = new GridBagConstraints();
         c.gridy = 0;
         c.insets = new Insets(0, 0, 0, 8);
         c.anchor = GridBagConstraints.WEST;
 
-        conn.add(caption("端口"), c);
+        connBar.add(caption("端口"), c);
         portDrop = new Drop<String>("没有发现串口");
         portDrop.height(34);
         portDrop.width(300);
         portDrop.onChange(v -> Prefs.set("usbPort", v == null ? "" : v));
         c.fill = GridBagConstraints.HORIZONTAL;
         c.weightx = 0;
-        conn.add(portDrop, c);
+        connBar.add(portDrop, c);
 
         c.fill = GridBagConstraints.NONE;
-        conn.add(caption("速率"), c);
+        connBar.add(caption("速率"), c);
         baudDrop = new Drop<String>("115200").height(34);
         baudDrop.setPreferredSize(new Dimension(112, 34));
         baudDrop.setItems(Arrays.asList(BAUDS));
         baudDrop.setSelected(Prefs.getString("usbBaud", "115200"));
         baudDrop.onChange(v -> Prefs.set("usbBaud", v));
-        conn.add(baudDrop, c);
+        connBar.add(baudDrop, c);
 
         Btn refresh = new Btn("", Icons.Kind.REFRESH, Btn.Variant.GHOST).height(34);
         refresh.padX(9);
         refresh.setToolTipText("刷新串口列表");
         refresh.addActionListener(e -> refreshPorts());
-        conn.add(refresh, c);
+        connBar.add(refresh, c);
 
         histBtn = new Btn("", Icons.Kind.HIST, Btn.Variant.GHOST).height(34);
         histBtn.padX(9);
         histBtn.setToolTipText("串口连接历史");
         histBtn.addActionListener(e -> showUsbHistory());
-        conn.add(histBtn, c);
+        connBar.add(histBtn, c);
 
         connectBtn = new Btn("连接", Icons.Kind.POWER, Btn.Variant.PRIMARY).height(34).bold();
         connectBtn.padX(16);
         connectBtn.addActionListener(e -> onConnectToggle());
-        conn.add(connectBtn, c);
+        connBar.add(connectBtn, c);
 
         // USB 那三样（速率 / 刷新 / 连接）跟着端口走，右边只留 BLE 设备
         JPanel glue = new JPanel();
         glue.setOpaque(false);
         c.fill = GridBagConstraints.HORIZONTAL;
         c.weightx = 1;
-        conn.add(glue, c);
+        connBar.add(glue, c);
         c.weightx = 0;
         c.fill = GridBagConstraints.NONE;
 
         Btn ble = new Btn("BLE 设备", Icons.Kind.BT, Btn.Variant.GHOST).height(34);
         ble.addActionListener(e -> openBle());
-        conn.add(ble, c);
+        connBar.add(ble, c);
 
-        header.add(conn, BorderLayout.CENTER);
+        header.add(connBar, BorderLayout.CENTER);
+        connBar.setVisible(showConnBar());
         return header;
     }
 
@@ -871,6 +874,10 @@ public class Main extends JFrame {
     public void applySettings() {
         rxText.reset(charset());
         term.setForeground(Ui.TERM_FG);
+        if (connBar != null) {
+            connBar.setVisible(showConnBar());
+            connBar.getParent().revalidate();
+        }
         if (keysHidden() != lastKeysHidden) {
             rebuildUi();
             return;
@@ -1934,6 +1941,8 @@ public class Main extends JFrame {
 
     /** 设置里关掉「显示底部工具栏」后，那排软按键就不建出来。 */
     public boolean keysHidden() { return Prefs.getBoolean("hideKeys", false); }
+    /** 设置里关掉「显示连接工具栏」后，顶部端口 / 速率 / 连接 / BLE 那排隐藏。 */
+    public boolean showConnBar() { return Prefs.getBoolean("showConnBar", true); }
     public int fontSize() { return Prefs.getInt("font", 13); }
 
     /** 每行前面加 [HH:mm:ss] */
