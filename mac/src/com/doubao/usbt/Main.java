@@ -702,7 +702,7 @@ public class Main extends JFrame {
     }
 
     private void openNet() {
-        new NetConnectDialog(this, this::connectNet).setVisible(true);
+        new NetConnectDialog(this, sessions, this::connectNet).setVisible(true);
     }
 
     private void openServers() {

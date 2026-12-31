@@ -15,8 +15,12 @@ public class NetConnectDialog extends Sheet {
         void connect(Session session);
     }
 
+    private static final String ROOT_LABEL = "（根目录）";
+
+    private final SessionStore store;
     private final OnConnect onConnect;
     private final Drop<String> typeDrop;
+    private final Drop<String> folderDrop;
     private final Field nameField;
     private final Field hostField;
     private final Field portField;
@@ -26,8 +30,9 @@ public class NetConnectDialog extends Sheet {
     private final PassField keyPassField;
     private JPanel sshRows;
 
-    public NetConnectDialog(Window owner, OnConnect onConnect) {
-        super(owner, "新建网络连接", "SSH 或 Telnet，连入后在终端里操作设备", 520, 600);
+    public NetConnectDialog(Window owner, SessionStore store, OnConnect onConnect) {
+        super(owner, "新建网络连接", "SSH 或 Telnet，连入后在终端里操作设备", 520, 620);
+        this.store = store;
         this.onConnect = onConnect;
 
         JPanel form = new JPanel();
@@ -47,6 +52,20 @@ public class NetConnectDialog extends Sheet {
         form.add(full(sectionLabel("名称（可选）")));
         nameField = new Field("留空用 主机:端口", Ui.sans(13), 36);
         form.add(full(nameField));
+        form.add(Box.createVerticalStrut(12));
+
+        // 文件夹：选保存到哪个分组，旁边可直接新建文件夹
+        JPanel folderInner = new JPanel(new BorderLayout(8, 0));
+        folderInner.setOpaque(false);
+        folderDrop = new Drop<>(ROOT_LABEL);
+        folderDrop.height(36);
+        reloadFolders("");
+        folderInner.add(folderDrop, BorderLayout.CENTER);
+        Btn addFolder = new Btn("", Icons.Kind.PLUS, Btn.Variant.GHOST).height(36).padX(10);
+        addFolder.setToolTipText("新建文件夹");
+        addFolder.addActionListener(e -> newFolder());
+        folderInner.add(addFolder, BorderLayout.EAST);
+        form.add(full(row("文件夹", folderInner)));
         form.add(Box.createVerticalStrut(12));
 
         form.add(full(sectionLabel("主机")));
@@ -125,6 +144,26 @@ public class NetConnectDialog extends Sheet {
         if (f != null) keyField.setText(f.getPath());
     }
 
+    private static String labelOf(String folder) { return folder == null || folder.isEmpty() ? ROOT_LABEL : folder; }
+    private static String folderOf(String label) { return ROOT_LABEL.equals(label) ? "" : label; }
+
+    private void reloadFolders(String selectFolder) {
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        labels.add(ROOT_LABEL);
+        labels.addAll(store.folders());
+        folderDrop.setItems(labels);
+        folderDrop.setSelected(labelOf(selectFolder));
+    }
+
+    private void newFolder() {
+        String name = PromptDialog.show(this, "新建文件夹", "文件夹名称", "");
+        if (name == null) return;
+        name = name.trim();
+        if (name.isEmpty()) return;
+        if (!store.folders().contains(name)) store.addFolder(name);
+        reloadFolders(name);
+    }
+
     private void connect() {
         String host = hostField.getText().trim();
         if (host.isEmpty()) {
@@ -134,6 +173,7 @@ public class NetConnectDialog extends Sheet {
         boolean ssh = "SSH".equals(typeDrop.getSelected());
         Session s = new Session(ssh ? Session.SSH : Session.TELNET);
         s.name = nameField.getText().trim();
+        s.folder = folderOf(folderDrop.getSelected());
         s.host = host;
         s.netPort = portField.getText().trim().isEmpty() ? (ssh ? "22" : "23") : portField.getText().trim();
         if (ssh) {
