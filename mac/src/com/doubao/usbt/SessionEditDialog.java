@@ -14,9 +14,13 @@ public class SessionEditDialog extends Sheet {
     private static final String[] TYPES = {"串口", "SSH", "Telnet"};
     private static final String[] BAUDS = {"9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600"};
 
+    private static final String ROOT_LABEL = "（根目录）";
+
+    private final SessionStore store;
     private Session result;
 
     private final Field nameField;
+    private final Drop<String> folderDrop;
     private final Drop<String> typeDrop;
     private final JPanel serialRows;
     private final JPanel netRows;
@@ -30,8 +34,9 @@ public class SessionEditDialog extends Sheet {
     private final Field keyField;
     private final PassField keyPassField;
 
-    private SessionEditDialog(Window owner, Session src) {
-        super(owner, src.id.isEmpty() ? "新建会话" : "会话属性", "保存后出现在左侧会话列表，双击即可连接", 520, 640, true);
+    private SessionEditDialog(Window owner, SessionStore store, Session src) {
+        super(owner, src.id.isEmpty() ? "新建会话" : "会话属性", "保存后出现在左侧会话列表，双击即可连接", 520, 660, true);
+        this.store = store;
         Session s = src == null ? new Session(Session.SERIAL) : src.copy();
         this.result = s;
 
@@ -44,6 +49,20 @@ public class SessionEditDialog extends Sheet {
         nameField = new Field("留空用 主机/端口 描述", Ui.sans(13), 36);
         nameField.setText(s.name);
         form.add(full(nameField));
+        form.add(Box.createVerticalStrut(12));
+
+        // 文件夹：选保存到哪个分组，旁边可直接新建文件夹
+        JPanel folderInner = new JPanel(new BorderLayout(8, 0));
+        folderInner.setOpaque(false);
+        folderDrop = new Drop<>(ROOT_LABEL);
+        folderDrop.height(36);
+        reloadFolders(s.folder);
+        folderInner.add(folderDrop, BorderLayout.CENTER);
+        Btn addFolder = new Btn("", Icons.Kind.PLUS, Btn.Variant.GHOST).height(36).padX(10);
+        addFolder.setToolTipText("新建文件夹");
+        addFolder.addActionListener(e -> newFolder());
+        folderInner.add(addFolder, BorderLayout.EAST);
+        form.add(full(row("文件夹", folderInner)));
         form.add(Box.createVerticalStrut(12));
 
         form.add(full(sectionLabel("类型")));
@@ -163,6 +182,26 @@ public class SessionEditDialog extends Sheet {
         netRows.setVisible(!serial);
     }
 
+    private static String labelOf(String folder) { return folder == null || folder.isEmpty() ? ROOT_LABEL : folder; }
+    private static String folderOf(String label) { return ROOT_LABEL.equals(label) ? "" : label; }
+
+    private void reloadFolders(String selectFolder) {
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        labels.add(ROOT_LABEL);
+        labels.addAll(store.folders());
+        folderDrop.setItems(labels);
+        folderDrop.setSelected(labelOf(selectFolder));
+    }
+
+    private void newFolder() {
+        String name = PromptDialog.show(this, "新建文件夹", "文件夹名称", "");
+        if (name == null) return;
+        name = name.trim();
+        if (name.isEmpty()) return;
+        if (!store.folders().contains(name)) store.addFolder(name);
+        reloadFolders(name);
+    }
+
     private void save() {
         String t = typeDrop.getSelected();
         if ("串口".equals(t)) {
@@ -187,6 +226,7 @@ public class SessionEditDialog extends Sheet {
             if (result.host.isEmpty()) { Toast.show(this, "先填主机地址"); return; }
         }
         result.name = nameField.getText().trim();
+        result.folder = folderOf(folderDrop.getSelected());
         dispose();
     }
 
@@ -197,8 +237,8 @@ public class SessionEditDialog extends Sheet {
     }
 
     /** 打开编辑框；保存返回编辑后的档案，取消返回 null。 */
-    public static Session show(Window owner, Session src) {
-        SessionEditDialog d = new SessionEditDialog(owner, src);
+    public static Session show(Window owner, SessionStore store, Session src) {
+        SessionEditDialog d = new SessionEditDialog(owner, store, src);
         d.setVisible(true);
         return d.result;
     }

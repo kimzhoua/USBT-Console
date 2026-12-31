@@ -733,7 +733,7 @@ public class Main extends JFrame {
 
     /** 右键「属性」：编辑档案，保存后写回列表。 */
     public void editSession(Session s) {
-        Session edited = SessionEditDialog.show(this, s);
+        Session edited = SessionEditDialog.show(this, sessions, s);
         if (edited != null) {
             sessions.upsert(edited);
             if (sidebar != null) sidebar.refresh();
@@ -765,7 +765,7 @@ public class Main extends JFrame {
     }
 
     private void newSerialProfile() {
-        Session s = SessionEditDialog.show(this, new Session(Session.SERIAL));
+        Session s = SessionEditDialog.show(this, sessions, new Session(Session.SERIAL));
         if (s != null) {
             sessions.upsert(s);
             if (sidebar != null) sidebar.refresh();
