@@ -489,27 +489,18 @@ public class BleDialog extends Sheet {
     private void connectPeripheral(Peripheral p) {
         try {
             if (main.connected()) main.detachLink();
-            Link.Listener listener = new Link.Listener() {
-                @Override
-                public void onData(byte[] data) {
-                    main.onRx(data);
-                }
-
-                @Override
-                public void onState(String state, String detail) {
-                    main.onLinkState(state, detail);
-                }
-            };
-            BleLink link = new BleLink(p, listener);
-            link.connect();
-            remember(keyOf(p), nameOf(p).isEmpty() ? keyOf(p) : nameOf(p));
             // 把这台 BLE 设备也存进左侧会话列表（按地址去重）
             Session bs = new Session(Session.BLE);
             bs.port = keyOf(p);
             bs.name = nameOf(p);
+            LiveSession ls = main.newLiveSession(bs);
+            Link.Listener listener = main.linkListener(ls);
+            BleLink link = new BleLink(p, listener);
+            link.connect();
+            remember(keyOf(p), nameOf(p).isEmpty() ? keyOf(p) : nameOf(p));
             main.persistActive(bs);
             // 先进终端页继续等连接：链路在后台握手，状态由 onLinkState 翻成就绪 / 失败
-            main.attachPending(link, link.name());
+            main.attachPending(ls, link, link.name(), bs);
             dispose();
         } catch (Throwable t) {
             main.logCrash("连接 BLE 设备", t);

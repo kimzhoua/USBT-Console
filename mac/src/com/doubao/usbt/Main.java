@@ -51,6 +51,8 @@ public class Main extends JFrame {
     private TerminalView termView;
     /** 中心区标签页：一个在线会话一个标签。 */
     private JTabbedPane tabs;
+    /** 无在线会话时的占位终端页。 */
+    private TerminalView homeView;
     private boolean globalKeys;
     private SessionSidebar sidebar;
     private Chip encChip, eolChip, crcChip, byteChip;
@@ -329,10 +331,10 @@ public class Main extends JFrame {
 
         tabs = new JTabbedPane(JTabbedPane.TOP);
         tabs.setOpaque(false);
-        TerminalView placeholder = new TerminalView(fontSize());
-        bindView(placeholder);
-        installTermInput(placeholder);
-        tabs.addTab("主终端", placeholder);
+        homeView = new TerminalView(fontSize());
+        bindView(homeView);
+        installTermInput(homeView);
+        tabs.addTab("主终端", homeView);
         tabs.addChangeListener(e -> onTabSelected());
         card.add(tabs, BorderLayout.CENTER);
 
@@ -551,8 +553,9 @@ public class Main extends JFrame {
             Session ss = new Session(Session.SERIAL);
             ss.port = port;
             ss.baud = String.valueOf(baud);
-            SerialLink sl = new SerialLink(port, baud, 0, linkListener());
-            attachLink(sl, port + " @" + baud, ss, false);
+            LiveSession ls = new LiveSession(ss);
+            SerialLink sl = new SerialLink(port, baud, 0, linkListener(ls));
+            attachLink(ls, sl, port + " @" + baud, false);
             persistActive(ss);
             usbHistAdd(port);
         } catch (Throwable t) {
@@ -562,41 +565,46 @@ public class Main extends JFrame {
         }
     }
 
-    private Link.Listener linkListener() {
+    public LiveSession newLiveSession(Session s) {
+        return new LiveSession(s);
+    }
+
+    public Link.Listener linkListener(LiveSession ls) {
         return new Link.Listener() {
             @Override
             public void onData(byte[] data) {
-                Main.this.onRx(data);
+                Main.this.onRx(ls, data);
             }
 
             @Override
             public void onState(String state, String detail) {
-                Main.this.onLinkState(state, detail);
+                Main.this.onLinkState(ls, state, detail);
             }
         };
     }
 
-    /** 后台起一条 SSH / Telnet 链路，连上后挂到当前终端。 */
+    /** 后台起一条 SSH / Telnet 链路，连上后挂到对应标签。 */
     private void connectNet(Session s) {
         persistActive(s);
+        LiveSession ls = new LiveSession(s);
         new Thread(() -> {
             try {
                 final Link netLink;
                 final String name;
                 if (Session.SSH.equals(s.type)) {
                     int p = parseInt(s.netPort, 22);
-                    SshLink l = new SshLink(s.host, p, s.user, s.pass, s.keyPath, s.keyPass, linkListener());
+                    SshLink l = new SshLink(s.host, p, s.user, s.pass, s.keyPath, s.keyPass, linkListener(ls));
                     l.connect(8000);
                     netLink = l;
                     name = l.describe();
                 } else {
                     int p = parseInt(s.netPort, 23);
-                    TelnetLink l = new TelnetLink(s.host, p, linkListener());
+                    TelnetLink l = new TelnetLink(s.host, p, linkListener(ls));
                     l.connect();
                     netLink = l;
                     name = l.describe();
                 }
-                SwingUtilities.invokeLater(() -> attachPending(netLink, name, s));
+                SwingUtilities.invokeLater(() -> attachPending(ls, netLink, name, s));
             } catch (Throwable t) {
                 logCrash("网络连接 " + s.describe(), t);
                 SwingUtilities.invokeLater(() ->
@@ -619,9 +627,14 @@ public class Main extends JFrame {
 
     // ================= 会话档案（左侧列表） =================
 
-    /** 双击 / 右键「连接」：按档案类型起对应链路。 */
+    /** 双击 / 右键「连接」：按档案类型起对应链路；已在线则切到它的标签。 */
     public void connectProfile(Session s) {
         if (s == null) return;
+        LiveSession old = findLive(s);
+        if (old != null) {
+            tabs.setSelectedComponent(old.view);
+            return;
+        }
         if (Session.SERIAL.equals(s.type)) {
             if (portDrop != null) {
                 portDrop.setSelected(s.port);
@@ -707,6 +720,11 @@ public class Main extends JFrame {
         attachLink(l, name, profile, true);
     }
 
+    /** 网络链路：复用已带监听器的会话对象，握手占位。 */
+    public void attachPending(LiveSession ls, Link l, String name, Session profile) {
+        attachLink(ls, l, name, true);
+    }
+
     private void attachLink(Link l, String name, boolean pending) {
         LiveSession ls = new LiveSession(new Session(guessType(l)));
         attachLink(ls, l, name, pending);
@@ -730,6 +748,7 @@ public class Main extends JFrame {
         ls.view.lineStart = true;
         live.add(ls);
         addSessionTab(ls);
+        if (tabs.indexOfComponent(homeView) >= 0) tabs.remove(homeView);
 
         active = ls;
         link = l;
@@ -759,6 +778,13 @@ public class Main extends JFrame {
         detachSession(active);
     }
 
+    /** 在线表里按身份找已有会话；找不到返回 null。 */
+    private LiveSession findLive(Session s) {
+        if (s == null) return null;
+        for (LiveSession x : live) if (sameIdentity(x.profile, s)) return x;
+        return null;
+    }
+
     private static boolean sameIdentity(Session a, Session b) {
         if (a == null || b == null) return false;
         if (!a.type.equals(b.type)) return false;
@@ -778,11 +804,36 @@ public class Main extends JFrame {
     private void addSessionTab(LiveSession ls) {
         String title = ls.displayName == null || ls.displayName.isEmpty() ? ls.profile.title() : ls.displayName;
         tabs.addTab(title, ls.view);
+        int idx = tabs.getTabCount() - 1;
+        tabs.setTabComponentAt(idx, tabComponent(ls));
         tabs.setSelectedComponent(ls.view);
+    }
+
+    /** 标签标题 + 关闭按钮：点关闭即断开该会话并摘标签。 */
+    private JComponent tabComponent(LiveSession ls) {
+        JPanel p = new JPanel(new BorderLayout(6, 0));
+        p.setOpaque(false);
+        String title = ls.displayName == null || ls.displayName.isEmpty() ? ls.profile.title() : ls.displayName;
+        JLabel label = new JLabel(title);
+        label.setFont(Ui.sans(12));
+        label.setForeground(Ui.TEXT);
+        p.add(label, BorderLayout.WEST);
+        Btn close = new Btn("", Icons.Kind.X, Btn.Variant.QUIET).height(22).padX(6);
+        close.setToolTipText("断开并关闭标签");
+        close.addActionListener(e -> detachSession(ls));
+        p.add(close, BorderLayout.EAST);
+        return p;
     }
 
     private void removeSessionTab(LiveSession ls) {
         if (ls.view != null) tabs.remove(ls.view);
+    }
+
+    /** 全部断开后恢复占位终端页。 */
+    private void showHomeTab() {
+        if (homeView == null) return;
+        if (tabs.indexOfComponent(homeView) < 0) tabs.addTab("主终端", homeView);
+        tabs.setSelectedComponent(homeView);
     }
 
     private static String guessType(Link l) {
@@ -813,7 +864,7 @@ public class Main extends JFrame {
             link = null;
             LiveSession next = live.isEmpty() ? null : live.get(live.size() - 1);
             if (next != null) tabs.setSelectedComponent(next.view);
-            else if (tabs.getTabCount() > 0) tabs.setSelectedIndex(0);
+            else showHomeTab();
             onTabSelected();
         }
         logs.stopAuto();
@@ -845,54 +896,57 @@ public class Main extends JFrame {
         updateHint();
     }
 
-    void onLinkState(String state, String detail) {
+    void onLinkState(LiveSession ls, String state, String detail) {
         SwingUtilities.invokeLater(() -> {
+            if (ls == null) return;
+            boolean isActive = ls == active;
             if ("connected".equals(state)) {
-                setStatus("已连接", Ui.OK, true);
-                deviceLabel.setText(detail == null || detail.isEmpty() ? "已连接" : detail);
-                deviceLabel.setForeground(Ui.TEXT);
-                connectBtn.setText("断开");
-                connectBtn.setVariant(Btn.Variant.SOFT);
+                ls.connecting = false;
+                if (isActive) {
+                    setStatus("已连接", Ui.OK, true);
+                    deviceLabel.setText(detail == null || detail.isEmpty() ? "已连接" : detail);
+                    deviceLabel.setForeground(Ui.TEXT);
+                    connectBtn.setText("断开");
+                    connectBtn.setVariant(Btn.Variant.SOFT);
+                } else {
+                    updateTabTitle(ls);
+                }
             } else if ("connecting".equals(state)) {
-                // BLE 还在握手：终端页保持「连接中…」，不把链路判成已连接
-                setStatus("连接中…", Ui.WARN, true);
-                if (detail != null && !detail.isEmpty()) deviceLabel.setText(detail);
-                deviceLabel.setForeground(Ui.TEXT);
-                connectBtn.setText("断开");
-                connectBtn.setVariant(Btn.Variant.SOFT);
+                ls.connecting = true;
+                if (isActive) {
+                    // BLE 还在握手：终端页保持「连接中…」，不把链路判成已连接
+                    setStatus("连接中…", Ui.WARN, true);
+                    if (detail != null && !detail.isEmpty()) deviceLabel.setText(detail);
+                    deviceLabel.setForeground(Ui.TEXT);
+                    connectBtn.setText("断开");
+                    connectBtn.setVariant(Btn.Variant.SOFT);
+                }
             } else if ("released".equals(state)) {
-                setStatus("未连接", Ui.FAINT, false);
-                deviceLabel.setText("未选择设备");
-                deviceLabel.setForeground(Ui.SUB);
-                connectBtn.setText("连接");
-                connectBtn.setVariant(Btn.Variant.PRIMARY);
-                link = null;
-                logs.stopAuto();
-                stopRecording(true);
-                if (detail != null && !detail.isEmpty()) {
+                detachSession(ls);
+                if (detail != null && !detail.isEmpty()) Toast.show(Main.this, detail);
+                return;
+            } else if ("error".equals(state)) {
+                detachSession(ls);
+                if (isActive) {
+                    setStatus("连接失败", Ui.DANGER, false);
+                    deviceLabel.setText(detail == null || detail.isEmpty() ? "未选择设备" : detail);
+                    deviceLabel.setForeground(Ui.DANGER);
+                } else if (detail != null && !detail.isEmpty()) {
                     Toast.show(Main.this, detail);
                 }
-            } else if ("error".equals(state)) {
-                setStatus("连接失败", Ui.DANGER, false);
-                deviceLabel.setText(detail == null || detail.isEmpty() ? "未选择设备" : detail);
-                deviceLabel.setForeground(Ui.DANGER);
-                connectBtn.setText("连接");
-                connectBtn.setVariant(Btn.Variant.PRIMARY);
-                link = null;
-                logs.stopAuto();
-                stopRecording(true);
+                return;
             } else {
-                setStatus("未连接", Ui.FAINT, false);
-                deviceLabel.setText("未选择设备");
-                deviceLabel.setForeground(Ui.SUB);
-                connectBtn.setText("连接");
-                connectBtn.setVariant(Btn.Variant.PRIMARY);
-                link = null;
-                logs.stopAuto();
-                stopRecording(true);
+                detachSession(ls);
+                return;
             }
             updateHint();
         });
+    }
+
+    /** 标签标题跟随会话描述更新。 */
+    private void updateTabTitle(LiveSession ls) {
+        int idx = tabs.indexOfComponent(ls.view);
+        if (idx >= 0) tabs.setTabComponentAt(idx, tabComponent(ls));
     }
 
     private void setStatus(String text, Color color, boolean live) {
@@ -951,22 +1005,31 @@ public class Main extends JFrame {
 
     // ================= 收发 =================
 
-    void onRx(byte[] data) {
-        if (termView != null) termView.rxBytes += data.length;
+    void onRx(LiveSession ls, byte[] data) {
+        TerminalView v = ls == null ? termView : ls.view;
+        if (v == null) return;
+        v.rxBytes += data.length;
         String text;
         if (hexView()) {
             text = Hex.toHex(data) + "\n";
         } else {
             try {
-                text = termView.rxText.feed(data);
+                text = v.rxText.feed(data);
             } catch (Throwable t) {
                 text = Hex.clean(data);
             }
         }
         final String out = text;
+        final boolean isActive = ls == active;
         SwingUtilities.invokeLater(() -> {
-            appendRx(out);
-            updateByteChip();
+            TerminalView saved = termView;
+            bindView(v);
+            try {
+                appendRx(out);
+            } finally {
+                bindView(saved);
+            }
+            if (isActive) updateByteChip();
         });
     }
 
