@@ -42,6 +42,34 @@ public final class SessionStore {
         save(all);
     }
 
+    /** 按「类型 + 连接标识」去重保存：同一设备重复连接不会新增条目，保留原 id 与命名。 */
+    public void upsertByIdentity(Session s) {
+        List<Session> all = list();
+        String key = identity(s);
+        for (int i = 0; i < all.size(); i++) {
+            Session e = all.get(i);
+            if (identity(e).equals(key)) {
+                s.id = e.id;
+                if (s.name == null || s.name.trim().isEmpty()) s.name = e.name;
+                all.set(i, s);
+                save(all);
+                return;
+            }
+        }
+        all.add(s);
+        save(all);
+    }
+
+    private static String identity(Session s) {
+        switch (s.type) {
+            case Session.SERIAL: return "serial|" + s.port;
+            case Session.BLE:    return "ble|" + s.port;
+            case Session.SSH:
+            case Session.TELNET: return s.type + "|" + s.host + ":" + s.netPort;
+            default:             return s.type + "|" + s.port;
+        }
+    }
+
     public void delete(String id) {
         List<Session> all = list();
         for (int i = 0; i < all.size(); i++) {

@@ -615,6 +615,10 @@ public class Main extends JFrame {
         try {
             SerialLink sl = new SerialLink(port, baud, 0, linkListener());
             attachLink(sl, port + " @" + baud);
+            Session ss = new Session(Session.SERIAL);
+            ss.port = port;
+            ss.baud = String.valueOf(baud);
+            persistActive(ss);
             usbHistAdd(port);
         } catch (Throwable t) {
             link = null;
@@ -639,6 +643,7 @@ public class Main extends JFrame {
 
     /** 后台起一条 SSH / Telnet 链路，连上后挂到当前终端。 */
     private void connectNet(Session s) {
+        persistActive(s);
         new Thread(() -> {
             try {
                 final Link link;
@@ -714,6 +719,13 @@ public class Main extends JFrame {
             sessions.delete(s.id);
             if (sidebar != null) sidebar.refresh();
         }
+    }
+
+    /** 把刚连接的会话按身份去重写进左侧列表（串口 / BLE / SSH / Telnet 通用）。 */
+    public void persistActive(Session s) {
+        if (s == null) return;
+        sessions.upsertByIdentity(s);
+        if (sidebar != null) sidebar.refresh();
     }
 
     /** 侧栏「+」：选择要新建的连接类型。 */

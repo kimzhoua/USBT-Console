@@ -503,6 +503,11 @@ public class BleDialog extends Sheet {
             BleLink link = new BleLink(p, listener);
             link.connect();
             remember(keyOf(p), nameOf(p).isEmpty() ? keyOf(p) : nameOf(p));
+            // 把这台 BLE 设备也存进左侧会话列表（按地址去重）
+            Session bs = new Session(Session.BLE);
+            bs.port = keyOf(p);
+            bs.name = nameOf(p);
+            main.persistActive(bs);
             // 先进终端页继续等连接：链路在后台握手，状态由 onLinkState 翻成就绪 / 失败
             main.attachPending(link, link.name());
             dispose();
