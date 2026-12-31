@@ -19,8 +19,10 @@ public class SettingsDialog extends Sheet {
     private Drop<String> viewDrop;
 
     public SettingsDialog(Main main) {
-        super(main, "设置", "终端解析方式与本机行为，保存后立即生效", 580, 840);
+        super(main, "设置", "终端解析方式与本机行为，保存后立即生效", 580, 640);
         this.main = main;
+        setResizable(false);
+        setMaximumSize(new Dimension(580, 640));
         this.font = main.fontSize();
         setBody(body());
         JPanel f = footer();
