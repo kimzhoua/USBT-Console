@@ -540,29 +540,33 @@ public class Main extends JFrame {
             detachLink();
             return;
         }
-        String port = portDrop.getSelected();
+        Session ss = new Session(Session.SERIAL);
+        ss.port = portDrop.getSelected();
+        ss.baud = String.valueOf(baudDrop.getSelected());
+        openSerial(ss);
+    }
+
+    /** 按档案起一条串口链路并挂到新标签（不踢掉已有会话）。 */
+    private void openSerial(Session ss) {
+        String port = ss.port;
         if (port == null || port.isEmpty()) {
             warnNoConn();
             return;
         }
         int baud;
         try {
-            baud = Integer.parseInt(String.valueOf(baudDrop.getSelected()));
+            baud = Integer.parseInt(String.valueOf(ss.baud));
         } catch (Throwable t) {
             baud = 9600;
         }
         setStatus("连接中…", Ui.WARN, true);
         try {
-            Session ss = new Session(Session.SERIAL);
-            ss.port = port;
-            ss.baud = String.valueOf(baud);
             LiveSession ls = new LiveSession(ss);
             SerialLink sl = new SerialLink(port, baud, 0, linkListener(ls));
             attachLink(ls, sl, port + " @" + baud, false);
             persistActive(ss);
             usbHistAdd(port);
         } catch (Throwable t) {
-            link = null;
             setStatus("连接失败", Ui.DANGER, false);
             ConfirmDialog.alert(this, "串口打开失败", String.valueOf(t.getMessage()));
         }
@@ -647,7 +651,7 @@ public class Main extends JFrame {
                 baudDrop.setSelected(s.baud);
                 Prefs.set("usbBaud", s.baud);
             }
-            onConnectToggle();
+            openSerial(s);
         } else if (Session.BLE.equals(s.type)) {
             openBle();
         } else {
