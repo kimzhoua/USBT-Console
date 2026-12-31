@@ -35,6 +35,11 @@ public class Main extends JFrame {
     /** 拆标签期间的暂停标志：避免 tabs.remove 触发的切换回调按已摘视图重算头部状态。 */
     private boolean tearingDown;
 
+    /** 终端区就是个卡片盒：没有会话时显示空占位页，有会话才切到标签条。 */
+    private JPanel termHost;
+    private CardLayout termCards;
+    private boolean emptyMode = true;
+
     private volatile Link link;
     /** 在线会话表；Stage 2 起一个标签页对应一个 LiveSession，可并行。 */
     private final java.util.List<LiveSession> live = new java.util.ArrayList<>();
@@ -360,11 +365,34 @@ public class Main extends JFrame {
             installTermInput(homeView);
         }
         bindView(homeView);
-        tabs.addTab("主终端", homeView);
         tabs.addChangeListener(e -> onTabSelected());
-        card.add(tabs, BorderLayout.CENTER);
+
+        // 空状态不再占一个「主终端」标签：没会话时直接显示占位页，有会话才把标签条露出来
+        termCards = new CardLayout();
+        termHost = new JPanel(termCards);
+        termHost.setOpaque(false);
+        termHost.add(homeView, "empty");
+        termHost.add(tabs, "tabs");
+        emptyMode = true;
+        termCards.show(termHost, "empty");
+        card.add(termHost, BorderLayout.CENTER);
 
         return card;
+    }
+
+    /** 切到标签条：有任何在线会话时用。 */
+    private void showTabsView() {
+        emptyMode = false;
+        if (termCards != null) termCards.show(termHost, "tabs");
+    }
+
+    /** 切到空占位页：全部断开后回到这里，不再挂一个多余的「主终端」标签。 */
+    private void showEmptyView() {
+        emptyMode = true;
+        active = null;
+        link = null;
+        bindView(homeView);
+        if (termCards != null) termCards.show(termHost, "empty");
     }
 
     /** 把活动别名（termView / term / termScroll / hintPanel）绑到指定会话视图。 */
@@ -378,6 +406,17 @@ public class Main extends JFrame {
     /** 切换标签：按视图找回所属在线会话，重绑活动链路 / 终端别名。 */
     private void onTabSelected() {
         if (tabs == null || tearingDown) return;
+        if (emptyMode) {
+            // 正显示空占位页：没有活动会话可言，别把标签里残留的视图当成当前会话
+            active = null;
+            link = null;
+            bindView(homeView);
+            if (sidebar != null) sidebar.selectById(null);
+            syncHeader();
+            refreshMeta();
+            updateHint();
+            return;
+        }
         Component c = tabs.getSelectedComponent();
         TerminalView v = (c instanceof TerminalView) ? (TerminalView) c : null;
         LiveSession ls = null;
@@ -795,8 +834,8 @@ public class Main extends JFrame {
         ls.view.pendingOut.setLength(0);
         ls.view.lineStart = true;
         live.add(ls);
+        showTabsView();          // 先切出标签条，挂标签时触发的切换回调才有正确上下文
         addSessionTab(ls);
-        if (tabs.indexOfComponent(homeView) >= 0) tabs.remove(homeView);
 
         active = ls;
         link = l;
@@ -874,11 +913,9 @@ public class Main extends JFrame {
         if (ls.view != null) tabs.remove(ls.view);
     }
 
-    /** 全部断开后恢复占位终端页。 */
+    /** 空状态不再占标签：所有位置都改成直接显示占位页。 */
     private void showHomeTab() {
-        if (homeView == null) return;
-        if (tabs.indexOfComponent(homeView) < 0) tabs.addTab("主终端", homeView);
-        tabs.setSelectedComponent(homeView);
+        showEmptyView();
     }
 
     private static String guessType(Link l) {
@@ -2234,15 +2271,12 @@ public class Main extends JFrame {
         for (LiveSession ls : live) {
             if (ls.view != null && tabs.indexOfComponent(ls.view) < 0) addSessionTab(ls);
         }
-        if (!live.isEmpty() && tabs.indexOfComponent(homeView) >= 0) tabs.remove(homeView);
 
         if (oldActive != null && oldActive.view != null && tabs.indexOfComponent(oldActive.view) >= 0) {
+            showTabsView();
             tabs.setSelectedComponent(oldActive.view);
         } else {
-            active = null;
-            link = null;
-            bindView(homeView);
-            showHomeTab();
+            showEmptyView();
         }
         refreshMeta();
         syncHeader();
