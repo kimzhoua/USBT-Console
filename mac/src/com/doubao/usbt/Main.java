@@ -164,8 +164,23 @@ public class Main extends JFrame {
         center.setOpaque(false);
         center.setBorder(new EmptyBorder(12, 16, 0, 16));
         sidebar = new SessionSidebar(this, sessions);
-        center.add(sidebar, BorderLayout.WEST);
-        center.add(buildTerminalCard(), BorderLayout.CENTER);
+        int sideW = Math.max(170, Prefs.getInt("sidebarW", 220));
+        sidebar.setPreferredSize(new Dimension(sideW, 100));
+        sidebar.setMinimumSize(new Dimension(170, 100));
+        JComponent terminal = buildTerminalCard();
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, sidebar, terminal);
+        split.setBorder(null);
+        split.setOpaque(false);
+        split.setDividerSize(5);
+        split.setResizeWeight(0);
+        split.setOneTouchExpandable(false);
+        split.setContinuousLayout(true);
+        split.setDividerLocation(sideW);
+        split.addPropertyChangeListener(JSplitPane.DIVIDER_LOCATION_PROPERTY, e -> {
+            int w = split.getDividerLocation();
+            if (w > 170) Prefs.setInt("sidebarW", w);
+        });
+        center.add(split, BorderLayout.CENTER);
         root.add(center, BorderLayout.CENTER);
 
         lastKeysHidden = keysHidden();

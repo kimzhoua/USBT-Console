@@ -286,7 +286,10 @@ public class SessionSidebar extends JPanel {
         @Override protected void paintComponent(Graphics g0) {
             Graphics2D g = Ui.quality(g0);
             int w = getWidth(), h = getHeight();
-            if (java.util.Objects.equals(folder, hoverFolder)) Ui.fill(g, 2, 2, w - 4, h - 4, 10, Ui.CARD3);
+            if (java.util.Objects.equals(folder, hoverFolder)) {
+                g.setColor(Ui.ACCENT);
+                g.fillRect(2, 7, 3, h - 14);
+            }
             // 折叠三角
             int cx = 16, cy = h / 2;
             g.setColor(Ui.SUB);
@@ -345,7 +348,11 @@ public class SessionSidebar extends JPanel {
             boolean sel = session.id.equals(selectedId);
             boolean hover = java.util.Objects.equals(session.folder, hoverFolder);
             if (sel) Ui.fill(g, 2, 3, w - 4, h - 6, 10, Ui.ACCENT_SOFT);
-            else if (hover) Ui.fill(g, 2, 3, w - 4, h - 6, 10, Ui.CARD3);
+            else if (hover) {
+                // 拖放悬停：左侧一条细指示条，不画整块边框
+                g.setColor(Ui.ACCENT);
+                g.fillRect(2, 6, 3, h - 12);
+            }
 
             int pad = 22;
             Icons.draw(g, iconOf(session), pad + 2, h / 2.0 - 10, 20, sel ? Ui.ACCENT : Ui.SUB);
