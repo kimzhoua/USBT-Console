@@ -30,6 +30,9 @@ public class Main extends JFrame {
     final SessionStore sessions = new SessionStore();
 
     private volatile Link link;
+    /** 在线会话表；Stage 2 起一个标签页对应一个 LiveSession，可并行。 */
+    private final java.util.List<LiveSession> live = new java.util.ArrayList<>();
+    private LiveSession active;
     private boolean ctrlHeld;
 
     private Drop<String> portDrop;
@@ -640,11 +643,11 @@ public class Main extends JFrame {
         }
         setStatus("连接中…", Ui.WARN, true);
         try {
-            SerialLink sl = new SerialLink(port, baud, 0, linkListener());
-            attachLink(sl, port + " @" + baud);
             Session ss = new Session(Session.SERIAL);
             ss.port = port;
             ss.baud = String.valueOf(baud);
+            SerialLink sl = new SerialLink(port, baud, 0, linkListener());
+            attachLink(sl, port + " @" + baud, ss, false);
             persistActive(ss);
             usbHistAdd(port);
         } catch (Throwable t) {
@@ -673,22 +676,22 @@ public class Main extends JFrame {
         persistActive(s);
         new Thread(() -> {
             try {
-                final Link link;
+                final Link netLink;
                 final String name;
                 if (Session.SSH.equals(s.type)) {
                     int p = parseInt(s.netPort, 22);
                     SshLink l = new SshLink(s.host, p, s.user, s.pass, s.keyPath, s.keyPass, linkListener());
                     l.connect(8000);
-                    link = l;
+                    netLink = l;
                     name = l.describe();
                 } else {
                     int p = parseInt(s.netPort, 23);
                     TelnetLink l = new TelnetLink(s.host, p, linkListener());
                     l.connect();
-                    link = l;
+                    netLink = l;
                     name = l.describe();
                 }
-                SwingUtilities.invokeLater(() -> attachPending(link, name));
+                SwingUtilities.invokeLater(() -> attachPending(netLink, name, s));
             } catch (Throwable t) {
                 logCrash("网络连接 " + s.describe(), t);
                 SwingUtilities.invokeLater(() ->
@@ -795,13 +798,27 @@ public class Main extends JFrame {
         attachLink(l, name, true);
     }
 
+    public void attachPending(Link l, String name, Session profile) {
+        attachLink(l, name, profile, true);
+    }
+
     private void attachLink(Link l, String name, boolean pending) {
+        attachLink(l, name, null, pending);
+    }
+
+    private void attachLink(Link l, String name, Session profile, boolean pending) {
         detachLink();
         rxText.reset(charset());
         pendingOut.setLength(0);
         lineStart = true;
+        LiveSession ls = new LiveSession(profile == null ? new Session(guessType(l)) : profile.copy());
+        ls.link = l;
+        ls.displayName = name == null ? "" : name;
+        ls.connecting = pending;
+        live.add(ls);
+        active = ls;
         link = l;
-        String detail = name == null ? "" : name;
+        String detail = ls.displayName;
         if (pending) {
             setStatus("连接中…", Ui.WARN, true);
         } else {
@@ -817,8 +834,19 @@ public class Main extends JFrame {
         if (term != null) term.requestFocusInWindow();
     }
 
+    private static String guessType(Link l) {
+        if (l instanceof BleLink) return Session.BLE;
+        if (l instanceof SshLink) return Session.SSH;
+        if (l instanceof TelnetLink) return Session.TELNET;
+        return Session.SERIAL;
+    }
+
     public void detachLink() {
         boolean ble = false;
+        if (active != null) {
+            live.remove(active);
+            active = null;
+        }
         if (link != null) {
             ble = link instanceof BleLink;
             link.close();
