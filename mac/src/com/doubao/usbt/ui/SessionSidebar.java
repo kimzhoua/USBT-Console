@@ -275,7 +275,7 @@ public class SessionSidebar extends JPanel {
                     if (e.isPopupTrigger()) { showFolderMenu(e, folder); return; }
                 }
                 @Override public void mouseClicked(MouseEvent e) {
-                    if (e.isPopupTrigger()) return;
+                    if (e.isPopupTrigger() || !javax.swing.SwingUtilities.isLeftMouseButton(e)) return;
                     if (collapsed) { collapsedSet.remove(folder); }
                     else { collapsedSet.add(folder); }
                     refresh();
@@ -329,7 +329,7 @@ public class SessionSidebar extends JPanel {
                     if (e.isPopupTrigger()) { select(session.id); showSessionMenu(e, session); }
                 }
                 @Override public void mouseClicked(MouseEvent e) {
-                    if (e.isPopupTrigger()) return;
+                    if (e.isPopupTrigger() || !javax.swing.SwingUtilities.isLeftMouseButton(e)) return;
                     select(session.id);
                     if (e.getClickCount() == 2) main.connectProfile(session);
                 }
