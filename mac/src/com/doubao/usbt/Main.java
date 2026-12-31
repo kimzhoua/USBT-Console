@@ -370,17 +370,7 @@ public class Main extends JFrame {
         if (sidebar != null) {
             sidebar.selectById(ls != null && ls.profile != null ? ls.profile.id : null);
         }
-        if (active != null) {
-            boolean ok = active.isConnected();
-            setStatus(ok ? "已连接" : "连接中…", ok ? Ui.OK : Ui.WARN, ok);
-            deviceLabel.setText(active.displayName == null || active.displayName.isEmpty()
-                    ? (ok ? "已连接" : "连接中…") : active.displayName);
-            deviceLabel.setForeground(Ui.TEXT);
-            connectBtn.setText("断开");
-            connectBtn.setVariant(Btn.Variant.SOFT);
-        } else {
-            resetHeader();
-        }
+        syncHeader();
         refreshMeta();
         updateHint();
     }
@@ -536,10 +526,12 @@ public class Main extends JFrame {
         portDrop.setEnabled(!ports.isEmpty());
     }
 
-    /** 插拔适配器不用手动点刷新：没连接时每 2 秒看一眼列表。 */
+    /** 插拔适配器不用手动点刷新：没连接时每 2 秒看一眼列表；同时兜底校正活动会话的残留状态。 */
     private void startPortWatch() {
         if (portTimer != null) return;
         portTimer = new javax.swing.Timer(2000, e -> {
+            // 链路已悄悄关掉、状态事件没接到时，按活动会话真实状态重算一次，避免胶囊一直显示已连接
+            if (active != null && !active.isConnected() && !active.connecting) syncHeader();
             if (!connected() && portDrop != null) refreshPorts();
         });
         portTimer.start();
@@ -878,7 +870,6 @@ public class Main extends JFrame {
     /** 断开指定在线会话：关链路、摘标签、从在线表移除；若它是活动会话则切到下一个或占位页。 */
     private void detachSession(LiveSession ls) {
         if (ls == null) return;
-        boolean ble = ls.link instanceof BleLink;
         live.remove(ls);
         if (ls.link != null) {
             ls.link.close();
@@ -900,20 +891,28 @@ public class Main extends JFrame {
         }
         logs.stopAuto(ls);
         stopRecording(true);
-        if (active == null) {
-            resetHeader(ble);
-        } else {
-            setStatus(active.isConnected() ? "已连接" : "连接中…",
-                    active.isConnected() ? Ui.OK : Ui.WARN, active.isConnected());
-            deviceLabel.setText(active.displayName.isEmpty() ? "连接中…" : active.displayName);
-            connectBtn.setText("断开");
-            connectBtn.setVariant(Btn.Variant.SOFT);
-            updateHint();
-        }
+        syncHeader();
+        updateHint();
     }
 
     private void resetHeader() {
         resetHeader(false);
+    }
+
+    /** 顶部状态胶囊 / 设备名 / 断开按钮一律按当前活动会话实时重算，避免链路已关而胶囊残留「已连接」。 */
+    private void syncHeader() {
+        if (active != null) {
+            boolean ok = active.isConnected();
+            String name = active.displayName == null || active.displayName.isEmpty()
+                    ? (ok ? "已连接" : "连接中…") : active.displayName;
+            setStatus(ok ? "已连接" : "连接中…", ok ? Ui.OK : Ui.WARN, ok);
+            deviceLabel.setText(name);
+            deviceLabel.setForeground(Ui.TEXT);
+            connectBtn.setText("断开");
+            connectBtn.setVariant(Btn.Variant.SOFT);
+        } else {
+            resetHeader(false);
+        }
     }
 
     private void resetHeader(boolean ble) {
@@ -2183,8 +2182,6 @@ public class Main extends JFrame {
     private void rebuildUi() {
         flushOut();
         LiveSession oldActive = active;
-        boolean conn = connected();
-        String dev = deviceLabel == null ? null : deviceLabel.getText();
 
         setContentPane(buildRoot());
 
@@ -2203,16 +2200,7 @@ public class Main extends JFrame {
             showHomeTab();
         }
         refreshMeta();
-        if (conn && oldActive != null) {
-            setStatus(oldActive.isConnected() ? "已连接" : "连接中…",
-                    oldActive.isConnected() ? Ui.OK : Ui.WARN, oldActive.isConnected());
-            if (dev != null) deviceLabel.setText(dev);
-            deviceLabel.setForeground(Ui.TEXT);
-            connectBtn.setText("断开");
-            connectBtn.setVariant(Btn.Variant.SOFT);
-        } else {
-            setStatus("未连接", Ui.FAINT, false);
-        }
+        syncHeader();
         updateHint();
         revalidate();
         repaint();
