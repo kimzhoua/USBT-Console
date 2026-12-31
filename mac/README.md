@@ -23,8 +23,8 @@ Android 版 USBT Console 的桌面移植，界面 Java Swing，内置 Temurin 17
 
 ## 使用
 
-1. 解压 `USBT-Console-mac-arm64.zip`，得到 `USBT Console.app`。
-2. 首次打开：未做代码签名，右键图标 → 打开（或终端执行 `xattr -c "USBT Console.app"`），再双击运行。
+1. 解压 `USBT-Console-mac-arm64.zip`，得到 `USBT Console.app` 和 `首次打开.command`。
+2. 首次打开：双击 `首次打开.command` 自动去掉隔离属性并启动（免得到系统设置里手动允许）；也可右键图标 → 打开，或终端执行 `xattr -dr com.apple.quarantine "USBT Console.app"`。
 3. 顶部选串口、波特率 → 连接；设备插上线后点 ↻ 刷新串口列表。
 
 ## 数据存放
