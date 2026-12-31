@@ -252,6 +252,11 @@ public class SessionSidebar extends JPanel {
         dragLayer.setOpaque(false);
         dragLayer.setEnabled(false);
         lp.add(dragLayer, JLayeredPane.DRAG_LAYER);
+        // 原行在原位收拢到 0 高，不再留一个空槽；下方行自动上移，只在目标位置显示插入槽
+        dragRow.setPreferredSize(new Dimension(200, 0));
+        dragRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 0));
+        content.revalidate();
+        content.repaint();
         Point row0 = SwingUtilities.convertPoint(dragRow, new Point(0, 0), lp);
         Point cur = SwingUtilities.convertPoint(dragRow, dragPress, lp);
         dragOffset = new Point(cur.x - row0.x, cur.y - row0.y);
@@ -377,6 +382,10 @@ public class SessionSidebar extends JPanel {
             dragLayer = null;
         }
         removeGap();
+        if (dragRow != null) {
+            dragRow.setPreferredSize(new Dimension(200, 56));
+            dragRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
+        }
         dragRow = null;
         dragSession = null;
         dragPress = null;
@@ -504,8 +513,7 @@ public class SessionSidebar extends JPanel {
             Graphics2D g = Ui.quality(g0);
             int w = getWidth(), h = getHeight();
             if (dragRow == SessionRow.this) {
-                // 被拖走的原行留一个浅色空槽，内容由跟随鼠标的浮层显示
-                Ui.fill(g, 2, 3, w - 4, h - 6, 10, Ui.ACCENT_SOFT);
+                // 被拖走的原行已收拢到 0 高，原位不画空槽，透明即可
                 g.dispose();
                 return;
             }
