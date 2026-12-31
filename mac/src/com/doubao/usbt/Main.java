@@ -13,7 +13,6 @@ import java.awt.datatransfer.StringSelection;
 import java.awt.datatransfer.Transferable;
 import java.awt.event.*;
 import java.awt.geom.Ellipse2D;
-import java.awt.geom.RoundRectangle2D;
 import java.nio.charset.Charset;
 import java.util.Arrays;
 
@@ -49,6 +48,7 @@ public class Main extends JFrame {
     private Dot statusDot;
 
     private JTextArea term;
+    private TerminalView termView;
     private boolean globalKeys;
     private SessionSidebar sidebar;
     private Chip encChip, eolChip, crcChip, byteChip;
@@ -339,123 +339,14 @@ public class Main extends JFrame {
         head.add(Ui.hairline(), BorderLayout.SOUTH);
         card.add(head, BorderLayout.NORTH);
 
-        term = new JTextArea();
-        term.setFont(Ui.mono(fontSize()));
-        term.setForeground(Ui.TERM_FG);
-        term.setCaretColor(Ui.TERM_FG);
-        term.setSelectionColor(Ui.SELECTION);
-        term.setSelectedTextColor(Ui.TEXT);
-        term.setOpaque(false);
-        term.setEditable(false);
-        term.setLineWrap(true);
-        term.setWrapStyleWord(false);
-        term.setBorder(new EmptyBorder(4, 12, 12, 10));
-        // 键盘焦点默认会把 Tab 当「跳到下一个控件」，第一次按 Tab 只会把焦点跳走、根本不进终端，
-        // 结果要按第二次才补全命令；关掉遍历键，Tab 才能老老实实变成 0x09 发给设备
-        term.setFocusTraversalKeysEnabled(false);
+        termView = new TerminalView(fontSize());
+        term = termView.term;
+        termScroll = termView.scroll;
+        hintPanel = termView.hint;
         installTermInput();
-
-        // JTextArea 默认的 caret 会在插入时偷偷把光标挪到末尾、再异步滚到底，
-        // 用户正往上翻历史时页面会被拽走；这里换一个只跟「是否在底部」联动、
-        // 且插入不动光标的 caret，滚动全部由 scrollToTail / restoreScroll 控制。
-        javax.swing.text.DefaultCaret dc = new javax.swing.text.DefaultCaret() {
-            @Override
-            protected void adjustVisibility(Rectangle nloc) {
-                if (allowCaretScroll) super.adjustVisibility(nloc);
-            }
-            // 终端是只读的，DefaultCaret 默认只在「可编辑」时才让光标可见；
-            // 这里改成只要拿到焦点就显示，不然屏幕上那根竖线就没了
-            @Override
-            public void focusGained(java.awt.event.FocusEvent e) {
-                setVisible(true);
-                setSelectionVisible(true);
-            }
-            @Override
-            public void focusLost(java.awt.event.FocusEvent e) {
-                setVisible(false);
-            }
-        };
-        dc.setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
-        dc.setBlinkRate(500);
-        term.setCaret(dc);
-        // 换 caret 时如果终端已经拿到焦点，新的 caret 收不到 focusGained 事件，
-        // 会一直停在 active=false 状态，屏幕上就看不到那根闪烁的光标
-        if (term.isFocusOwner()) dc.setVisible(true);
-        JScrollPane sp = new JScrollPane(term);
-        sp.setOpaque(false);
-        sp.getViewport().setOpaque(false);
-        sp.setBorder(new EmptyBorder(0, 2, 8, 2));
-        termScroll = sp;
-        sp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        Ui.slimScroll(sp, new Color(0, 0, 0, 0));
-
-        hintPanel = buildHint();
-
-        JPanel stack = new JPanel(new GridBagLayout());
-        stack.setOpaque(false);
-        GridBagConstraints fill = new GridBagConstraints();
-        fill.gridx = 0; fill.gridy = 0; fill.gridwidth = 1; fill.gridheight = 1;
-        fill.weightx = 1; fill.weighty = 1; fill.fill = GridBagConstraints.BOTH;
-        stack.add(sp, fill);
-        GridBagConstraints center = new GridBagConstraints();
-        center.gridx = 0; center.gridy = 0;
-        center.anchor = GridBagConstraints.CENTER;
-        center.insets = new Insets(0, 0, 18, 0);
-        stack.add(hintPanel, center);
-        card.add(stack, BorderLayout.CENTER);
+        card.add(termView, BorderLayout.CENTER);
 
         return card;
-    }
-
-    private JPanel buildHint() {
-        JPanel p = new JPanel();
-        p.setOpaque(false);
-        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
-        p.setBorder(new EmptyBorder(0, 0, 40, 0));
-
-        JComponent glyph = new JComponent() {
-            @Override
-            protected void paintComponent(Graphics g) {
-                Graphics2D g2 = Ui.quality(g);
-                int w = getWidth(), h = getHeight();
-                double s = 44;
-                double x = (w - s) / 2.0, y = (h - s) / 2.0;
-                g2.setColor(Ui.CARD2);
-                g2.fill(new RoundRectangle2D.Double(x, y, s, s, 16, 16));
-                Ui.stroke(g2, x, y, s, s, 16, Ui.CARD3, 1f);
-                Icons.drawCenter(g2, Icons.Kind.TERM, w / 2, h / 2, 22, Ui.FAINT);
-                g2.dispose();
-            }
-        };
-        glyph.setOpaque(false);
-        glyph.setPreferredSize(new Dimension(56, 56));
-        glyph.setMinimumSize(new Dimension(56, 56));
-        glyph.setMaximumSize(new Dimension(56, 56));
-        glyph.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        JLabel t = new JLabel("还没有连接设备");
-        t.setFont(Ui.sansBold(14));
-        t.setForeground(Ui.SUB);
-        t.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        JLabel s = new JLabel("在上方选择串口后点「连接」，或通过「BLE 设备」接入");
-        s.setFont(Ui.sans(12));
-        s.setForeground(Ui.FAINT);
-        s.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        JLabel k = new JLabel("提示：点一下终端即可直接打字，Ctrl + 字母 发控制字符");
-        k.setFont(Ui.sans(11));
-        k.setForeground(Ui.FAINT);
-        k.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        p.add(glyph);
-        p.add(Box.createVerticalStrut(12));
-        p.add(t);
-        p.add(Box.createVerticalStrut(6));
-        p.add(s);
-        p.add(Box.createVerticalStrut(14));
-        p.add(k);
-        return p;
     }
 
     private JComponent buildComposer() {
@@ -1287,8 +1178,6 @@ public class Main extends JFrame {
     /** 按过空格翻页、但提示还没上屏的时刻；0 表示没在等 */
     private long moreWait;
     private javax.swing.Timer moreTimer;
-    /** 只有我们主动摆光标时才允许 caret 顺手滚动，选区变化不要动视口 */
-    private boolean allowCaretScroll;
     /** 刚发出去的方向键个数：设备回的 ESC[C / ESC[D 只是挪光标，不能当成退格去删字 */
     private int arrowPending;
     private long arrowAt;
@@ -1436,12 +1325,12 @@ public class Main extends JFrame {
         if (caretBack < 0) caretBack = 0;
         int pos = term.getDocument().getLength() - caretBack;
         scrollingProgrammatically = true;
-        allowCaretScroll = true;
+        if (termView != null) termView.allowCaretScroll = true;
         try {
             term.setCaretPosition(Math.max(0, pos));
         } catch (Throwable ignored) {
         } finally {
-            allowCaretScroll = false;
+            if (termView != null) termView.allowCaretScroll = false;
             scrollingProgrammatically = false;
         }
     }
@@ -1467,7 +1356,7 @@ public class Main extends JFrame {
     private void scrollToTail() {
         if (term == null) return;
         scrollingProgrammatically = true;
-        allowCaretScroll = true;
+        if (termView != null) termView.allowCaretScroll = true;
         try {
             if (caretBack > 0) placeCaret(false);
             else term.setCaretPosition(term.getDocument().getLength());
@@ -1477,7 +1366,7 @@ public class Main extends JFrame {
             }
         } catch (Throwable ignored) {
         } finally {
-            allowCaretScroll = false;
+            if (termView != null) termView.allowCaretScroll = false;
             scrollingProgrammatically = false;
         }
         // 布局尺寸和滚动条上限要等重排完才准，连校正两拍再钉到最底
