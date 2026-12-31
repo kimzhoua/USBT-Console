@@ -738,9 +738,8 @@ public class Main extends JFrame {
         attachLink(ls, l, name, pending);
     }
 
-    /** 把一条在线会话挂到标签页：建独立终端视图、加标签、切到它。 */
+    /** 把一条在线会话挂到标签页：建独立终端视图、加标签、切到它；已有会话保持在线。 */
     private void attachLink(LiveSession ls, Link l, String name, boolean pending) {
-        detachActiveIfReplaced(ls);
         ls.link = l;
         ls.displayName = name == null ? "" : name;
         ls.connecting = pending;
@@ -769,11 +768,6 @@ public class Main extends JFrame {
         if (autoLog()) logs.startAuto(detail);
         updateHint();
         if (term != null) term.requestFocusInWindow();
-    }
-
-    /** 新会话接入前，先把旧活动会话断开（避免残留空链路标签）。 */
-    private void detachActiveIfReplaced(LiveSession ls) {
-        if (active != null) detachSession(active);
     }
 
     /** 在线表里按身份找已有会话；找不到返回 null。 */
