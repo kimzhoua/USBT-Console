@@ -13,7 +13,7 @@ OUT = os.path.join(ROOT, "build", "Resources", "AppIcon.icns")
 PREVIEW = os.path.join(ROOT, "build", "Resources", "icon-master.png")
 
 CAN = 1024
-SCALE = 0.90            # 圆角方砖占画布比例（其余为透明边距）
+SCALE = 0.82            # 圆角方砖占画布比例（其余为透明边距），与 macOS 邻居图标对齐
 RAD_FRAC = 0.224        # 圆角半径占方砖边长比例（接近 Big Sur squircle）
 
 def rounded_mask(size, rad):
