@@ -310,8 +310,8 @@ public class SessionSidebar extends JPanel {
         switch (s.type) {
             case Session.BLE: return Icons.Kind.BT;
             case Session.SSH: return Icons.Kind.TERM;
-            case Session.TELNET: return Icons.Kind.SEND;
-            default: return Icons.Kind.REFRESH;
+            case Session.TELNET: return Icons.Kind.GLOBE;
+            default: return Icons.Kind.SERIAL;
         }
     }
 

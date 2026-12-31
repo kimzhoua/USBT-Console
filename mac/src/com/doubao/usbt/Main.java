@@ -708,7 +708,7 @@ public class Main extends JFrame {
     /** 侧栏「+」：选择要新建的连接类型。 */
     public void openNewSessionMenu(Btn anchor) {
         StyledMenu m = new StyledMenu();
-        m.add(new StyledMenu.Item("串口", Icons.Kind.REFRESH, "", this::newSerialProfile));
+        m.add(new StyledMenu.Item("串口", Icons.Kind.SERIAL, "", this::newSerialProfile));
         m.add(new StyledMenu.Item("SSH / Telnet", Icons.Kind.TERM, "", this::openNet));
         m.add(new StyledMenu.Item("BLE 设备", Icons.Kind.BT, "", this::openBle));
         m.build().show(anchor, 0, anchor.getHeight() + 4);

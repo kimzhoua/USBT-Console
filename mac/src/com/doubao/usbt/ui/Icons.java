@@ -9,7 +9,7 @@ public final class Icons {
     public enum Kind {
         REFRESH, BT, BOLT, USER, DOC, SLIDERS, CHEVRON, SEND, TERM,
         PLUS, TRASH, PLAY, STOP, SEARCH, INFO, CHECK, X, COPY, POWER, DOT, SUN, EYE, EYE_OFF, HIST,
-        PASTE, SELECT, CLEAR, FOLDER, CHEVRON_UP, SERVER
+        PASTE, SELECT, CLEAR, FOLDER, CHEVRON_UP, SERVER, SERIAL, GLOBE
     }
 
     private Icons() {}
@@ -132,12 +132,35 @@ public final class Icons {
                 break;
             }
             case TERM: {
+                // 终端窗口：圆角外框 + 顶部分隔 + 命令箭头与光标
+                g.draw(new RoundRectangle2D.Double(3.6, 4.6, 16.8, 14.8, 2.4, 2.4));
+                g.draw(new Line2D.Double(3.6, 8.8, 20.4, 8.8));
                 Path2D p = new Path2D.Double();
-                p.moveTo(5.6, 6.6);
-                p.lineTo(11.4, 12.0);
-                p.lineTo(5.6, 17.4);
+                p.moveTo(6.6, 11.8);
+                p.lineTo(10.4, 14.8);
+                p.lineTo(6.6, 17.8);
                 g.draw(p);
-                g.draw(new Line2D.Double(12.6, 17.4, 18.4, 17.4));
+                g.draw(new Line2D.Double(11.6, 17.6, 16.4, 17.6));
+                break;
+            }
+            case SERIAL: {
+                // 串口插头：梯形头 + 颈部 + 引线
+                Path2D head = new Path2D.Double();
+                head.moveTo(7.4, 4.8);
+                head.lineTo(16.6, 4.8);
+                head.lineTo(15.0, 11.0);
+                head.lineTo(9.0, 11.0);
+                head.closePath();
+                g.draw(head);
+                g.draw(new RoundRectangle2D.Double(10.0, 11.0, 4.0, 4.8, 1.0, 1.0));
+                g.draw(new Line2D.Double(12, 15.8, 12, 20.4));
+                break;
+            }
+            case GLOBE: {
+                // 地球：外圆 + 经线椭圆 + 赤道
+                g.draw(new Ellipse2D.Double(4.0, 4.0, 16.0, 16.0));
+                g.draw(new Ellipse2D.Double(7.4, 4.0, 9.2, 16.0));
+                g.draw(new Line2D.Double(4.0, 12.0, 20.0, 12.0));
                 break;
             }
             case PLUS: {
