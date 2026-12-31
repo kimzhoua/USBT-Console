@@ -25,9 +25,22 @@ public final class TerminalView extends JPanel {
     public long rxBytes;
     public long txBytes;
 
+    /** 串口字节流解码器：多字节字符被拆包时不会解成乱码 */
+    public com.doubao.usbt.core.StreamText rxText;
+    /** 收字节先攒着，批量上屏，免得每包都全量重排文本 */
+    public final StringBuilder pendingOut = new StringBuilder();
+    public javax.swing.Timer flushTimer;
+    /** 时间戳模式下：当前是否处在行首 */
+    public boolean lineStart = true;
+    /** 是否跟随最底部：往上翻看历史就停住不动 */
+    public boolean followTail = true;
+    /** 自己把滚动条拉到底时先挂个标记，别让监听器当成用户在往上翻 */
+    public boolean scrollingProgrammatically;
+
     public TerminalView(int fontSize) {
         super(new BorderLayout());
         setOpaque(false);
+        rxText = new com.doubao.usbt.core.StreamText(java.nio.charset.StandardCharsets.UTF_8);
 
         term = new JTextArea();
         term.setFont(Ui.mono(fontSize));

@@ -54,19 +54,7 @@ public class Main extends JFrame {
     private Chip encChip, eolChip, crcChip, byteChip;
     private JPanel hintPanel;
 
-    /** 串口字节流解码器：多字节字符被拆包时不会解成乱码 */
-    private final com.doubao.usbt.core.StreamText rxText =
-            new com.doubao.usbt.core.StreamText(java.nio.charset.StandardCharsets.UTF_8);
-    /** 收字节先攒着，50ms 一次批量上屏，免得每包都全量重排文本 */
-    private final StringBuilder pendingOut = new StringBuilder();
-    private javax.swing.Timer flushTimer;
-    /** 时间戳模式下用：当前是否处在行首 */
-    private boolean lineStart = true;
-    /** 是否跟随最底部：滚到下面才自动跟随新输出，用户往上翻就停住不动 */
-    private boolean followTail = true;
     private JScrollPane termScroll;
-    /** 自己把滚动条拉到底时先挂个标记，别让监听器把它当成用户在往上翻 */
-    private boolean scrollingProgrammatically;
     /** 串口热插拔轮询 */
     private javax.swing.Timer portTimer;
     /** 上一次建界面时底部工具栏是否隐藏，用来判断设置改完要不要重建。 */
@@ -697,9 +685,11 @@ public class Main extends JFrame {
 
     private void attachLink(Link l, String name, Session profile, boolean pending) {
         detachLink();
-        rxText.reset(charset());
-        pendingOut.setLength(0);
-        lineStart = true;
+        if (termView != null) {
+            termView.rxText.reset(charset());
+            termView.pendingOut.setLength(0);
+            termView.lineStart = true;
+        }
         LiveSession ls = new LiveSession(profile == null ? new Session(guessType(l)) : profile.copy());
         ls.link = l;
         ls.displayName = name == null ? "" : name;
@@ -813,7 +803,7 @@ public class Main extends JFrame {
 
     /** 应用设置后刷新状态条与字号。 */
     public void applySettings() {
-        rxText.reset(charset());
+        if (termView != null) termView.rxText.reset(charset());
         term.setForeground(Ui.TERM_FG);
         if (connBar != null) {
             connBar.setVisible(showConnBar());
@@ -864,7 +854,7 @@ public class Main extends JFrame {
             text = Hex.toHex(data) + "\n";
         } else {
             try {
-                text = rxText.feed(data);
+                text = termView.rxText.feed(data);
             } catch (Throwable t) {
                 text = Hex.clean(data);
             }
@@ -902,11 +892,11 @@ public class Main extends JFrame {
                 int row = term.getFontMetrics(term.getFont()).getHeight();
                 // 离底只差三行以内就当作「想回到最新」，直接贴底，恢复跟随
                 if (b.getValue() + b.getVisibleAmount() >= b.getMaximum() - Math.max(16, row * 3)) {
-                    scrollingProgrammatically = true;
+                    if (termView != null) termView.scrollingProgrammatically = true;
                     try {
                         b.setValue(b.getMaximum());
                     } finally {
-                        scrollingProgrammatically = false;
+                        if (termView != null) termView.scrollingProgrammatically = false;
                     }
                 }
             });
@@ -1224,17 +1214,17 @@ public class Main extends JFrame {
         if (text == null || text.isEmpty()) return;
         text = stripControls(text);
         if (text.isEmpty()) return;
-        pendingOut.append(text);
+        termView.pendingOut.append(text);
         if (immediate) flushOut();
         else scheduleFlush();
     }
 
     private void scheduleFlush() {
-        if (flushTimer == null) {
-            flushTimer = new javax.swing.Timer(50, e -> flushOut());
-            flushTimer.setRepeats(false);
+        if (termView.flushTimer == null) {
+            termView.flushTimer = new javax.swing.Timer(50, e -> flushOut());
+            termView.flushTimer.setRepeats(false);
         }
-        if (!flushTimer.isRunning()) flushTimer.start();
+        if (!termView.flushTimer.isRunning()) termView.flushTimer.start();
     }
 
     /**
@@ -1243,10 +1233,10 @@ public class Main extends JFrame {
      * 所以这里先记下滚动条位置，插完再按用户意图还回去）。
      */
     private void flushOut() {
-        if (flushTimer != null && flushTimer.isRunning()) flushTimer.stop();
-        if (pendingOut.length() == 0 || term == null) return;
-        String s = pendingOut.toString();
-        pendingOut.setLength(0);
+        if (termView.flushTimer != null && termView.flushTimer.isRunning()) termView.flushTimer.stop();
+        if (termView.pendingOut.length() == 0 || term == null) return;
+        String s = termView.pendingOut.toString();
+        termView.pendingOut.setLength(0);
 
         javax.swing.text.Document doc = term.getDocument();
         int len = doc.getLength();
@@ -1276,7 +1266,7 @@ public class Main extends JFrame {
         int keepPos = bar == null ? 0 : bar.getValue();
         // 每次落地前现算：滚动条是不是已经贴底（用户往上翻就不贴底了，不要再拽回来）
         boolean atBottom = atTail();
-        followTail = atBottom;
+        termView.followTail = atBottom;
         int selStart = term.getSelectionStart();
         int selEnd = term.getSelectionEnd();
         boolean selecting = dragging;
@@ -1300,12 +1290,12 @@ public class Main extends JFrame {
 
     /** 把滚动条放回原处，且不让监听器误判成「用户往上翻」。 */
     private void restoreScroll(JScrollBar bar, int pos) {
-        scrollingProgrammatically = true;
+        termView.scrollingProgrammatically = true;
         try {
             bar.setValue(pos);
         } catch (Throwable ignored) {
         } finally {
-            scrollingProgrammatically = false;
+            termView.scrollingProgrammatically = false;
         }
     }
 
@@ -1324,14 +1314,14 @@ public class Main extends JFrame {
         if (caretBack > limit) caretBack = limit;
         if (caretBack < 0) caretBack = 0;
         int pos = term.getDocument().getLength() - caretBack;
-        scrollingProgrammatically = true;
+        termView.scrollingProgrammatically = true;
         if (termView != null) termView.allowCaretScroll = true;
         try {
             term.setCaretPosition(Math.max(0, pos));
         } catch (Throwable ignored) {
         } finally {
             if (termView != null) termView.allowCaretScroll = false;
-            scrollingProgrammatically = false;
+            termView.scrollingProgrammatically = false;
         }
     }
 
@@ -1355,7 +1345,7 @@ public class Main extends JFrame {
     /** 把光标和滚动条一起送到末尾；插入后布局尺寸要下一拍才准，所以再补一次。 */
     private void scrollToTail() {
         if (term == null) return;
-        scrollingProgrammatically = true;
+        termView.scrollingProgrammatically = true;
         if (termView != null) termView.allowCaretScroll = true;
         try {
             if (caretBack > 0) placeCaret(false);
@@ -1367,13 +1357,13 @@ public class Main extends JFrame {
         } catch (Throwable ignored) {
         } finally {
             if (termView != null) termView.allowCaretScroll = false;
-            scrollingProgrammatically = false;
+            termView.scrollingProgrammatically = false;
         }
         // 布局尺寸和滚动条上限要等重排完才准，连校正两拍再钉到最底
         for (int pass = 0; pass < 2; pass++) {
             SwingUtilities.invokeLater(() -> {
-                if (!followTail || termScroll == null || term == null) return;
-                scrollingProgrammatically = true;
+                if (!termView.followTail || termScroll == null || term == null) return;
+                termView.scrollingProgrammatically = true;
                 try {
                     JScrollBar b = termScroll.getVerticalScrollBar();
                     Rectangle caret = term.modelToView(term.getDocument().getLength());
@@ -1381,7 +1371,7 @@ public class Main extends JFrame {
                     b.setValue(b.getMaximum());
                 } catch (Throwable ignored) {
                 } finally {
-                    scrollingProgrammatically = false;
+                    termView.scrollingProgrammatically = false;
                 }
             });
         }
@@ -1393,17 +1383,17 @@ public class Main extends JFrame {
         String prefix = null;
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (lineStart && c != '\n' && c != '\r') {
+            if (termView.lineStart && c != '\n' && c != '\r') {
                 if (prefix == null) {
                     prefix = "[" + new java.text.SimpleDateFormat("HH:mm:ss")
                             .format(new java.util.Date()) + "] ";
                 }
                 b.append(prefix);
-                lineStart = false;
+                termView.lineStart = false;
             }
             b.append(c);
             if (c == '\n') {
-                lineStart = true;
+                termView.lineStart = true;
                 prefix = null;
             }
         }
@@ -1690,9 +1680,11 @@ public class Main extends JFrame {
 
     /** ⌘K：清屏（不动连接、不清日志）。 */
     void clearTerminal() {
-        pendingOut.setLength(0);
-        lineStart = true;
-        followTail = true;
+        if (termView != null) {
+            termView.pendingOut.setLength(0);
+            termView.lineStart = true;
+            termView.followTail = true;
+        }
         echoPending.setLength(0);
         if (term != null) term.setText("");
         updateHint();
@@ -1998,7 +1990,7 @@ public class Main extends JFrame {
     /** 重建整个界面（换主题、切底部工具栏都走这里），终端内容与连接状态原样搬回来。 */
     private void rebuildUi() {
         flushOut();
-        boolean wasTail = followTail;
+        boolean wasTail = termView == null || termView.followTail;
         String keep = term == null ? "" : term.getText();
         int caret = term == null ? 0 : term.getCaretPosition();
         long rx = termView == null ? 0 : termView.rxBytes;
@@ -2012,7 +2004,7 @@ public class Main extends JFrame {
             term.setCaretPosition(wasTail ? term.getText().length() : Math.min(caret, term.getText().length()));
         } catch (Throwable ignored) {
         }
-        followTail = wasTail;
+        if (termView != null) termView.followTail = wasTail;
         if (wasTail) {                       // 原来停在底部，重建后也要停回底部
             scrollToTail();
             SwingUtilities.invokeLater(this::scrollToTail);
