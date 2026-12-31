@@ -530,8 +530,14 @@ public class Main extends JFrame {
     private void startPortWatch() {
         if (portTimer != null) return;
         portTimer = new javax.swing.Timer(2000, e -> {
-            // 链路已悄悄关掉、状态事件没接到时，按活动会话真实状态重算一次，避免胶囊一直显示已连接
-            if (active != null && !active.isConnected() && !active.connecting) syncHeader();
+            // 兜底：活动会话已不在在线表（链路已关、状态事件没接到）时，强制复位胶囊，避免一直显示已连接
+            if (active != null && !live.contains(active)) {
+                active = null;
+                link = null;
+                resetHeader(false);
+            } else if (active != null && !active.isConnected() && !active.connecting) {
+                syncHeader();
+            }
             if (!connected() && portDrop != null) refreshPorts();
         });
         portTimer.start();
@@ -891,7 +897,13 @@ public class Main extends JFrame {
         }
         logs.stopAuto(ls);
         stopRecording(true);
-        syncHeader();
+        if (live.isEmpty()) {
+            active = null;
+            link = null;
+            resetHeader(false);
+        } else {
+            syncHeader();
+        }
         updateHint();
     }
 

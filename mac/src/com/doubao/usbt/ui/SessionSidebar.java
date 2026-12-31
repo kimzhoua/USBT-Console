@@ -296,10 +296,9 @@ public class SessionSidebar extends JPanel {
         return null;
     }
 
-    /** 在目标位置插入占位槽；锚点行之前/之后，或插到某文件夹末尾。 */
+    /** 在目标位置插入占位槽；锚点行之前/之后，或插到某文件夹末尾。槽已存在时原位移动，避免反复 remove/add。 */
     private void placeGap(String folder, SessionRow anchor, boolean before) {
         ensureGap();
-        removeGap();
         int index;
         if (anchor != null) {
             index = content.getComponentZOrder(anchor);
@@ -308,7 +307,13 @@ public class SessionSidebar extends JPanel {
             index = endOfFolderIndex(folder);
         }
         if (index < 0) index = content.getComponentCount();
-        content.add(dragGap, index);
+        int current = dragGap.getParent() == null ? -1 : content.getComponentZOrder(dragGap);
+        if (current == index) { content.repaint(); return; }
+        if (dragGap.getParent() == null) {
+            content.add(dragGap, index);
+        } else {
+            content.setComponentZOrder(dragGap, Math.min(index, content.getComponentCount() - 1));
+        }
         content.revalidate();
         content.repaint();
     }
