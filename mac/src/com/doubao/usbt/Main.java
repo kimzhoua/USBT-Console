@@ -15,6 +15,7 @@ import java.awt.event.*;
 import java.awt.geom.Ellipse2D;
 import java.nio.charset.Charset;
 import java.util.Arrays;
+import org.simplejavable.Peripheral;
 
 /** USBT Console 桌面端主窗口：USB 串口 + BLE 终端。 */
 public class Main extends JFrame {
@@ -27,6 +28,9 @@ public class Main extends JFrame {
     final Logs logs = new Logs();
     final ServerManager servers = new ServerManager();
     final SessionStore sessions = new SessionStore();
+
+    /** 直连失败过的 BLE 地址（本次运行内），下次点它改走扫描面板。 */
+    private final java.util.Set<String> bleDirectFailed = new java.util.HashSet<String>();
 
     private volatile Link link;
     /** 在线会话表；Stage 2 起一个标签页对应一个 LiveSession，可并行。 */
@@ -967,6 +971,11 @@ public class Main extends JFrame {
                 if (detail != null && !detail.isEmpty()) Toast.show(Main.this, detail);
                 return;
             } else if ("error".equals(state)) {
+                // 直连失败的 BLE 地址记一笔：下次点它改走扫描面板，不会一直闷声失败
+                if (ls.profile != null && Session.BLE.equals(ls.profile.type)
+                        && ls.profile.port != null) {
+                    bleDirectFailed.add(ls.profile.port);
+                }
                 detachSession(ls);
                 if (isActive) {
                     setStatus("连接失败", Ui.DANGER, false);
@@ -2262,6 +2271,8 @@ public class Main extends JFrame {
     }
 
     private void openBle(Session target) {
+        // 点的是已保存的 BLE 档案：先试着按地址直连，连上就不弹扫描面板
+        if (target != null && target.port != null && !target.port.isEmpty() && directBle(target)) return;
         try {
             new BleDialog(this, target).setVisible(true);
         } catch (Throwable t) {
@@ -2271,6 +2282,63 @@ public class Main extends JFrame {
             ConfirmDialog.alert(this, "BLE 设备",
                     "蓝牙不可用：\n" + msg
                             + "\n\n如果是首次使用，请到「系统设置 → 隐私与安全性 → 蓝牙」里给 USBT Console 授权后重开。");
+        }
+    }
+
+    /** 已保存的 BLE 档案直接连：系统里按地址 / 标识能认出这台设备，就不弹扫描面板。 */
+    private boolean directBle(Session s) {
+        if (bleDirectFailed.contains(s.port)) return false;   // 上次直连没过，交给扫描面板
+        Peripheral hit = null;
+        try {
+            java.util.List<org.simplejavable.Adapter> ads = org.simplejavable.Adapter.getAdapters();
+            if (ads == null || ads.isEmpty()) return false;
+            org.simplejavable.Adapter ad = ads.get(0);
+            java.util.List<Peripheral> known = new java.util.ArrayList<Peripheral>();
+            try {
+                java.util.List<Peripheral> pa = ad.getPairedPeripherals();
+                if (pa != null) known.addAll(pa);
+            } catch (Throwable ignored) {
+            }
+            try {
+                java.util.List<Peripheral> cn = ad.getConnectedPeripherals();
+                if (cn != null) known.addAll(cn);
+            } catch (Throwable ignored) {
+            }
+            for (Peripheral p : known) {
+                if (bleMatches(p, s.port)) { hit = p; break; }
+            }
+        } catch (Throwable t) {
+            return false;   // 蓝牙没就绪之类：交给扫描面板去处理并给出提示
+        }
+        if (hit == null) return false;
+
+        try {
+            if (connected()) detachLink();
+            Session bs = new Session(Session.BLE);
+            bs.port = s.port;
+            bs.name = s.name;
+            bs.folder = s.folder;          // 连上后仍留在原文件夹里
+            LiveSession ls = newLiveSession(bs);
+            Link.Listener listener = linkListener(ls);
+            BleLink bl = new BleLink(hit, listener);
+            bl.connect();
+            sessions.upsertByIdentity(bs);
+            if (sidebar != null) sidebar.refresh();
+            attachPending(ls, bl, bl.name(), bs);
+            return true;
+        } catch (Throwable t) {
+            logCrash("直连 BLE 档案", t);
+            return false;
+        }
+    }
+
+    private static boolean bleMatches(Peripheral p, String key) {
+        try {
+            String id = p.getIdentifier();
+            String addr = p.getAddress() == null ? "" : p.getAddress().toString();
+            return (id != null && id.equalsIgnoreCase(key)) || addr.equalsIgnoreCase(key);
+        } catch (Throwable t) {
+            return false;
         }
     }
 

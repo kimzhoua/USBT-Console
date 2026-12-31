@@ -39,24 +39,43 @@ public class BleDialog extends Sheet {
     private String waitKey, waitName;
     private long waitAt;
 
+    /** 直连模式：从会话列表点了已保存的 BLE 档案，只显示「正在连接」面板，不铺开扫描 UI。 */
+    private final String directName;
+    private JPanel cards;
+    private JComponent topArea;
+    private JLabel waitTitle;
+    private JLabel waitHint;
+
     public BleDialog(Main main) {
         this(main, null);
     }
 
     /** target 不为空：双击已保存的 BLE 档案时，扫描到该地址后自动直连，不要求手选。 */
     public BleDialog(Main main, Session target) {
-        super(main, "BLE 设备", "扫描附近低功耗蓝牙设备，双击直接连接", 680, 660);
+        super(main, "BLE 设备",
+                target != null ? "直连已保存的设备，不用再手选" : "扫描附近低功耗蓝牙设备，双击直接连接",
+                target != null ? 520 : 680,
+                target != null ? 300 : 660);
         this.main = main;
+        boolean direct = target != null && target.port != null && !target.port.isEmpty();
+        this.directName = direct
+                ? (target.name == null || target.name.isEmpty() ? target.port : target.name)
+                : null;
         setBody(body());
         JPanel f = footer();
-        footerLeft().add(hint("通道优先按 Nordic UART 识别 · 断开后等 1–3 秒，别的手机才连得上"));
+        footerLeft().add(hint(direct
+                ? "设备在广播时自动连上 · 连不上可点「手动选择设备」"
+                : "通道优先按 Nordic UART 识别 · 断开后等 1–3 秒，别的手机才连得上"));
         Btn close = new Btn("关闭", Btn.Variant.GHOST).height(34).padX(20);
         close.addActionListener(e -> dispose());
         f.add(close);
         rebuildHistory();
         initAdapter();
-        if (target != null && target.port != null && !target.port.isEmpty()) {
-            connectHistory(target.port, target.name);
+        if (direct) {
+            ((CardLayout) cards.getLayout()).show(cards, "wait");
+            topArea.setVisible(false);
+            waitTitle.setText("正在连接「" + directName + "」");
+            connectHistory(target.port, directName);
         }
     }
 
@@ -100,6 +119,7 @@ public class BleDialog extends Sheet {
 
         histCard = buildHistoryCard();
         top.add(histCard, BorderLayout.CENTER);
+        topArea = top;
         body.add(top, BorderLayout.NORTH);
 
         Card card = new Card(new BorderLayout()).radius(11);
@@ -125,8 +145,55 @@ public class BleDialog extends Sheet {
         emptyLabel.setForeground(Ui.FAINT);
         emptyLabel.setBorder(new EmptyBorder(10, 0, 14, 0));
         card.add(emptyLabel, BorderLayout.SOUTH);
-        body.add(card, BorderLayout.CENTER);
+
+        cards = new JPanel(new CardLayout());
+        cards.setOpaque(false);
+        cards.add(card, "list");
+        cards.add(buildWaitCard(), "wait");
+        body.add(cards, BorderLayout.CENTER);
         return body;
+    }
+
+    /** 直连模式的那张卡：只在等设备广播时显示，不给出一整屏扫描列表。 */
+    private JComponent buildWaitCard() {
+        Card c = new Card(new GridBagLayout()).radius(11);
+        GridBagConstraints gc = new GridBagConstraints();
+        gc.gridx = 0;
+        gc.gridy = 0;
+        gc.insets = new Insets(0, 0, 6, 0);
+        waitTitle = new JLabel("正在连接…");
+        waitTitle.setFont(Ui.sansBold(15));
+        waitTitle.setForeground(Ui.TEXT);
+        c.add(waitTitle, gc);
+
+        gc.gridy++;
+        gc.insets = new Insets(0, 0, 14, 0);
+        waitHint = new JLabel("正在附近搜索这台设备，出现后自动连上");
+        waitHint.setFont(Ui.sans(12));
+        waitHint.setForeground(Ui.SUB);
+        c.add(waitHint, gc);
+
+        gc.gridy++;
+        gc.insets = new Insets(0, 0, 0, 0);
+        Btn manual = new Btn("手动选择设备", Icons.Kind.SEARCH, Btn.Variant.SOFT).height(34).padX(16);
+        manual.addActionListener(e -> showBrowse());
+        c.add(manual, gc);
+        return c;
+    }
+
+    /** 直连没等到设备：把对话框切成完整扫描面板，用户可以直接挑设备。 */
+    private void showBrowse() {
+        if (cards == null) return;
+        // 直连时开的是小窗，切回列表要把窗放大到常规尺寸
+        if (getWidth() < 680 || getHeight() < 600) {
+            setSize(680, 640);
+            setLocationRelativeTo(getOwner());
+        }
+        topArea.setVisible(true);
+        ((CardLayout) cards.getLayout()).show(cards, "list");
+        if (adapter != null && !adapter.getScanIsActive()) autoScan();
+        revalidate();
+        repaint();
     }
 
     // ================= 最近连接 =================
@@ -325,6 +392,7 @@ public class BleDialog extends Sheet {
             List<Adapter> adapters = Adapter.getAdapters();
             if (adapters == null || adapters.isEmpty()) {
                 status.setText("本机没有可用的蓝牙适配器");
+                if (waitHint != null) waitHint.setText("本机没有可用的蓝牙适配器");
                 return;
             }
             adapter = adapters.get(0);
@@ -343,6 +411,7 @@ public class BleDialog extends Sheet {
             autoScan();
         } catch (Throwable t) {
             status.setText("蓝牙初始化失败：" + t.getMessage());
+            if (waitHint != null) waitHint.setText("蓝牙初始化失败：" + t.getMessage());
         }
     }
 
@@ -447,15 +516,20 @@ public class BleDialog extends Sheet {
             if (System.currentTimeMillis() - waitAt > WAIT_MS) {
                 waitKey = null;
                 status.setText("没等到「" + waitName + "」，可能没在广播或已被别的设备占用");
+                if (waitHint != null) waitHint.setText("没等到这台设备，可能没在广播或被别的终端占用");
+                // 直连没等到就别留一张死页面：直接摊开扫描列表让人手选
+                if (directName != null) showBrowse();
             } else {
                 for (Peripheral p : all) {
                     if (matchKey(p, waitKey)) {
                         waitKey = null;
                         status.setText("找到「" + waitName + "」，连接中…");
+                        if (waitHint != null) waitHint.setText("找到了，正在握手…");
                         connectPeripheral(p);
                         return;
                     }
                 }
+                if (waitHint != null) waitHint.setText("正在附近搜索这台设备，出现后自动连上");
             }
         }
 
