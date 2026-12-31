@@ -855,6 +855,10 @@ public class Main extends JFrame {
             ls.link.close();
             ls.link = null;
         }
+        if (ls.view != null) {
+            if (ls.view.flushTimer != null) ls.view.flushTimer.stop();
+            if (ls.view.moreTimer != null) ls.view.moreTimer.stop();
+        }
         removeSessionTab(ls);
         boolean wasActive = ls == active;
         if (wasActive) {
@@ -1359,11 +1363,20 @@ public class Main extends JFrame {
     }
 
     private void scheduleFlush() {
-        if (termView.flushTimer == null) {
-            termView.flushTimer = new javax.swing.Timer(50, e -> flushOut());
-            termView.flushTimer.setRepeats(false);
+        TerminalView v = termView;
+        if (v.flushTimer == null) {
+            v.flushTimer = new javax.swing.Timer(50, e -> {
+                TerminalView saved = termView;
+                bindView(v);
+                try {
+                    flushOut();
+                } finally {
+                    bindView(saved);
+                }
+            });
+            v.flushTimer.setRepeats(false);
         }
-        if (!termView.flushTimer.isRunning()) termView.flushTimer.start();
+        if (!v.flushTimer.isRunning()) v.flushTimer.start();
     }
 
     /**
@@ -1551,25 +1564,31 @@ public class Main extends JFrame {
 
     /** 按过空格但提示当时还没到屏幕：接下来 3 秒里盯着，提示一露头就抹掉。 */
     private void armMoreWait() {
-        termView.moreWait = System.currentTimeMillis();
-        if (termView.moreTimer == null) {
-            termView.moreTimer = new javax.swing.Timer(150, e -> {
-                if (termView.moreWait <= 0) { termView.moreTimer.stop(); return; }
-                if (System.currentTimeMillis() - termView.moreWait > 1500
-                        || !connected()) {
-                    termView.moreWait = 0;
-                    termView.moreTimer.stop();
-                    return;
-                }
-                flushOut();
-                if (dropMoreNow()) {
-                    termView.moreWait = 0;
-                    termView.moreTimer.stop();
+        TerminalView v = termView;
+        v.moreWait = System.currentTimeMillis();
+        if (v.moreTimer == null) {
+            v.moreTimer = new javax.swing.Timer(150, e -> {
+                TerminalView saved = termView;
+                bindView(v);
+                try {
+                    if (v.moreWait <= 0) { v.moreTimer.stop(); return; }
+                    if (System.currentTimeMillis() - v.moreWait > 1500 || !connected()) {
+                        v.moreWait = 0;
+                        v.moreTimer.stop();
+                        return;
+                    }
+                    flushOut();
+                    if (dropMoreNow()) {
+                        v.moreWait = 0;
+                        v.moreTimer.stop();
+                    }
+                } finally {
+                    bindView(saved);
                 }
             });
-            termView.moreTimer.setRepeats(true);
+            v.moreTimer.setRepeats(true);
         }
-        if (!termView.moreTimer.isRunning()) termView.moreTimer.start();
+        if (!v.moreTimer.isRunning()) v.moreTimer.start();
     }
 
     private boolean dropMoreNow() {
