@@ -23,7 +23,7 @@ public final class Session {
     /** 串口设备名；BLE 地址 */
     public String port = "";
     /** 串口波特率 */
-    public String baud = "115200";
+    public String baud = "9600";
 
     /** SSH / Telnet 主机与端口 */
     public String host = "";

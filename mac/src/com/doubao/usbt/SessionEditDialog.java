@@ -31,7 +31,7 @@ public class SessionEditDialog extends Sheet {
     private final PassField keyPassField;
 
     private SessionEditDialog(Window owner, Session src) {
-        super(owner, src.id.isEmpty() ? "新建会话" : "会话属性", "保存后出现在左侧会话列表，双击即可连接", 520, 640);
+        super(owner, src.id.isEmpty() ? "新建会话" : "会话属性", "保存后出现在左侧会话列表，双击即可连接", 520, 640, true);
         Session s = src == null ? new Session(Session.SERIAL) : src.copy();
         this.result = s;
 
@@ -74,7 +74,7 @@ public class SessionEditDialog extends Sheet {
         JLabel bl = new JLabel("波特率");
         bl.setFont(Ui.sans(12)); bl.setForeground(Ui.SUB); bl.setPreferredSize(new Dimension(80, 36));
         baudRow.add(bl, BorderLayout.WEST);
-        baudDrop = new Drop<>("115200");
+        baudDrop = new Drop<>("9600");
         baudDrop.setItems(Arrays.asList(BAUDS));
         baudDrop.height(36);
         baudDrop.setSelected(s.baud);
@@ -169,7 +169,7 @@ public class SessionEditDialog extends Sheet {
             result.type = Session.SERIAL;
             String p = portDrop.getSelected();
             result.port = p == null ? "" : p.trim();
-            result.baud = baudDrop.getSelected() == null ? "115200" : baudDrop.getSelected();
+            result.baud = baudDrop.getSelected() == null ? "9600" : baudDrop.getSelected();
             if (result.port.isEmpty()) { Toast.show(this, "先选择串口端口"); return; }
         } else if ("SSH".equals(t)) {
             result.type = Session.SSH;

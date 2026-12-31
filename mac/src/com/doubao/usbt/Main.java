@@ -236,10 +236,10 @@ public class Main extends JFrame {
 
         c.fill = GridBagConstraints.NONE;
         connBar.add(caption("速率"), c);
-        baudDrop = new Drop<String>("115200").height(34);
+        baudDrop = new Drop<String>("9600").height(34);
         baudDrop.setPreferredSize(new Dimension(112, 34));
         baudDrop.setItems(Arrays.asList(BAUDS));
-        baudDrop.setSelected(Prefs.getString("usbBaud", "115200"));
+        baudDrop.setSelected(Prefs.getString("usbBaud", "9600"));
         baudDrop.onChange(v -> Prefs.set("usbBaud", v));
         connBar.add(baudDrop, c);
 
@@ -627,7 +627,7 @@ public class Main extends JFrame {
         try {
             baud = Integer.parseInt(String.valueOf(baudDrop.getSelected()));
         } catch (Throwable t) {
-            baud = 115200;
+            baud = 9600;
         }
         setStatus("连接中…", Ui.WARN, true);
         try {
@@ -767,7 +767,7 @@ public class Main extends JFrame {
     private void seedDemoSessions() {
         if (!sessions.list().isEmpty()) return;
         Session a = new Session(Session.SERIAL);
-        a.name = "核心交换机"; a.port = "/dev/cu.debug-console"; a.baud = "115200";
+        a.name = "核心交换机"; a.port = "/dev/cu.debug-console"; a.baud = "9600";
         Session b = new Session(Session.SSH);
         b.name = "防火墙"; b.host = "192.168.1.1"; b.netPort = "22"; b.user = "admin";
         Session c = new Session(Session.TELNET);
@@ -2194,7 +2194,7 @@ public class Main extends JFrame {
 
     private void demoFill() {
         setStatus("已连接", Ui.OK, true);
-        deviceLabel.setText("/dev/cu.usbserial-1420 · 115200");
+        deviceLabel.setText("/dev/cu.usbserial-1420 · 9600");
         deviceLabel.setForeground(Ui.TEXT);
         connectBtn.setText("断开");
         connectBtn.setVariant(Btn.Variant.SOFT);
