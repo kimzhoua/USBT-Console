@@ -37,6 +37,9 @@ public final class TerminalView extends JPanel {
     /** 自己把滚动条拉到底时先挂个标记，别让监听器当成用户在往上翻 */
     public boolean scrollingProgrammatically;
 
+    /** 自动记录在 Logs 里对应的会话键（LiveSession）；null 表示不挂自动记录。 */
+    public Object autoKey;
+
     // ---------- 本机回显 / ANSI 解析 / 光标 / 分页（按会话独立） ----------
     public final StringBuilder echoPending = new StringBuilder();
     public long echoPendingAt;

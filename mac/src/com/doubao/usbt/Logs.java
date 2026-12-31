@@ -8,8 +8,10 @@ import java.nio.charset.Charset;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** 日志：自动记录的会话与手动保存分开存，索引在 prefs，文件在本机 logs 目录。 */
 public final class Logs {
@@ -21,16 +23,114 @@ public final class Logs {
     private final SimpleDateFormat stamp = new SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.CHINA);
     private final SimpleDateFormat clock = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA);
 
-    private File autoFile;
-    private long autoTs;
-    private String autoDev = "";
-    private final StringBuilder autoBuf = new StringBuilder();
-    /** 本次会话是否已写进过真实内容（只有文件头就丢弃，不留空记录）。 */
-    private boolean autoHasData;
-    /** 文件头写完时的字节数，回删不能啃到文件头。 */
-    private long autoBodyStart;
-    /** 定时落盘，进程被杀时也不会丢掉开头那几屏。 */
+    /** 每条在线会话一个自动记录器，键为其 LiveSession。 */
+    private final Map<Object, AutoRec> autos = new HashMap<>();
+    /** 定时统一落盘所有记录器，进程被杀时也不会丢掉开头那几屏。 */
     private javax.swing.Timer autoTimer;
+
+    /** 单条会话的自动记录：文件、缓冲、回删边界都自己持有。 */
+    private final class AutoRec {
+        final Object key;
+        final File file;
+        final long ts;
+        final String dev;
+        final StringBuilder buf = new StringBuilder();
+        /** 本次会话是否已写进过真实内容（只有文件头就丢弃，不留空记录）。 */
+        boolean hasData;
+        /** 文件头写完时的字节数，回删不能啃到文件头。 */
+        long bodyStart;
+
+        AutoRec(Object key, String dev) {
+            this.key = key;
+            this.ts = System.currentTimeMillis();
+            this.dev = dev == null ? "" : dev.trim();
+            String fn = "auto_" + stamp.format(new Date(ts)) + ".txt";
+            this.file = new File(dir(), fn);
+            buf.append("# USBT Console 会话记录\n# 开始 ").append(time(ts)).append('\n');
+            if (dev.length() > 0) buf.append("# 设备 ").append(dev).append('\n');
+            buf.append('\n');
+            flush();
+            bodyStart = file.length();
+        }
+
+        void append(String s) {
+            buf.append(s);
+            hasData = true;
+            if (buf.length() > 32000) flush();
+        }
+
+        void flush() {
+            if (buf.length() == 0) return;
+            writeFile(file.getName(), buf.toString());
+            buf.setLength(0);
+        }
+
+        /** 屏幕上回删了 n 个字符（退格 / 方向键删除 / 抹掉分页提示），日志里也退掉，跟屏幕一致。 */
+        void trimTail(int n) {
+            if (n <= 0) return;
+            int need = n;
+            while (need > 0) {
+                int bl = buf.length();
+                if (bl > 0) {
+                    if (buf.charAt(bl - 1) == '\n') break;   // 不跨行删
+                    buf.setLength(bl - 1);
+                    need--;
+                } else if (trimFileChars()) {
+                    need--;
+                } else {
+                    break;
+                }
+            }
+        }
+
+        /** 从已落盘的文件末尾退掉一个字符（UTF-8 按字符边界退），不跨行。 */
+        private boolean trimFileChars() {
+            if (!file.exists()) return false;
+            RandomAccessFile raf = null;
+            try {
+                raf = new RandomAccessFile(file, "rw");
+                long len = raf.length();
+                if (len <= bodyStart) return false;
+                int take = (int) Math.min(len, 8);
+                byte[] tail = new byte[take];
+                raf.seek(len - take);
+                raf.readFully(tail);
+                if (tail[take - 1] == '\n') return false;
+                int k = take - 1;
+                while (k > 0 && (tail[k] & 0xC0) == 0x80) k--;      // 跳到这个字符的起始字节
+                raf.setLength(len - (take - k));
+                return true;
+            } catch (Throwable t) {
+                return false;
+            } finally {
+                try { if (raf != null) raf.close(); } catch (Throwable ignored) { }
+            }
+        }
+
+        void stop() {
+            flush();
+            File f = file;
+            boolean hd = hasData;
+            if (!hd || !f.exists()) {
+                if (f.exists()) f.delete();
+                return;
+            }
+            List<String[]> idx = index();
+            String title = dev.length() > 0 ? dev + " · " + time(ts) : time(ts);
+            idx.add(0, new String[]{String.valueOf(ts), title, f.getName(), AUTO_TAG});
+            trimIndex(idx);
+            writeIndex(idx);
+        }
+    }
+
+    private void ensureTimer() {
+        if (autoTimer != null) return;
+        autoTimer = new javax.swing.Timer(1200, e -> {
+            for (AutoRec r : autos.values()) r.flush();
+        });
+        autoTimer.setCoalesce(true);
+        autoTimer.start();
+    }
 
     public File dir() {
         File d = new File(Prefs.dataDir(), "logs");
@@ -143,102 +243,35 @@ public final class Logs {
 
     // ---------- 自动记录 ----------
 
-    public void startAuto(String dev) {
-        if (autoFile != null) return;
-        autoTs = System.currentTimeMillis();
-        autoDev = dev == null ? "" : dev.trim();
-        String fn = "auto_" + stamp.format(new Date(autoTs)) + ".txt";
-        autoFile = new File(dir(), fn);
-        autoBuf.setLength(0);
-        autoHasData = false;
-        autoBuf.append("# USBT Console 会话记录\n# 开始 ").append(time(autoTs)).append('\n');
-        if (autoDev.length() > 0) autoBuf.append("# 设备 ").append(autoDev).append('\n');
-        autoBuf.append('\n');
-        flushAuto();
-        autoBodyStart = autoFile.length();
-        if (autoTimer == null) {
-            autoTimer = new javax.swing.Timer(1200, e -> flushAuto());
-            autoTimer.setCoalesce(true);
-        }
-        autoTimer.start();
+    /** 为某条会话开一个独立自动记录文件；重复调用不重开。 */
+    public void startAuto(Object key, String dev) {
+        if (key == null || autos.containsKey(key)) return;
+        autos.put(key, new AutoRec(key, dev));
+        ensureTimer();
     }
 
-    public void appendIn(String s) {
-        if (autoFile == null || s == null || s.length() == 0) return;
-        autoBuf.append(s);
-        autoHasData = true;
-        if (autoBuf.length() > 32000) flushAuto();
+    public void appendIn(Object key, String s) {
+        AutoRec r = key == null ? null : autos.get(key);
+        if (r != null && s != null && s.length() > 0) r.append(s);
     }
 
-    /** 屏幕上回删了 n 个字符（退格 / 方向键删除 / 抹掉分页提示），日志里也退掉，跟屏幕一致。 */
-    public synchronized void trimTail(int n) {
-        if (autoFile == null || n <= 0) return;
-        int need = n;
-        while (need > 0) {
-            int bl = autoBuf.length();
-            if (bl > 0) {
-                if (autoBuf.charAt(bl - 1) == '\n') break;   // 不跨行删
-                autoBuf.setLength(bl - 1);
-                need--;
-            } else if (trimFileChars()) {
-                need--;
-            } else {
-                break;
-            }
-        }
+    /** 屏幕上回删了 n 个字符（退格 / 方向键删除 / 抹掉分页提示），对应会话日志里也退掉。 */
+    public void trimTail(Object key, int n) {
+        AutoRec r = key == null ? null : autos.get(key);
+        if (r != null) r.trimTail(n);
     }
 
-    /** 从已落盘的文件末尾退掉一个字符（UTF-8 按字符边界退），不跨行。 */
-    private boolean trimFileChars() {
-        if (autoFile == null || !autoFile.exists()) return false;
-        RandomAccessFile raf = null;
-        try {
-            raf = new RandomAccessFile(autoFile, "rw");
-            long len = raf.length();
-            if (len <= autoBodyStart) return false;
-            int take = (int) Math.min(len, 8);
-            byte[] tail = new byte[take];
-            raf.seek(len - take);
-            raf.readFully(tail);
-            if (tail[take - 1] == '\n') return false;
-            int k = take - 1;
-            while (k > 0 && (tail[k] & 0xC0) == 0x80) k--;      // 跳到这个字符的起始字节
-            raf.setLength(len - (take - k));
-            return true;
-        } catch (Throwable t) {
-            return false;
-        } finally {
-            try { if (raf != null) raf.close(); } catch (Throwable ignored) { }
-        }
+    /** 结束某条会话的自动记录并落盘登记；其它在线会话不受影响。 */
+    public void stopAuto(Object key) {
+        if (key == null) return;
+        AutoRec r = autos.remove(key);
+        if (r != null) r.stop();
     }
 
-    private synchronized void flushAuto() {
-        if (autoFile == null || autoBuf.length() == 0) return;
-        String chunk = autoBuf.toString();
-        autoBuf.setLength(0);
-        writeFile(autoFile.getName(), chunk);
-    }
-
-    public void stopAuto() {
-        if (autoFile == null) return;
-        if (autoTimer != null) autoTimer.stop();
-        flushAuto();
-        File f = autoFile;
-        long ts = autoTs;
-        String dev = autoDev;
-        boolean hasData = autoHasData;
-        autoFile = null;
-        autoDev = "";
-        autoHasData = false;
-        if (!hasData || !f.exists()) {
-            if (f.exists()) f.delete();
-            return;
-        }
-        List<String[]> idx = index();
-        String title = dev.length() > 0 ? dev + " · " + time(ts) : time(ts);
-        idx.add(0, new String[]{String.valueOf(ts), title, f.getName(), AUTO_TAG});
-        trimIndex(idx);
-        writeIndex(idx);
+    /** 退出时统一落盘并登记所有仍在进行的自动记录。 */
+    public void stopAllAuto() {
+        for (AutoRec r : new ArrayList<>(autos.values())) r.stop();
+        autos.clear();
     }
 
     /** App 被杀掉没登记的自动日志，打开列表时补进来 */

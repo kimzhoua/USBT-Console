@@ -112,6 +112,12 @@ public class SessionSidebar extends JPanel {
         content.repaint();
     }
 
+    /** 由标签页切换回写：高亮对应档案行；传 null 清除高亮。 */
+    public void selectById(String id) {
+        selectedId = id;
+        content.repaint();
+    }
+
     private void moveSession(Session s, String folder) {
         if (s == null) return;
         if (folder == null) folder = "";
@@ -353,6 +359,7 @@ public class SessionSidebar extends JPanel {
                 @Override public void mouseClicked(MouseEvent e) {
                     if (e.isPopupTrigger() || !javax.swing.SwingUtilities.isLeftMouseButton(e)) return;
                     select(session.id);
+                    main.activateProfile(session);
                     if (e.getClickCount() == 2) main.connectProfile(session);
                 }
             });

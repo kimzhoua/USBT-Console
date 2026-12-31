@@ -92,6 +92,7 @@ public class Main extends JFrame {
                 }
                 if (link != null && !(link instanceof BleLink)) link.close();
                 servers.shutdown();
+                logs.stopAllAuto();
             } catch (Throwable ignored) {
             }
         }, "usbt-shutdown"));
@@ -334,9 +335,11 @@ public class Main extends JFrame {
 
         tabs = new JTabbedPane(JTabbedPane.TOP);
         tabs.setOpaque(false);
-        homeView = new TerminalView(fontSize());
+        if (homeView == null) {
+            homeView = new TerminalView(fontSize());
+            installTermInput(homeView);
+        }
         bindView(homeView);
-        installTermInput(homeView);
         tabs.addTab("主终端", homeView);
         tabs.addChangeListener(e -> onTabSelected());
         card.add(tabs, BorderLayout.CENTER);
@@ -364,6 +367,9 @@ public class Main extends JFrame {
         active = ls;
         link = ls == null ? null : ls.link;
         bindView(v);
+        if (sidebar != null) {
+            sidebar.selectById(ls != null && ls.profile != null ? ls.profile.id : null);
+        }
         if (active != null) {
             boolean ok = active.isConnected();
             setStatus(ok ? "已连接" : "连接中…", ok ? Ui.OK : Ui.WARN, ok);
@@ -584,7 +590,12 @@ public class Main extends JFrame {
     }
 
     public LiveSession newLiveSession(Session s) {
-        return new LiveSession(s);
+        LiveSession ls = new LiveSession(s);
+        // 链路握手前先建好终端视图，避免登录横幅等早期字节无处可落
+        ls.view = new TerminalView(fontSize());
+        installTermInput(ls.view);
+        ls.view.rxText.reset(charset());
+        return ls;
     }
 
     public Link.Listener linkListener(LiveSession ls) {
@@ -604,7 +615,7 @@ public class Main extends JFrame {
     /** 后台起一条 SSH / Telnet 链路，连上后挂到对应标签。 */
     private void connectNet(Session s) {
         persistActive(s);
-        LiveSession ls = new LiveSession(s);
+        LiveSession ls = newLiveSession(s);
         new Thread(() -> {
             try {
                 final Link netLink;
@@ -758,9 +769,11 @@ public class Main extends JFrame {
         ls.link = l;
         ls.displayName = name == null ? "" : name;
         ls.connecting = pending;
-        ls.view = new TerminalView(fontSize());
-        installTermInput(ls.view);
-        ls.view.rxText.reset(charset());
+        if (ls.view == null) {
+            ls.view = new TerminalView(fontSize());
+            installTermInput(ls.view);
+            ls.view.rxText.reset(charset());
+        }
         ls.view.pendingOut.setLength(0);
         ls.view.lineStart = true;
         live.add(ls);
@@ -780,7 +793,8 @@ public class Main extends JFrame {
         deviceLabel.setForeground(Ui.TEXT);
         connectBtn.setText("断开");
         connectBtn.setVariant(Btn.Variant.SOFT);
-        if (autoLog()) logs.startAuto(detail);
+        ls.view.autoKey = ls;
+        if (autoLog()) logs.startAuto(ls, detail);
         updateHint();
         if (term != null) term.requestFocusInWindow();
     }
@@ -790,6 +804,12 @@ public class Main extends JFrame {
         if (s == null) return null;
         for (LiveSession x : live) if (sameIdentity(x.profile, s)) return x;
         return null;
+    }
+
+    /** 侧栏单击：若该档案已在线则切到对应标签，不重复开链路。 */
+    public void activateProfile(Session s) {
+        LiveSession ls = findLive(s);
+        if (ls != null && ls.view != null) tabs.setSelectedComponent(ls.view);
     }
 
     private static boolean sameIdentity(Session a, Session b) {
@@ -878,7 +898,7 @@ public class Main extends JFrame {
             else showHomeTab();
             onTabSelected();
         }
-        logs.stopAuto();
+        logs.stopAuto(ls);
         stopRecording(true);
         if (active == null) {
             resetHeader(ble);
@@ -897,7 +917,6 @@ public class Main extends JFrame {
     }
 
     private void resetHeader(boolean ble) {
-        logs.stopAuto();
         stopRecording(true);
         setStatus(ble ? "断开中…" : "未连接", ble ? Ui.WARN : Ui.FAINT, false);
         deviceLabel.setText("未选择设备");
@@ -1219,7 +1238,7 @@ public class Main extends JFrame {
         try {
             if (term.getText().charAt(len - 1) != '\n') {
                 term.getDocument().remove(len - 1, 1);
-                logs.trimTail(1);
+                logs.trimTail(termView == null ? null : termView.autoKey, 1);
             }
         } catch (Exception ignored) {
         }
@@ -1433,7 +1452,7 @@ public class Main extends JFrame {
         boolean selecting = termView.dragging;
         try {
             doc.insertString(doc.getLength(), s, null);
-            logs.appendIn(s);                        // 自动记录 = 屏幕上真正出现了什么
+            logs.appendIn(termView == null ? null : termView.autoKey, s);                        // 自动记录 = 屏幕上真正出现了什么
             recIn(s);                                // 手动记录（从下条命令开始）同样收一份
         } catch (Throwable ignored) {
         }
@@ -1632,7 +1651,7 @@ public class Main extends JFrame {
         }
         try {
             doc.remove(cut, end - cut);
-            logs.trimTail(end - cut);                 // 屏幕上抹掉的提示，日志里也抹掉
+            logs.trimTail(termView == null ? null : termView.autoKey, end - cut);                 // 屏幕上抹掉的提示，日志里也抹掉
         } catch (Throwable t) {
             return false;
         }
@@ -1788,7 +1807,7 @@ public class Main extends JFrame {
                 break;
             }
         }
-        if (gone > 0) logs.trimTail(gone);
+        if (gone > 0) logs.trimTail(termView == null ? null : termView.autoKey, gone);
         if (changed) term.setCaretPosition(term.getDocument().getLength());
     }
 
@@ -2152,32 +2171,33 @@ public class Main extends JFrame {
         rebuildUi();
     }
 
-    /** 重建整个界面（换主题、切底部工具栏都走这里），终端内容与连接状态原样搬回来。 */
+    /** 重建整个界面（换主题、切底部工具栏都走这里）；既有在线会话的视图与链路原样保留并重新挂回。 */
     private void rebuildUi() {
         flushOut();
-        boolean wasTail = termView == null || termView.followTail;
-        String keep = term == null ? "" : term.getText();
-        int caret = term == null ? 0 : term.getCaretPosition();
-        long rx = termView == null ? 0 : termView.rxBytes;
-        long tx = termView == null ? 0 : termView.txBytes;
+        LiveSession oldActive = active;
         boolean conn = connected();
         String dev = deviceLabel == null ? null : deviceLabel.getText();
 
         setContentPane(buildRoot());
-        term.setText(keep);
-        try {
-            term.setCaretPosition(wasTail ? term.getText().length() : Math.min(caret, term.getText().length()));
-        } catch (Throwable ignored) {
+
+        // 既有在线会话的视图仍然存活，重新挂回新标签页
+        for (LiveSession ls : live) {
+            if (ls.view != null && tabs.indexOfComponent(ls.view) < 0) addSessionTab(ls);
         }
-        if (termView != null) termView.followTail = wasTail;
-        if (wasTail) {                       // 原来停在底部，重建后也要停回底部
-            scrollToTail();
-            SwingUtilities.invokeLater(this::scrollToTail);
+        if (!live.isEmpty() && tabs.indexOfComponent(homeView) >= 0) tabs.remove(homeView);
+
+        if (oldActive != null && oldActive.view != null && tabs.indexOfComponent(oldActive.view) >= 0) {
+            tabs.setSelectedComponent(oldActive.view);
+        } else {
+            active = null;
+            link = null;
+            bindView(homeView);
+            showHomeTab();
         }
-        if (termView != null) { termView.rxBytes = rx; termView.txBytes = tx; }
         refreshMeta();
-        if (conn) {
-            setStatus("已连接", Ui.OK, true);
+        if (conn && oldActive != null) {
+            setStatus(oldActive.isConnected() ? "已连接" : "连接中…",
+                    oldActive.isConnected() ? Ui.OK : Ui.WARN, oldActive.isConnected());
             if (dev != null) deviceLabel.setText(dev);
             deviceLabel.setForeground(Ui.TEXT);
             connectBtn.setText("断开");
