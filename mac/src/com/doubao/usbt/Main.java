@@ -184,6 +184,16 @@ public class Main extends JFrame {
             int w = split.getDividerLocation();
             if (w > 170) Prefs.setInt("sidebarW", w);
         });
+        // 自绘分割条：只留可拖拽的热区，不画系统那条竖线
+        split.setUI(new javax.swing.plaf.basic.BasicSplitPaneUI() {
+            @Override public javax.swing.plaf.basic.BasicSplitPaneDivider createDefaultDivider() {
+                return new javax.swing.plaf.basic.BasicSplitPaneDivider(this) {
+                    @Override public void paint(java.awt.Graphics g) {
+                        // 什么都不画：侧栏和终端各自有卡片边界，中间不需要分隔线
+                    }
+                };
+            }
+        });
         center.add(split, BorderLayout.CENTER);
         root.add(center, BorderLayout.CENTER);
 
@@ -342,6 +352,9 @@ public class Main extends JFrame {
 
         tabs = new JTabbedPane(JTabbedPane.TOP);
         tabs.setOpaque(false);
+        tabs.setBorder(null);
+        tabs.setUI(new PillTabUI());
+        tabs.setFocusable(false);
         if (homeView == null) {
             homeView = new TerminalView(fontSize());
             installTermInput(homeView);
