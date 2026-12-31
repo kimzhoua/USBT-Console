@@ -206,6 +206,8 @@ public class Main extends JFrame {
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         right.setOpaque(false);
         pill = new Pill("未连接");
+        pill.setOnClick(this::pillDisconnect);
+        pill.setToolTipText("点击断开当前连接");
         right.add(pill);
         right.add(vspace(6));
         right.add(toolButton("网络", Icons.Kind.TERM, this::openNet));
@@ -611,6 +613,13 @@ public class Main extends JFrame {
             if (!connected() && portDrop != null) refreshPorts();
         });
         portTimer.start();
+    }
+
+    /** 点顶部状态胶囊断开连接，先二次确认。 */
+    private void pillDisconnect() {
+        if (link == null || !link.isConnected()) return;
+        if (!ConfirmDialog.confirm(this, "断开连接", "确定要断开当前连接吗？", "断开", true)) return;
+        detachLink();
     }
 
     private void onConnectToggle() {

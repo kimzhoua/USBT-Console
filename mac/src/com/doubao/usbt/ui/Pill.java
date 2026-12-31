@@ -4,6 +4,8 @@ import com.doubao.usbt.Ui;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 
 /** 状态胶囊：一个呼吸的小圆点 + 文字，未连接时灰、已连接时绿、异常时红。 */
 public class Pill extends JComponent {
@@ -12,10 +14,27 @@ public class Pill extends JComponent {
     private Color color = Ui.FAINT;
     private boolean live;
     private float phase;
+    private Runnable onClick;
 
     public Pill(String text) {
         this.text = text;
         setOpaque(false);
+    }
+
+    /** 点击回调：已连接状态下点胶囊即可触发（如断开连接）。 */
+    public void setOnClick(Runnable r) {
+        onClick = r;
+        addMouseListener(new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent e) {
+                if (onClick != null && SwingUtilities.isLeftMouseButton(e)) onClick.run();
+            }
+            @Override public void mouseEntered(MouseEvent e) {
+                setCursor(onClick != null && live ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
+            }
+            @Override public void mouseExited(MouseEvent e) {
+                setCursor(Cursor.getDefaultCursor());
+            }
+        });
     }
 
     public void set(String text, Color color, boolean live) {
@@ -24,6 +43,7 @@ public class Pill extends JComponent {
         this.live = live;
         if (live) startPulse();
         else stopPulse();
+        if (onClick != null) setCursor(live ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
         revalidate();
         repaint();
     }
