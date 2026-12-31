@@ -13,6 +13,7 @@ import java.awt.datatransfer.StringSelection;
 import java.awt.dnd.*;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Line2D;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -203,11 +204,26 @@ public class SessionSidebar extends JPanel {
         installDrop(content, "");
     }
 
-    /** 把一条会话行设为拖拽源：按住行拖出去即携带该会话 id。 */
+    /** 把一条会话行设为拖拽源：行内容渲染成图片跟随鼠标，不再用默认灰框。 */
     private void attachDrag(SessionRow row) {
-        dragSource.createDefaultDragGestureRecognizer(row, DnDConstants.ACTION_COPY_OR_MOVE, ev ->
-                ev.startDrag(DragSource.DefaultMoveDrop,
-                        new StringSelection("session:" + row.session.id), null));
+        dragSource.createDefaultDragGestureRecognizer(row, DnDConstants.ACTION_COPY_OR_MOVE, ev -> {
+            BufferedImage img = capture(row);
+            Point origin = ev.getDragOrigin();
+            ev.startDrag(DragSource.DefaultMoveDrop, img, origin,
+                    new StringSelection("session:" + row.session.id), new DragSourceAdapter() {});
+        });
+    }
+
+    /** 把组件当前画面截成一张透明底图片，作为拖拽时跟随光标的虚影。 */
+    private static BufferedImage capture(Component c) {
+        int w = Math.max(1, c.getWidth());
+        int h = Math.max(1, c.getHeight());
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setComposite(AlphaComposite.SrcOver);
+        c.paint(g);
+        g.dispose();
+        return img;
     }
 
     /** 给组件挂一个拖放落点，松开时把拖到的会话放进指定文件夹。 */
