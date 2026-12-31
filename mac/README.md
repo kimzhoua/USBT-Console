@@ -66,4 +66,4 @@ JRE 来源：Eclipse Temurin 17，`api.adoptium.net/v3/binary/latest/17/ga/mac/a
 - BLE 通道自动识别覆盖标准 Nordic UART 与常见成对特征值；非标通道若连不上，需在设备侧确认特征值属性。
 - Swing 界面为桌面端重排，未逐像素复刻 Android 弹层样式。
 - SSH / Telnet / FTP / TFTP 尚未在真机网络设备上实测；JSch 0.1.55 内置 RSA/DSA/ECDSA 私钥，ED25519 私钥需另引 BC。
-- 终端引擎目前仍是单链路：侧栏档案连入后落在当前终端；多条会话同时挂独立链路 + 标签页切换待后续拆分。
+- 多会话：多条链路可并行在线、各占独立标签页，自动记录按会话分文件；手动记录与查找当前只作用于活动标签。
