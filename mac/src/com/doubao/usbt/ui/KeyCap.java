@@ -19,7 +19,7 @@ public class KeyCap extends Btn {
     public KeyCap(String text, boolean square) {
         super(text, Variant.SOFT);
         this.square = square;
-        height(square ? 22 : 30).radius(square ? 6 : 8).mono();
+        height(34).radius(square ? 9 : 10).mono();
         setToolTipText(tip(text));
     }
 
@@ -53,16 +53,16 @@ public class KeyCap extends Btn {
 
     private Font keyFont() {
         String t = getText() == null ? "" : getText();
-        return symbolKey(t) ? Ui.sans(square ? 13 : 14) : Ui.mono(square ? 11 : 12);
+        return symbolKey(t) ? Ui.sans(square ? 17 : 16) : Ui.mono(square ? 14 : 13);
     }
 
     @Override
     public Dimension getPreferredSize() {
-        if (square) return new Dimension(24, 22);
-        if (glyphIcon() != null) return new Dimension(36, 30);
+        if (square) return new Dimension(34, 34);
+        if (glyphIcon() != null) return new Dimension(46, 34);
         String t = getText() == null ? "" : getText();
-        int w = getFontMetrics(keyFont()).stringWidth(t) + 24;
-        return new Dimension(Math.max(w, 38), 30);
+        int w = getFontMetrics(keyFont()).stringWidth(t) + 28;
+        return new Dimension(Math.max(w, 46), 34);
     }
 
     private static Color mix(Color a, Color b, double t) {
@@ -102,7 +102,7 @@ public class KeyCap extends Btn {
         if (!on) fg = Ui.FAINT;
 
         // 底座：键帽下面露出的一条深色，做出按键的厚度
-        double seatH = pressed ? 1.2 : 2.6;
+        double seatH = pressed ? 1.6 : 3.2;
         g.setColor(seat);
         g.fill(Ui.round(0.5, 0.5, w - 1, h - 1, r));
 
@@ -125,7 +125,7 @@ public class KeyCap extends Btn {
         // 字 / 图标
         Icons.Kind gi = glyphIcon();
         if (gi != null) {
-            double s = square ? 12 : 15;
+            double s = square ? 17 : 19;
             Icons.draw(g, gi, (w - s) / 2.0, oy + (capH - s) / 2.0, s, fg);
             g.dispose();
             return;

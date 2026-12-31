@@ -439,13 +439,13 @@ public class Main extends JFrame {
             protected void paintComponent(java.awt.Graphics g0) {
                 java.awt.Graphics2D g = Ui.quality(g0);
                 g.setColor(Ui.LINE);
-                int x = getWidth() / 2;
-                g.fillRect(x, 2, 1, Math.max(1, getHeight() - 4));
+                int x = (getWidth() - 1) / 2;
+                g.fillRect(x, 2, 1, Math.max(1, getHeight() - 5));
                 g.dispose();
             }
         };
         d.setOpaque(false);
-        d.setPreferredSize(new Dimension(1, 16));
+        d.setPreferredSize(new Dimension(7, 18));
         return d;
     }
 
@@ -456,17 +456,10 @@ public class Main extends JFrame {
         keys.setOpaque(false);
         keys.setBorder(new EmptyBorder(9, 10, 9, 12));
 
-        // 软键盘分三组：Tab/Esc/Ctrl ｜ 十字方向键 ｜ 回车/退格，组间一道发丝线
-        GridBagConstraints gc = new GridBagConstraints();
-        gc.gridy = 0;
-        gc.anchor = GridBagConstraints.CENTER;
-        gc.insets = new Insets(0, 0, 0, 8);
-
-        JPanel caps = new JPanel(new GridBagLayout());
+        // 软键盘一排：Tab/Esc/Ctrl ｜ 方向键 ｜ 回车/退格，组间一道发丝线
+        JPanel caps = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         caps.setOpaque(false);
 
-        JPanel mods = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
-        mods.setOpaque(false);
         for (String k : new String[]{"Tab", "Esc", "Ctrl"}) {
             KeyCap b = new KeyCap(k);
             // 软按键不抢焦点，点完焦点仍留在终端上，键盘可以继续敲
@@ -476,40 +469,21 @@ public class Main extends JFrame {
                 if (term != null) term.requestFocusInWindow();
             });
             if ("Ctrl".equals(k)) ctrlBtn = b;
-            mods.add(b);
+            caps.add(b);
         }
-        caps.add(mods, gc);
-        caps.add(capDivider(), gc);
+        caps.add(capDivider());
 
-        // 方向键拼成十字：↑ 在上排中间，← ↓ → 在下排
-        JPanel pad = new JPanel(new GridBagLayout());
-        pad.setOpaque(false);
-        String[][] cross = {{null, "↑", null}, {"←", "↓", "→"}};
-        for (int r = 0; r < 2; r++) {
-            for (int c = 0; c < 3; c++) {
-                GridBagConstraints g2 = new GridBagConstraints();
-                g2.gridx = c;
-                g2.gridy = r;
-                g2.insets = new Insets(1, 1, 1, 1);
-                String k = cross[r][c];
-                if (k == null) {
-                    pad.add(Box.createRigidArea(new Dimension(24, 22)), g2);
-                    continue;
-                }
-                KeyCap b = new KeyCap(k, true);
-                b.setFocusable(false);
-                b.addActionListener(e -> {
-                    onKey(k);
-                    if (term != null) term.requestFocusInWindow();
-                });
-                pad.add(b, g2);
-            }
+        for (String k : new String[]{"←", "↑", "↓", "→"}) {
+            KeyCap b = new KeyCap(k, true);
+            b.setFocusable(false);
+            b.addActionListener(e -> {
+                onKey(k);
+                if (term != null) term.requestFocusInWindow();
+            });
+            caps.add(b);
         }
-        caps.add(pad, gc);
-        caps.add(capDivider(), gc);
+        caps.add(capDivider());
 
-        JPanel edits = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
-        edits.setOpaque(false);
         for (String k : new String[]{"⏎", "⌫"}) {
             KeyCap b = new KeyCap(k);
             b.setFocusable(false);
@@ -517,9 +491,8 @@ public class Main extends JFrame {
                 onKey(k);
                 if (term != null) term.requestFocusInWindow();
             });
-            edits.add(b);
+            caps.add(b);
         }
-        caps.add(edits, gc);
 
         keys.add(caps, BorderLayout.WEST);
 
