@@ -88,7 +88,7 @@ if [ ! -d "\$APP" ]; then
   read -r _
   exit 1
 fi
-xattr -dr com.apple.quarantine "\$APP" 2>/dev/null
+/usr/bin/xattr -dr com.apple.quarantine "\$APP" 2>/dev/null
 open "\$APP"
 CMD
 chmod +x "build/首次打开.command"
