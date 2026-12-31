@@ -27,9 +27,11 @@ public class SessionSidebar extends JPanel {
     private final Main main;
     private final SessionStore store;
     private final JPanel content;
+    private final DragSource dragSource = DragSource.getDefaultDragSource();
     private final Set<String> collapsedSet = new HashSet<>();
     private Session clipboard;
     private String selectedId;
+    private String hoverFolder;
 
     public SessionSidebar(Main main, SessionStore store) {
         this.main = main;
@@ -197,28 +199,34 @@ public class SessionSidebar extends JPanel {
     // ---------------- 拖拽 ----------------
 
     private void installDnD() {
-        DragSource ds = DragSource.getDefaultDragSource();
-        ds.createDefaultDragGestureRecognizer(content, DnDConstants.ACTION_COPY_OR_MOVE, ev -> {
-            Component c = SwingUtilities.getDeepestComponentAt(content, ev.getDragOrigin().x, ev.getDragOrigin().y);
-            SessionRow row = findRow(c, SessionRow.class);
-            if (row != null) {
-                ev.startDrag(DragSource.DefaultMoveDrop,
-                        new StringSelection("session:" + row.session.id), null);
-            }
-        });
+        // 空白处（根目录）作为拖放落点兜底
+        installDrop(content, "");
+    }
 
-        new DropTarget(content, DnDConstants.ACTION_COPY_OR_MOVE, new DropTargetAdapter() {
+    /** 把一条会话行设为拖拽源：按住行拖出去即携带该会话 id。 */
+    private void attachDrag(SessionRow row) {
+        dragSource.createDefaultDragGestureRecognizer(row, DnDConstants.ACTION_COPY_OR_MOVE, ev ->
+                ev.startDrag(DragSource.DefaultMoveDrop,
+                        new StringSelection("session:" + row.session.id), null));
+    }
+
+    /** 给组件挂一个拖放落点，松开时把拖到的会话放进指定文件夹。 */
+    private void installDrop(Component c, String folder) {
+        new DropTarget(c, DnDConstants.ACTION_COPY_OR_MOVE, new DropTargetAdapter() {
+            @Override public void dragEnter(DropTargetDragEvent ev) { setHover(folder); }
             @Override public void dragOver(DropTargetDragEvent ev) {
                 ev.acceptDrag(DnDConstants.ACTION_MOVE);
+                setHover(folder);
             }
+            @Override public void dragExit(DropTargetEvent ev) { setHover(null); }
             @Override public void drop(DropTargetDropEvent ev) {
+                setHover(null);
                 try {
                     if (!ev.isDataFlavorSupported(DataFlavor.stringFlavor)) { ev.rejectDrop(); return; }
                     String data = (String) ev.getTransferable().getTransferData(DataFlavor.stringFlavor);
                     if (data == null || !data.startsWith("session:")) { ev.rejectDrop(); return; }
-                    String id = data.substring("session:".length());
-                    Session s = store.get(id);
-                    moveSession(s, folderAt(ev.getLocation()));
+                    Session s = store.get(data.substring("session:".length()));
+                    moveSession(s, folder);
                     ev.dropComplete(true);
                 } catch (Throwable t) {
                     ev.rejectDrop();
@@ -227,19 +235,10 @@ public class SessionSidebar extends JPanel {
         });
     }
 
-    private String folderAt(Point p) {
-        Component c = SwingUtilities.getDeepestComponentAt(content, p.x, p.y);
-        FolderHeader h = findRow(c, FolderHeader.class);
-        if (h != null) return h.folder;
-        SessionRow r = findRow(c, SessionRow.class);
-        if (r != null) return r.session.folder;
-        return "";
-    }
-
-    @SuppressWarnings("unchecked")
-    private <T extends Component> T findRow(Component c, Class<T> type) {
-        while (c != null && !type.isInstance(c)) c = c.getParent();
-        return type.isInstance(c) ? (T) c : null;
+    private void setHover(String folder) {
+        if (java.util.Objects.equals(hoverFolder, folder)) return;
+        hoverFolder = folder;
+        content.repaint();
     }
 
     private static Icons.Kind iconOf(Session s) {
@@ -267,6 +266,7 @@ public class SessionSidebar extends JPanel {
             setPreferredSize(new Dimension(200, 38));
             setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
             setOpaque(false);
+            installDrop(this, folder);
             addMouseListener(new java.awt.event.MouseAdapter() {
                 @Override public void mousePressed(MouseEvent e) {
                     if (e.isPopupTrigger()) { showFolderMenu(e, folder); return; }
@@ -286,6 +286,7 @@ public class SessionSidebar extends JPanel {
         @Override protected void paintComponent(Graphics g0) {
             Graphics2D g = Ui.quality(g0);
             int w = getWidth(), h = getHeight();
+            if (java.util.Objects.equals(folder, hoverFolder)) Ui.fill(g, 2, 2, w - 4, h - 4, 10, Ui.CARD3);
             // 折叠三角
             int cx = 16, cy = h / 2;
             g.setColor(Ui.SUB);
@@ -321,6 +322,8 @@ public class SessionSidebar extends JPanel {
             setPreferredSize(new Dimension(200, 56));
             setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
             setOpaque(false);
+            attachDrag(this);
+            installDrop(this, session.folder);
             addMouseListener(new java.awt.event.MouseAdapter() {
                 @Override public void mousePressed(MouseEvent e) {
                     if (e.isPopupTrigger()) { select(session.id); showSessionMenu(e, session); return; }
@@ -340,7 +343,9 @@ public class SessionSidebar extends JPanel {
             Graphics2D g = Ui.quality(g0);
             int w = getWidth(), h = getHeight();
             boolean sel = session.id.equals(selectedId);
+            boolean hover = java.util.Objects.equals(session.folder, hoverFolder);
             if (sel) Ui.fill(g, 2, 3, w - 4, h - 6, 10, Ui.ACCENT_SOFT);
+            else if (hover) Ui.fill(g, 2, 3, w - 4, h - 6, 10, Ui.CARD3);
 
             int pad = 22;
             Icons.draw(g, iconOf(session), pad + 2, h / 2.0 - 10, 20, sel ? Ui.ACCENT : Ui.SUB);
