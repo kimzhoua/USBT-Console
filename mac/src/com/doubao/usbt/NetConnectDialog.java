@@ -40,50 +40,38 @@ public class NetConnectDialog extends Sheet {
         form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
         form.setBorder(new EmptyBorder(0, 0, 4, 0));
 
-        form.add(full(sectionLabel("类型")));
         typeDrop = new Drop<>("SSH");
         typeDrop.setItems(java.util.Arrays.asList("SSH", "Telnet"));
         typeDrop.height(36);
-        typeDrop.width(460);
         typeDrop.onChange(v -> sshRows.setVisible("SSH".equals(v)));
-        form.add(full(typeDrop));
-        form.add(Box.createVerticalStrut(12));
+        form.add(full(row("类型", typeDrop)));
+        form.add(Box.createVerticalStrut(10));
 
-        form.add(full(sectionLabel("名称（可选）")));
         nameField = new Field("留空用 主机:端口", Ui.sans(13), 36);
-        form.add(full(nameField));
-        form.add(Box.createVerticalStrut(12));
+        form.add(full(row("名称", nameField)));
+        form.add(Box.createVerticalStrut(10));
 
-        // 文件夹：标题行右侧可就地新建，下拉单独占整行
-        JLabel folderLabel = new JLabel("文件夹");
-        folderLabel.setFont(Ui.sansBold(11));
-        folderLabel.setForeground(Ui.FAINT);
-        JPanel folderHead = new JPanel();
-        folderHead.setLayout(new BoxLayout(folderHead, BoxLayout.X_AXIS));
-        folderHead.setOpaque(false);
-        folderHead.setAlignmentX(Component.LEFT_ALIGNMENT);
-        folderHead.add(folderLabel);
-        folderHead.add(Box.createHorizontalGlue());
-        Btn addFolder = new Btn("新建", Icons.Kind.PLUS, Btn.Variant.GHOST).height(28).padX(10);
-        addFolder.setToolTipText("新建文件夹");
-        addFolder.addActionListener(e -> newFolder());
-        folderHead.add(addFolder);
-        form.add(full(folderHead));
+        // 文件夹：下拉选分组，右侧按钮就地新建
+        JPanel folderInner = new JPanel(new BorderLayout(8, 0));
+        folderInner.setOpaque(false);
         folderDrop = new Drop<>(ROOT_LABEL);
         folderDrop.height(36);
         reloadFolders("");
-        form.add(full(folderDrop));
-        form.add(Box.createVerticalStrut(12));
+        folderInner.add(folderDrop, BorderLayout.CENTER);
+        Btn addFolder = new Btn("新建", Icons.Kind.PLUS, Btn.Variant.GHOST).height(36).padX(10);
+        addFolder.setToolTipText("新建文件夹");
+        addFolder.addActionListener(e -> newFolder());
+        folderInner.add(addFolder, BorderLayout.EAST);
+        form.add(full(row("文件夹", folderInner)));
+        form.add(Box.createVerticalStrut(10));
 
-        form.add(full(sectionLabel("主机")));
         hostField = new Field("例如 192.168.1.10", Ui.mono(13), 36);
-        form.add(full(hostField));
-        form.add(Box.createVerticalStrut(12));
+        form.add(full(row("主机", hostField)));
+        form.add(Box.createVerticalStrut(10));
 
-        form.add(full(sectionLabel("端口")));
         portField = new Field("22", Ui.sans(13), 36);
-        form.add(full(portField));
-        form.add(Box.createVerticalStrut(12));
+        form.add(full(row("端口", portField)));
+        form.add(Box.createVerticalStrut(10));
 
         sshRows = new JPanel();
         sshRows.setOpaque(false);
@@ -102,7 +90,7 @@ public class NetConnectDialog extends Sheet {
         Btn browse = new Btn("选择…", Icons.Kind.FOLDER, Btn.Variant.GHOST).height(36).padX(12);
         browse.addActionListener(e -> chooseKey());
         keyRow.add(browse, BorderLayout.EAST);
-        sshRows.add(full(keyRow));
+        sshRows.add(full(row("私钥", keyRow)));
         sshRows.add(Box.createVerticalStrut(10));
         sshRows.add(full(row("私钥口令", keyPassField = new PassField("私钥加密口令（可选）", Ui.sans(13), 36))));
 
