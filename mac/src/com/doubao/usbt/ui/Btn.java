@@ -143,8 +143,8 @@ public class Btn extends JComponent {
                 fg = Color.WHITE;
                 break;
             case DANGER:
-                if (Ui.isLight()) {
-                    // 浅色主题下用淡红底深红字，别把整块压成深红
+                if (Ui.isLight() || Ui.isGlass()) {
+                    // 浅色/玻璃主题下用淡红底深红字，别把整块压成深红
                     fill = pressed ? new Color(0xF7C0C4) : (hover ? new Color(0xFBD3D6) : new Color(0xFCE4E5));
                     border = new Color(0xF0A6AC);
                     fg = new Color(0xB0242F);

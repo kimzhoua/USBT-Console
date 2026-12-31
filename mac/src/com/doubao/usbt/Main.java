@@ -153,16 +153,7 @@ public class Main extends JFrame {
             @Override
             protected void paintComponent(Graphics g0) {
                 Graphics2D g = Ui.quality(g0);
-                int w = getWidth(), h = getHeight();
-                g.setPaint(new GradientPaint(0, 0, Ui.BG_TOP, 0, Math.max(1, h), Ui.BG));
-                g.fillRect(0, 0, w, h);
-                Graphics2D glow = Ui.quality(g);
-                glow.setPaint(new RadialGradientPaint(
-                        new Point((int) (w * 0.22), (int) (-h * 0.18)), (float) (w * 0.85f),
-                        new float[]{0f, 1f},
-                        new Color[]{new Color(76, 141, 255, 40), new Color(76, 141, 255, 0)}));
-                glow.fillRect(0, 0, w, h);
-                glow.dispose();
+                Ui.paintBackdrop(g, getWidth(), getHeight());
                 g.dispose();
             }
         };
@@ -174,10 +165,17 @@ public class Main extends JFrame {
         center.setBorder(new EmptyBorder(12, 16, 0, 16));
         sidebar = new SessionSidebar(this, sessions);
         int sideW = Math.max(170, Prefs.getInt("sidebarW", 220));
-        sidebar.setPreferredSize(new Dimension(sideW, 100));
-        sidebar.setMinimumSize(new Dimension(170, 100));
+        // 玻璃主题下侧栏也包一层玻璃卡片，否则透明侧栏会直接露出底色，像一块蓝板
+        JComponent sideCol = sidebar;
+        if (Ui.isGlass()) {
+            Card shell = new Card(new BorderLayout()).radius(13);
+            shell.add(sidebar, BorderLayout.CENTER);
+            sideCol = shell;
+        }
+        sideCol.setPreferredSize(new Dimension(sideW, 100));
+        sideCol.setMinimumSize(new Dimension(170, 100));
         JComponent terminal = buildTerminalCard();
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, sidebar, terminal);
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, sideCol, terminal);
         split.setBorder(null);
         split.setOpaque(false);
         split.setDividerSize(5);
@@ -235,7 +233,7 @@ public class Main extends JFrame {
         right.add(toolButton("账号", Icons.Kind.USER, this::openAccounts));
         right.add(toolButton("日志", Icons.Kind.DOC, this::openLogs));
         right.add(toolButton("设置", Icons.Kind.SLIDERS, this::openSettings));
-        right.add(toolButton(Ui.isLight() ? "深色" : "浅色", Icons.Kind.SUN, this::toggleTheme));
+        right.add(toolButton(nextThemeName(), Icons.Kind.SUN, this::toggleTheme));
         row.add(right, BorderLayout.EAST);
         header.add(row, BorderLayout.NORTH);
 
@@ -2250,11 +2248,25 @@ public class Main extends JFrame {
 
     // ================= 面板入口 =================
 
-    /** 切换深浅主题：换调色板 → 重建界面 → 复原终端内容与连接状态。 */
+    /** 三档主题名：0 深色 / 1 浅色 / 2 玻璃。 */
+    private static String themeName(int mode) {
+        return mode == 2 ? "玻璃" : mode == 1 ? "浅色" : "深色";
+    }
+
+    /** 下一个主题名（工具栏按钮显示「点一下会变成什么」）。 */
+    private static String nextThemeName() {
+        return themeName((Ui.themeMode() + 1) % 3);
+    }
+
+    /** 切换主题（深色 → 浅色 → 玻璃 循环）：换调色板 → 重建界面 → 复原终端内容与连接状态。 */
     private void toggleTheme() {
-        boolean toLight = !Ui.isLight();
-        Prefs.setInt("theme", toLight ? 1 : 0);
-        Ui.setLight(toLight);
+        setThemeMode((Ui.themeMode() + 1) % 3);
+    }
+
+    private void setThemeMode(int mode) {
+        if (mode == Ui.themeMode()) return;
+        Prefs.setInt("theme", mode);
+        Ui.setTheme(mode);
         Ui.resetTheme();
         Ui.installTheme();
         rebuildUi();
@@ -2308,13 +2320,21 @@ public class Main extends JFrame {
         bar.add(win);
 
         JMenu view = new JMenu("视图");
-        view.add(menuItem(Ui.isLight() ? "切换到深色" : "切换到浅色", "meta T", this::toggleTheme));
+        view.add(menuItem("循环切换主题（当前" + themeName(Ui.themeMode()) + "，⌘T）", "meta T", this::toggleTheme));
+        view.add(menuItem(mark(Ui.themeMode() == 0) + "深色", null, () -> setThemeMode(0)));
+        view.add(menuItem(mark(Ui.themeMode() == 1) + "浅色", null, () -> setThemeMode(1)));
+        view.add(menuItem(mark(Ui.themeMode() == 2) + "玻璃（iOS 27 透明玻璃）", null, () -> setThemeMode(2)));
         view.addSeparator();
         view.add(menuItem("放大字号", "meta PLUS", () -> fontStep(1)));
         view.add(menuItem("缩小字号", "meta MINUS", () -> fontStep(-1)));
         view.add(menuItem("恢复默认字号", "meta 0", () -> fontStep(0)));
         bar.add(view);
         return bar;
+    }
+
+    /** 当前主题在菜单里打勾。 */
+    private static String mark(boolean on) {
+        return on ? "✓ " : "    ";
     }
 
     private static JMenuItem menuItem(String text, String accel, Runnable action) {
@@ -2470,10 +2490,11 @@ public class Main extends JFrame {
         // 把 JMenuBar 挂到 macOS 顶部系统菜单栏（紧挨 Apple 图标），而不是窗口里那条工具条
         System.setProperty("apple.laf.useScreenMenuBar", "true");
         System.setProperty("apple.awt.application.name", "USBT Console");
-        boolean light = Prefs.getInt("theme", 0) == 1;
+        int theme = Prefs.getInt("theme", 0);
+        if (theme < 0 || theme > 2) theme = 0;
         System.setProperty("apple.awt.application.appearance",
-                light ? "NSAppearanceNameAqua" : "NSAppearanceNameDarkAqua");
-        Ui.setLight(light);
+                theme == 0 ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua");
+        Ui.setTheme(theme);
         Ui.installTheme();
         SwingUtilities.invokeLater(() -> new Main().setVisible(true));
     }

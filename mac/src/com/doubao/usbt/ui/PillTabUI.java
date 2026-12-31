@@ -18,6 +18,11 @@ public class PillTabUI extends BasicTabbedPaneUI {
     private static final int ALPHA_NORMAL = 24;
     private static final int ALPHA_STROKE = 130;
 
+    /** 玻璃主题底色是近白卡片，同样的透明度会糊掉，整体加一档。 */
+    private static int selectedAlpha() { return Ui.isGlass() ? 72 : ALPHA_SELECTED; }
+    private static int normalAlpha() { return Ui.isGlass() ? 40 : ALPHA_NORMAL; }
+    private static int strokeAlpha() { return Ui.isGlass() ? 190 : ALPHA_STROKE; }
+
     @Override
     protected void installDefaults() {
         super.installDefaults();
@@ -42,11 +47,11 @@ public class PillTabUI extends BasicTabbedPaneUI {
         // 圆角半径取高度的一半：左右两端成弧形，上下留出直线
         RoundRectangle2D body = new RoundRectangle2D.Float(x + 1f, y + 1f, w - 2f, h - 2f, h - 2f, h - 2f);
         g.setColor(new Color(base.getRed(), base.getGreen(), base.getBlue(),
-                isSelected ? ALPHA_SELECTED : ALPHA_NORMAL));
+                isSelected ? selectedAlpha() : normalAlpha()));
         g.fill(body);
 
         if (isSelected) {
-            g.setColor(new Color(base.getRed(), base.getGreen(), base.getBlue(), ALPHA_STROKE));
+            g.setColor(new Color(base.getRed(), base.getGreen(), base.getBlue(), strokeAlpha()));
             g.setStroke(new BasicStroke(1f));
             g.draw(new RoundRectangle2D.Float(x + 1.5f, y + 1.5f, w - 3f, h - 3f, h - 3f, h - 3f));
         }

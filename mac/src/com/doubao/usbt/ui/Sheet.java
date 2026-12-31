@@ -21,8 +21,16 @@ public abstract class Sheet extends JDialog {
         setLocationRelativeTo(owner);
         setBackground(Ui.BG);
 
-        root = new JPanel(new BorderLayout(0, 14));
-        root.setBackground(Ui.BG);
+        // 玻璃主题下弹窗也要透光：底用同一套 backdrop（渐变 + 柔光），卡片再叠在上面
+        root = new JPanel(new BorderLayout(0, 14)) {
+            @Override
+            protected void paintComponent(Graphics g0) {
+                Graphics2D g = Ui.quality(g0);
+                Ui.paintSheetBackdrop(g, getWidth(), getHeight());
+                g.dispose();
+            }
+        };
+        root.setOpaque(false);
         root.setBorder(new EmptyBorder(20, 22, 16, 22));
         root.add(buildHeader(title, subtitle), BorderLayout.NORTH);
         setContentPane(root);

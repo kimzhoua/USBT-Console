@@ -43,70 +43,123 @@ public final class Ui {
     public static Color GLOW = new Color(76, 141, 255, 40);
     public static Color FIELD_BG = new Color(0x121A26);
 
+    // 0=深色 1=浅色 2=玻璃（iOS 27 透明玻璃）
+    private static int mode;
     private static boolean light;
 
-    /** 换主题：只改调色板，界面由调用方重建。 */
+    /** 换主题（0 深色 / 1 浅色 / 2 玻璃）：只改调色板，界面由调用方重建。 */
+    public static void setTheme(int m) {
+        mode = (m < 0 || m > 2) ? 0 : m;
+        light = mode == 1;
+        if (mode == 2) glassPalette();
+        else if (mode == 1) lightPalette();
+        else darkPalette();
+    }
+
+    /** 兼容旧调用：true=浅色，false=深色。 */
     public static void setLight(boolean on) {
-        light = on;
-        if (on) {
-            BG = new Color(0xF2F5FA);
-            BG_TOP = new Color(0xFFFFFF);
-            CARD = new Color(0xFFFFFF);
-            CARD2 = new Color(0xF6F8FC);
-            CARD3 = new Color(0xEDF1F7);
-            LINE = new Color(0xD6DEEA);
-            LINE_SOFT = new Color(0xE6EBF3);
-            TEXT = new Color(0x1B2430);
-            SUB = new Color(0x5C6A7D);
-            FAINT = new Color(0x8A97A8);
-            ACCENT = new Color(0x2F6BE0);
-            ACCENT_HOVER = new Color(0x4C8DFF);
-            ACCENT_DEEP = new Color(0x2459C4);
-            ACCENT_SOFT = new Color(0xDCE8FF);
-            OK = new Color(0x11A277);
-            WARN = new Color(0xC47C15);
-            DANGER = new Color(0xD9454F);
-            TERM_BG = new Color(0xFBFCFE);
-            TERM_FG = new Color(0x1B2430);
-            SELECTION = new Color(0xCFE0FF);
-            HAIRLINE = new Color(0xE3E8F0);
-            SCROLL_THUMB = new Color(0xC3CCDA);
-            SCROLL_THUMB_HOT = new Color(0x9FADC2);
-            TRACK_OFF = new Color(0xCBD5E3);
-            GLOW = new Color(76, 141, 255, 22);
-            FIELD_BG = new Color(0xF4F6FA);
-        } else {
-            BG = new Color(0x090C12);
-            BG_TOP = new Color(0x0D1420);
-            CARD = new Color(0x121A28);
-            CARD2 = new Color(0x18222F);
-            CARD3 = new Color(0x212D3F);
-            LINE = new Color(0x27344A);
-            LINE_SOFT = new Color(0x1C2738);
-            TEXT = new Color(0xE8EEF8);
-            SUB = new Color(0x96A4B9);
-            FAINT = new Color(0x66748A);
-            ACCENT = new Color(0x4C8DFF);
-            ACCENT_HOVER = new Color(0x6AA1FF);
-            ACCENT_DEEP = new Color(0x2F6BE0);
-            ACCENT_SOFT = new Color(0x1B2B45);
-            OK = new Color(0x2ED39A);
-            WARN = new Color(0xF0A33B);
-            DANGER = new Color(0xF05C65);
-            TERM_BG = new Color(0x05080E);
-            TERM_FG = new Color(0xDDE7F4);
-            SELECTION = new Color(0x2C4B80);
-            HAIRLINE = new Color(0x1B2434);
-            SCROLL_THUMB = new Color(0x2C3950);
-            SCROLL_THUMB_HOT = new Color(0x4A5C7F);
-            TRACK_OFF = new Color(0x303C50);
-            GLOW = new Color(76, 141, 255, 40);
-            FIELD_BG = new Color(0x121A26);
-        }
+        setTheme(on ? 1 : 0);
+    }
+
+    /** 玻璃主题：冷调浅色打底；卡片由 Card 叠半透明白 + 高光，做出毛玻璃的透光感。 */
+    private static void glassPalette() {
+        BG = new Color(0xEDF2FA);
+        BG_TOP = new Color(0xFBFDFF);
+        CARD = new Color(0xF7FAFF);
+        CARD2 = new Color(0xFFFFFF);
+        CARD3 = new Color(0xEBF2FD);
+        LINE = new Color(0xD2E0F2);
+        LINE_SOFT = new Color(0xE5EEF9);
+        TEXT = new Color(0x0D1726);
+        SUB = new Color(0x495A70);
+        FAINT = new Color(0x7A899E);
+        ACCENT = new Color(0x0A84FF);
+        ACCENT_HOVER = new Color(0x3F9BFF);
+        ACCENT_DEEP = new Color(0x0068D6);
+        ACCENT_SOFT = new Color(10, 132, 255, 34);
+        OK = new Color(0x18A87A);
+        WARN = new Color(0xDE8A00);
+        DANGER = new Color(0xE23B41);
+        TERM_BG = new Color(255, 255, 255, 152);
+        TERM_FG = new Color(0x121C2B);
+        SELECTION = new Color(10, 132, 255, 58);
+        HAIRLINE = new Color(0xD9E3F1);
+        SCROLL_THUMB = new Color(120, 145, 180, 110);
+        SCROLL_THUMB_HOT = new Color(86, 118, 164, 170);
+        TRACK_OFF = new Color(255, 255, 255, 110);
+        GLOW = new Color(118, 168, 255, 96);
+        FIELD_BG = new Color(255, 255, 255, 132);
+    }
+
+    private static void lightPalette() {
+        BG = new Color(0xF2F5FA);
+        BG_TOP = new Color(0xFFFFFF);
+        CARD = new Color(0xFFFFFF);
+        CARD2 = new Color(0xF6F8FC);
+        CARD3 = new Color(0xEDF1F7);
+        LINE = new Color(0xD6DEEA);
+        LINE_SOFT = new Color(0xE6EBF3);
+        TEXT = new Color(0x1B2430);
+        SUB = new Color(0x5C6A7D);
+        FAINT = new Color(0x8A97A8);
+        ACCENT = new Color(0x2F6BE0);
+        ACCENT_HOVER = new Color(0x4C8DFF);
+        ACCENT_DEEP = new Color(0x2459C4);
+        ACCENT_SOFT = new Color(0xDCE8FF);
+        OK = new Color(0x11A277);
+        WARN = new Color(0xC47C15);
+        DANGER = new Color(0xD9454F);
+        TERM_BG = new Color(0xFBFCFE);
+        TERM_FG = new Color(0x1B2430);
+        SELECTION = new Color(0xCFE0FF);
+        HAIRLINE = new Color(0xE3E8F0);
+        SCROLL_THUMB = new Color(0xC3CCDA);
+        SCROLL_THUMB_HOT = new Color(0x9FADC2);
+        TRACK_OFF = new Color(0xCBD5E3);
+        GLOW = new Color(76, 141, 255, 22);
+        FIELD_BG = new Color(0xF4F6FA);
+    }
+
+    private static void darkPalette() {
+        BG = new Color(0x090C12);
+        BG_TOP = new Color(0x0D1420);
+        CARD = new Color(0x121A28);
+        CARD2 = new Color(0x18222F);
+        CARD3 = new Color(0x212D3F);
+        LINE = new Color(0x27344A);
+        LINE_SOFT = new Color(0x1C2738);
+        TEXT = new Color(0xE8EEF8);
+        SUB = new Color(0x96A4B9);
+        FAINT = new Color(0x66748A);
+        ACCENT = new Color(0x4C8DFF);
+        ACCENT_HOVER = new Color(0x6AA1FF);
+        ACCENT_DEEP = new Color(0x2F6BE0);
+        ACCENT_SOFT = new Color(0x1B2B45);
+        OK = new Color(0x2ED39A);
+        WARN = new Color(0xF0A33B);
+        DANGER = new Color(0xF05C65);
+        TERM_BG = new Color(0x05080E);
+        TERM_FG = new Color(0xDDE7F4);
+        SELECTION = new Color(0x2C4B80);
+        HAIRLINE = new Color(0x1B2434);
+        SCROLL_THUMB = new Color(0x2C3950);
+        SCROLL_THUMB_HOT = new Color(0x4A5C7F);
+        TRACK_OFF = new Color(0x303C50);
+        GLOW = new Color(76, 141, 255, 40);
+        FIELD_BG = new Color(0x121A26);
     }
 
     public static boolean isLight() {
-        return light;
+        return mode == 1;
+    }
+
+    /** 是否玻璃主题（iOS 27 透明玻璃）。 */
+    public static boolean isGlass() {
+        return mode == 2;
+    }
+
+    public static int themeMode() {
+        return mode;
     }
 
     private Ui() {}
@@ -211,6 +264,46 @@ public final class Ui {
         g2.dispose();
     }
 
+    /** 窗口底：深/浅两套是纵向渐变 + 一圈蓝色柔光；玻璃主题再多铺几团彩色柔光，让上层卡片透出「景深」。 */
+    public static void paintBackdrop(Graphics2D g, int w, int h) {
+        if (w <= 0 || h <= 0) return;
+        g.setPaint(new GradientPaint(0, 0, BG_TOP, 0, h, BG));
+        g.fillRect(0, 0, w, h);
+        blob(g, w * 0.22, -h * 0.18, w * 0.85, GLOW);
+        if (mode == 2) {
+            blob(g, -w * 0.08, h * 0.00, w * 0.56, new Color(88, 148, 255, 96));
+            blob(g, w * 1.08, h * -0.06, w * 0.50, new Color(176, 134, 255, 82));
+            blob(g, w * 0.44, h * 1.14, w * 0.66, new Color(80, 212, 226, 76));
+        }
+    }
+
+    /** 弹窗用的底：没有窗口那么大，不放多团柔光，只留一道顶部柔光，避免小窗被染成花布。 */
+    public static void paintSheetBackdrop(Graphics2D g, int w, int h) {
+        if (w <= 0 || h <= 0) return;
+        if (mode == 2) {
+            // 玻璃弹窗：底比卡片更沉一点，白色玻璃卡片才浮得起来
+            g.setPaint(new GradientPaint(0, 0, new Color(0xEAF1FC), 0, h, new Color(0xD5E2F4)));
+            g.fillRect(0, 0, w, h);
+            blob(g, w * 0.10, -h * 0.25, w * 0.80, new Color(96, 152, 255, 92));
+            blob(g, w * 1.00, h * 0.35, w * 0.62, new Color(176, 136, 255, 62));
+            return;
+        }
+        g.setPaint(new GradientPaint(0, 0, BG_TOP, 0, h, BG));
+        g.fillRect(0, 0, w, h);
+        blob(g, w * 0.22, -h * 0.05, w * 0.85, GLOW);
+    }
+
+    private static void blob(Graphics2D g, double cx, double cy, double r, Color c) {
+        if (c.getAlpha() == 0 || r <= 0) return;
+        Graphics2D g2 = quality(g);
+        g2.setPaint(new RadialGradientPaint(new Point((int) cx, (int) cy), (float) r,
+                new float[]{0f, 1f}, new Color[]{c, new Color(c.getRed(), c.getGreen(), c.getBlue(), 0)}));
+        java.awt.geom.Rectangle2D clip = g2.getClipBounds();
+        if (clip != null) g2.fill(clip);
+        else g2.fillRect(-100000, -100000, 300000, 300000);
+        g2.dispose();
+    }
+
     public static void text(Graphics2D g, String s, Font f, Color c, double x, double y) {
         Graphics2D g2 = quality(g);
         g2.setFont(f);
@@ -247,7 +340,7 @@ public final class Ui {
         if (installed) return;
         installed = true;
         try {
-            MetalLookAndFeel.setCurrentTheme(light ? new LightTheme() : new DarkTheme());
+            MetalLookAndFeel.setCurrentTheme(mode == 0 ? new DarkTheme() : new LightTheme());
             UIManager.setLookAndFeel(new MetalLookAndFeel());
         } catch (Throwable ignored) {
         }
