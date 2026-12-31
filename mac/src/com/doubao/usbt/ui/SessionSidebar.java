@@ -8,12 +8,8 @@ import com.doubao.usbt.Ui;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.awt.datatransfer.DataFlavor;
-import java.awt.datatransfer.StringSelection;
-import java.awt.dnd.*;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Line2D;
-import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -28,11 +24,20 @@ public class SessionSidebar extends JPanel {
     private final Main main;
     private final SessionStore store;
     private final JPanel content;
-    private final DragSource dragSource = DragSource.getDefaultDragSource();
     private final Set<String> collapsedSet = new HashSet<>();
     private Session clipboard;
     private String selectedId;
     private String hoverFolder;
+
+    // ---- 手动拖拽：浮层跟随鼠标，原行留空槽，不再生成截图虚影 ----
+    private SessionRow dragRow;
+    private Session dragSession;
+    private JPanel dragLayer;
+    private Point dragOffset;
+    private Point dragPress;
+    private boolean dragActive;
+    private boolean dragJustEnded;
+    private static final int DRAG_THRESHOLD = 5;
 
     public SessionSidebar(Main main, SessionStore store) {
         this.main = main;
@@ -65,12 +70,12 @@ public class SessionSidebar extends JPanel {
         Ui.slimScroll(sp, Ui.CARD);
         add(sp, BorderLayout.CENTER);
 
-        installDnD();
         refresh();
     }
 
     /** 重新从持久化层加载并重建分组。 */
     public void refresh() {
+        cleanupDrag();
         List<Session> all = store.list();
         content.removeAll();
 
@@ -203,58 +208,96 @@ public class SessionSidebar extends JPanel {
         m.build().show(content, e.getX(), e.getY());
     }
 
-    // ---------------- 拖拽 ----------------
+    // ---------------- 手动拖拽 ----------------
 
-    private void installDnD() {
-        // 空白处（根目录）作为拖放落点兜底
-        installDrop(content, "");
+    /** 按下记录起点；拖动超过阈值后正式开始拖拽。 */
+    private void pressRow(SessionRow row, Session s, MouseEvent e) {
+        dragRow = row;
+        dragSession = s;
+        dragPress = e.getPoint();
+        dragActive = false;
     }
 
-    /** 把一条会话行设为拖拽源：行内容渲染成图片跟随鼠标，不再用默认灰框。 */
-    private void attachDrag(SessionRow row) {
-        dragSource.createDefaultDragGestureRecognizer(row, DnDConstants.ACTION_COPY_OR_MOVE, ev -> {
-            BufferedImage img = capture(row);
-            Point origin = ev.getDragOrigin();
-            ev.startDrag(DragSource.DefaultMoveDrop, img, origin,
-                    new StringSelection("session:" + row.session.id), new DragSourceAdapter() {});
-        });
+    private void dragRowMoved(SessionRow row, MouseEvent e) {
+        if (dragRow != row || dragSession == null) return;
+        if (!dragActive) {
+            if (dragPress == null) return;
+            int dx = Math.abs(e.getPoint().x - dragPress.x);
+            int dy = Math.abs(e.getPoint().y - dragPress.y);
+            if (dx < DRAG_THRESHOLD && dy < DRAG_THRESHOLD) return;
+            beginDrag();
+        }
+        updateDrag(e);
     }
 
-    /** 把组件当前画面截成一张透明底图片，作为拖拽时跟随光标的虚影。 */
-    private static BufferedImage capture(Component c) {
-        int w = Math.max(1, c.getWidth());
-        int h = Math.max(1, c.getHeight());
-        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = img.createGraphics();
-        g.setComposite(AlphaComposite.SrcOver);
-        c.paint(g);
-        g.dispose();
-        return img;
-    }
-
-    /** 给组件挂一个拖放落点，松开时把拖到的会话放进指定文件夹。 */
-    private void installDrop(Component c, String folder) {
-        new DropTarget(c, DnDConstants.ACTION_COPY_OR_MOVE, new DropTargetAdapter() {
-            @Override public void dragEnter(DropTargetDragEvent ev) { setHover(folder); }
-            @Override public void dragOver(DropTargetDragEvent ev) {
-                ev.acceptDrag(DnDConstants.ACTION_MOVE);
-                setHover(folder);
+    private void beginDrag() {
+        JRootPane rp = SwingUtilities.getRootPane(this);
+        if (rp == null) return;
+        JLayeredPane lp = rp.getLayeredPane();
+        Dimension size = dragRow.getSize();
+        dragLayer = new JPanel() {
+            @Override protected void paintComponent(Graphics g0) {
+                Graphics2D g = Ui.quality(g0);
+                paintRow(g, dragSession, getWidth(), getHeight(), false, false);
+                g.dispose();
             }
-            @Override public void dragExit(DropTargetEvent ev) { setHover(null); }
-            @Override public void drop(DropTargetDropEvent ev) {
-                setHover(null);
-                try {
-                    if (!ev.isDataFlavorSupported(DataFlavor.stringFlavor)) { ev.rejectDrop(); return; }
-                    String data = (String) ev.getTransferable().getTransferData(DataFlavor.stringFlavor);
-                    if (data == null || !data.startsWith("session:")) { ev.rejectDrop(); return; }
-                    Session s = store.get(data.substring("session:".length()));
-                    moveSession(s, folder);
-                    ev.dropComplete(true);
-                } catch (Throwable t) {
-                    ev.rejectDrop();
-                }
+        };
+        dragLayer.setSize(size);
+        dragLayer.setOpaque(false);
+        dragLayer.setEnabled(false);
+        lp.add(dragLayer, JLayeredPane.DRAG_LAYER);
+        Point row0 = SwingUtilities.convertPoint(dragRow, new Point(0, 0), lp);
+        Point cur = SwingUtilities.convertPoint(dragRow, dragPress, lp);
+        dragOffset = new Point(cur.x - row0.x, cur.y - row0.y);
+        dragActive = true;
+    }
+
+    private void updateDrag(MouseEvent e) {
+        JRootPane rp = SwingUtilities.getRootPane(this);
+        if (rp == null || dragLayer == null) return;
+        JLayeredPane lp = rp.getLayeredPane();
+        Point cur = SwingUtilities.convertPoint(dragRow, e.getPoint(), lp);
+        dragLayer.setLocation(cur.x - dragOffset.x, cur.y - dragOffset.y);
+        setHover(folderAt(e));
+    }
+
+    /** 按光标落点判断目标文件夹：落在文件夹头或某会话行上归到对应分组，空白处归根目录。 */
+    private String folderAt(MouseEvent e) {
+        Point cp = SwingUtilities.convertPoint(dragRow, e.getPoint(), content);
+        for (Component c : content.getComponents()) {
+            if (c.getBounds().contains(cp)) {
+                if (c instanceof FolderHeader h) return h.folder;
+                if (c instanceof SessionRow r) return r.session.folder;
             }
-        });
+        }
+        return "";
+    }
+
+    private void releaseRow(MouseEvent e) {
+        if (dragActive && dragSession != null) {
+            String folder = hoverFolder == null ? "" : hoverFolder;
+            boolean changed = !java.util.Objects.equals(dragSession.folder, folder);
+            Session s = dragSession;
+            cleanupDrag();
+            if (changed) moveSession(s, folder);
+            dragJustEnded = true;
+            SwingUtilities.invokeLater(() -> dragJustEnded = false);
+            return;
+        }
+        cleanupDrag();
+    }
+
+    private void cleanupDrag() {
+        if (dragLayer != null) {
+            JRootPane rp = SwingUtilities.getRootPane(this);
+            if (rp != null) rp.getLayeredPane().remove(dragLayer);
+            dragLayer = null;
+        }
+        dragRow = null;
+        dragSession = null;
+        dragPress = null;
+        dragActive = false;
+        setHover(null);
     }
 
     private void setHover(String folder) {
@@ -288,7 +331,6 @@ public class SessionSidebar extends JPanel {
             setPreferredSize(new Dimension(200, 38));
             setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
             setOpaque(false);
-            installDrop(this, folder);
             addMouseListener(new java.awt.event.MouseAdapter() {
                 @Override public void mousePressed(MouseEvent e) {
                     if (e.isPopupTrigger()) { showFolderMenu(e, folder); return; }
@@ -347,20 +389,26 @@ public class SessionSidebar extends JPanel {
             setPreferredSize(new Dimension(200, 56));
             setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
             setOpaque(false);
-            attachDrag(this);
-            installDrop(this, session.folder);
             addMouseListener(new java.awt.event.MouseAdapter() {
                 @Override public void mousePressed(MouseEvent e) {
                     if (e.isPopupTrigger()) { select(session.id); showSessionMenu(e, session); return; }
+                    pressRow(SessionRow.this, session, e);
                 }
                 @Override public void mouseReleased(MouseEvent e) {
-                    if (e.isPopupTrigger()) { select(session.id); showSessionMenu(e, session); }
+                    if (e.isPopupTrigger()) { select(session.id); showSessionMenu(e, session); return; }
+                    releaseRow(e);
                 }
                 @Override public void mouseClicked(MouseEvent e) {
+                    if (dragJustEnded) return;
                     if (e.isPopupTrigger() || !javax.swing.SwingUtilities.isLeftMouseButton(e)) return;
                     select(session.id);
                     main.activateProfile(session);
                     if (e.getClickCount() == 2) main.connectProfile(session);
+                }
+            });
+            addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
+                @Override public void mouseDragged(MouseEvent e) {
+                    dragRowMoved(SessionRow.this, e);
                 }
             });
         }
@@ -368,32 +416,43 @@ public class SessionSidebar extends JPanel {
         @Override protected void paintComponent(Graphics g0) {
             Graphics2D g = Ui.quality(g0);
             int w = getWidth(), h = getHeight();
+            if (dragRow == SessionRow.this) {
+                // 被拖走的原行留一个浅色空槽，内容由跟随鼠标的浮层显示
+                Ui.fill(g, 2, 3, w - 4, h - 6, 10, Ui.ACCENT_SOFT);
+                g.dispose();
+                return;
+            }
             boolean sel = session.id.equals(selectedId);
             boolean hover = java.util.Objects.equals(session.folder, hoverFolder);
-            if (sel) Ui.fill(g, 2, 3, w - 4, h - 6, 10, Ui.ACCENT_SOFT);
-            else if (hover) {
-                // 拖放悬停：左侧一条细指示条，不画整块边框
-                g.setColor(Ui.ACCENT);
-                g.fillRect(2, 6, 3, h - 12);
-            }
-
-            int pad = 22;
-            Icons.draw(g, iconOf(session), pad + 2, h / 2.0 - 10, 20, sel ? Ui.ACCENT : Ui.SUB);
-
-            g.setFont(Ui.sansBold(13));
-            FontMetrics fm = g.getFontMetrics();
-            g.setColor(Ui.TEXT);
-            g.drawString(Ui.ellipsize(session.title(), fm, w - pad - 30), pad + 28, (float) (h / 2.0 - 2));
-
-            g.setFont(Ui.sans(11));
-            FontMetrics sm = g.getFontMetrics();
-            g.setColor(Ui.FAINT);
-            g.drawString(Ui.ellipsize(session.describe(), sm, w - pad - 30), pad + 28, (float) (h / 2.0 + 15));
-
-            // 行间分割线：清晰区分每条会话
-            g.setColor(Ui.LINE_SOFT);
-            g.fillRect(pad, h - 1, w - pad - 10, 1);
+            paintRow(g, session, w, h, sel, hover);
             g.dispose();
         }
+    }
+
+    /** 会话行外观：原行与拖拽浮层共用同一套绘制。 */
+    private static void paintRow(Graphics2D g, Session s, int w, int h, boolean sel, boolean hover) {
+        if (sel) Ui.fill(g, 2, 3, w - 4, h - 6, 10, Ui.ACCENT_SOFT);
+        else if (hover) {
+            // 拖放悬停：左侧一条细指示条，不画整块边框
+            g.setColor(Ui.ACCENT);
+            g.fillRect(2, 6, 3, h - 12);
+        }
+
+        int pad = 22;
+        Icons.draw(g, iconOf(s), pad + 2, h / 2.0 - 10, 20, sel ? Ui.ACCENT : Ui.SUB);
+
+        g.setFont(Ui.sansBold(13));
+        FontMetrics fm = g.getFontMetrics();
+        g.setColor(Ui.TEXT);
+        g.drawString(Ui.ellipsize(s.title(), fm, w - pad - 30), pad + 28, (float) (h / 2.0 - 2));
+
+        g.setFont(Ui.sans(11));
+        FontMetrics sm = g.getFontMetrics();
+        g.setColor(Ui.FAINT);
+        g.drawString(Ui.ellipsize(s.describe(), sm, w - pad - 30), pad + 28, (float) (h / 2.0 + 15));
+
+        // 行间分割线：清晰区分每条会话
+        g.setColor(Ui.LINE_SOFT);
+        g.fillRect(pad, h - 1, w - pad - 10, 1);
     }
 }
