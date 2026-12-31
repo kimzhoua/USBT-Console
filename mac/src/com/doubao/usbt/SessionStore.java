@@ -53,6 +53,8 @@ public final class SessionStore {
             if (identity(e).equals(key)) {
                 s.id = e.id;
                 if (s.name == null || s.name.trim().isEmpty()) s.name = e.name;
+                // 按身份去重时保留原归属文件夹，避免重新连接后档案被挪回根目录
+                s.folder = e.folder;
                 all.set(i, s);
                 save(all);
                 return;

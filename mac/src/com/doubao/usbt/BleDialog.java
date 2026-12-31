@@ -40,6 +40,11 @@ public class BleDialog extends Sheet {
     private long waitAt;
 
     public BleDialog(Main main) {
+        this(main, null);
+    }
+
+    /** target 不为空：双击已保存的 BLE 档案时，扫描到该地址后自动直连，不要求手选。 */
+    public BleDialog(Main main, Session target) {
         super(main, "BLE 设备", "扫描附近低功耗蓝牙设备，双击直接连接", 680, 660);
         this.main = main;
         setBody(body());
@@ -50,6 +55,9 @@ public class BleDialog extends Sheet {
         f.add(close);
         rebuildHistory();
         initAdapter();
+        if (target != null && target.port != null && !target.port.isEmpty()) {
+            connectHistory(target.port, target.name);
+        }
     }
 
     private JLabel hint(String s) {

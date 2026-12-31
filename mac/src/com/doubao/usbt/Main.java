@@ -673,7 +673,7 @@ public class Main extends JFrame {
             }
             openSerial(s);
         } else if (Session.BLE.equals(s.type)) {
-            openBle();
+            openBle(s);
         } else {
             connectNet(s);
         }
@@ -2258,8 +2258,12 @@ public class Main extends JFrame {
     }
 
     private void openBle() {
+        openBle(null);
+    }
+
+    private void openBle(Session target) {
         try {
-            new BleDialog(this).setVisible(true);
+            new BleDialog(this, target).setVisible(true);
         } catch (Throwable t) {
             // 蓝牙初始化牵扯系统权限，出问题别让窗口直接没：把原因弹出来，同时记一份日志
             logCrash("打开 BLE 设备面板", t);
