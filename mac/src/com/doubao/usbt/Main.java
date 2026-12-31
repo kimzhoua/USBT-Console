@@ -1080,6 +1080,14 @@ public class Main extends JFrame {
         return link != null && link.isConnected();
     }
 
+    /** 判定某个视图所属会话是否仍在线；后台会话的定时器回调不能读活动链路。 */
+    private boolean viewConnected(TerminalView v) {
+        if (v != null && v.autoKey instanceof LiveSession ls) {
+            return ls.link != null && ls.link.isConnected();
+        }
+        return connected();
+    }
+
     /** 终端直接接管键盘：点一下终端就能打字，字符即时下发到串口/BLE，不再走底部输入框。 */
     private void installTermInput(TerminalView v) {
         JTextArea t = v.term;
@@ -1600,7 +1608,7 @@ public class Main extends JFrame {
                 bindView(v);
                 try {
                     if (v.moreWait <= 0) { v.moreTimer.stop(); return; }
-                    if (System.currentTimeMillis() - v.moreWait > 1500 || !connected()) {
+                    if (System.currentTimeMillis() - v.moreWait > 1500 || !viewConnected(v)) {
                         v.moreWait = 0;
                         v.moreTimer.stop();
                         return;
