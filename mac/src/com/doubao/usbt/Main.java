@@ -49,6 +49,8 @@ public class Main extends JFrame {
 
     private JTextArea term;
     private TerminalView termView;
+    /** 中心区标签页：一个在线会话一个标签。 */
+    private JTabbedPane tabs;
     private boolean globalKeys;
     private SessionSidebar sidebar;
     private Chip encChip, eolChip, crcChip, byteChip;
@@ -325,14 +327,40 @@ public class Main extends JFrame {
         head.add(Ui.hairline(), BorderLayout.SOUTH);
         card.add(head, BorderLayout.NORTH);
 
-        termView = new TerminalView(fontSize());
-        term = termView.term;
-        termScroll = termView.scroll;
-        hintPanel = termView.hint;
-        installTermInput();
-        card.add(termView, BorderLayout.CENTER);
+        tabs = new JTabbedPane(JTabbedPane.TOP);
+        tabs.setOpaque(false);
+        TerminalView placeholder = new TerminalView(fontSize());
+        bindView(placeholder);
+        installTermInput(placeholder);
+        tabs.addTab("主终端", placeholder);
+        tabs.addChangeListener(e -> onTabSelected());
+        card.add(tabs, BorderLayout.CENTER);
 
         return card;
+    }
+
+    /** 把活动别名（termView / term / termScroll / hintPanel）绑到指定会话视图。 */
+    private void bindView(TerminalView v) {
+        termView = v;
+        term = v == null ? null : v.term;
+        termScroll = v == null ? null : v.scroll;
+        hintPanel = v == null ? null : v.hint;
+    }
+
+    /** 切换标签：按视图找回所属在线会话，重绑活动链路 / 终端别名。 */
+    private void onTabSelected() {
+        if (tabs == null) return;
+        Component c = tabs.getSelectedComponent();
+        TerminalView v = (c instanceof TerminalView) ? (TerminalView) c : null;
+        LiveSession ls = null;
+        if (v != null) {
+            for (LiveSession x : live) if (x.view == v) { ls = x; break; }
+        }
+        active = ls;
+        link = ls == null ? null : ls.link;
+        bindView(v);
+        refreshMeta();
+        updateHint();
     }
 
     private JComponent buildComposer() {
@@ -881,42 +909,44 @@ public class Main extends JFrame {
     }
 
     /** 终端直接接管键盘：点一下终端就能打字，字符即时下发到串口/BLE，不再走底部输入框。 */
-    private void installTermInput() {
-        term.setFocusable(true);
-        term.setCursor(Cursor.getPredefinedCursor(Cursor.TEXT_CURSOR));
-        term.addMouseWheelListener(e -> {
+    private void installTermInput(TerminalView v) {
+        JTextArea t = v.term;
+        JScrollPane sc = v.scroll;
+        t.setFocusable(true);
+        t.setCursor(Cursor.getPredefinedCursor(Cursor.TEXT_CURSOR));
+        t.addMouseWheelListener(e -> {
             if (e.getWheelRotation() <= 0) return;        // 往上翻，交给默认滚动
             SwingUtilities.invokeLater(() -> {
-                if (termScroll == null) return;
-                JScrollBar b = termScroll.getVerticalScrollBar();
-                int row = term.getFontMetrics(term.getFont()).getHeight();
+                if (sc == null) return;
+                JScrollBar b = sc.getVerticalScrollBar();
+                int row = t.getFontMetrics(t.getFont()).getHeight();
                 // 离底只差三行以内就当作「想回到最新」，直接贴底，恢复跟随
                 if (b.getValue() + b.getVisibleAmount() >= b.getMaximum() - Math.max(16, row * 3)) {
-                    if (termView != null) termView.scrollingProgrammatically = true;
+                    v.scrollingProgrammatically = true;
                     try {
                         b.setValue(b.getMaximum());
                     } finally {
-                        if (termView != null) termView.scrollingProgrammatically = false;
+                        v.scrollingProgrammatically = false;
                     }
                 }
             });
         });
-        term.addMouseListener(new MouseAdapter() {
+        t.addMouseListener(new MouseAdapter() {
             @Override public void mousePressed(MouseEvent e) {
                 if (SwingUtilities.isLeftMouseButton(e)) {
-                    term.requestFocusInWindow();
-                    termView.dragging = true;
+                    t.requestFocusInWindow();
+                    v.dragging = true;
                 }
                 if (e.isPopupTrigger()) showTermMenu(e);
             }
 
             @Override public void mouseReleased(MouseEvent e) {
-                termView.dragging = false;
+                v.dragging = false;
                 if (e.isPopupTrigger()) showTermMenu(e);
             }
         });
         // 非编辑态 textarea 依旧会吃掉 Tab/方向键做焦点或光标移动，这里先 consume 掉，改成发控制字符
-        term.addKeyListener(new KeyAdapter() {
+        t.addKeyListener(new KeyAdapter() {
             @Override public void keyPressed(KeyEvent e) {
                 if (e.isConsumed()) return;
                 if (handleKeyPressed(e)) e.consume();

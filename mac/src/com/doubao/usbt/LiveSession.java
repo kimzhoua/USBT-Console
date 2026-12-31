@@ -1,13 +1,10 @@
 package com.doubao.usbt;
 
-import javax.swing.*;
-import com.doubao.usbt.core.StreamText;
-import java.nio.charset.Charset;
 import java.util.UUID;
 
 /**
- * 一条在线会话：档案 {@link Session} + 已建立的 {@link Link} + 该会话独占的终端状态。
- * 多会话阶段，每个在线会话各持一个本对象，互不干扰。
+ * 一条在线会话：档案 {@link Session} + 已建立的 {@link Link} + 该会话独占的终端视图。
+ * 多会话阶段，每个在线会话各持一个本对象与一个 {@link TerminalView}，互不干扰。
  */
 public final class LiveSession {
 
@@ -26,40 +23,8 @@ public final class LiveSession {
     /** 还在握手中（BLE 等），尚未判成已连接。 */
     public boolean connecting;
 
-    // ---- 终端解码器 / 缓冲（按会话独立） ----
-    public StreamText rxText;
-    public final StringBuilder pendingOut = new StringBuilder();
-    public Timer flushTimer;
-
-    public boolean lineStart = true;
-    public boolean followTail = true;
-    public boolean scrollingProgrammatically;
-    public boolean allowCaretScroll;
-
-    public long rxBytes;
-    public long txBytes;
-
-    // ---- 本机回显 / 分页 / 光标 / ANSI 解析状态（按会话独立） ----
-    public final StringBuilder echoPending = new StringBuilder();
-    public long echoPendingAt;
-    public int bsEcho;
-    public boolean moreSkipSpaces;
-    public int caretBack;
-    public boolean dragging;
-    public long moreWait;
-    public Timer moreTimer;
-    public int arrowPending;
-    public long arrowAt;
-    public int ansiState;
-    public final StringBuilder csi = new StringBuilder();
-    public String lastFind = "";
-
-    // ---- 手动记录状态（按会话独立） ----
-    public boolean recArmed;
-    public boolean recActive;
-    public String recPendingName = "";
-    public boolean recWantTs;
-    public final StringBuilder recBuf = new StringBuilder();
+    /** 该会话独占的终端视图（文本框 / 解码器 / 缓冲 / 回显记录状态都在里面）。 */
+    public TerminalView view;
 
     public LiveSession(Session profile) {
         this.profile = profile;
@@ -67,13 +32,5 @@ public final class LiveSession {
 
     public boolean isConnected() {
         return link != null && link.isConnected();
-    }
-
-    public void resetDecoder(Charset charset) {
-        if (rxText == null) {
-            rxText = new StreamText(charset);
-        } else {
-            rxText.reset(charset);
-        }
     }
 }
