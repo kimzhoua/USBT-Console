@@ -905,13 +905,13 @@ public class Main extends JFrame {
             @Override public void mousePressed(MouseEvent e) {
                 if (SwingUtilities.isLeftMouseButton(e)) {
                     term.requestFocusInWindow();
-                    dragging = true;
+                    termView.dragging = true;
                 }
                 if (e.isPopupTrigger()) showTermMenu(e);
             }
 
             @Override public void mouseReleased(MouseEvent e) {
-                dragging = false;
+                termView.dragging = false;
                 if (e.isPopupTrigger()) showTermMenu(e);
             }
         });
@@ -998,7 +998,7 @@ public class Main extends JFrame {
     /** 敲一个可见字符：直接发给设备，本机先上屏，并登记等待设备回显抵消。 */
     private void typeChar(char ch) {
         if (!connected()) { warnNoConn(); return; }
-        caretBack = 0;
+        termView.caretBack = 0;
         sendRaw(String.valueOf(ch).getBytes(charset()));
         if (ch == ' ' && cleanMore()) {              // 空格翻页：屏幕上的 More 提示收掉，不留空格
             if (dropShownMore()) {
@@ -1014,22 +1014,22 @@ public class Main extends JFrame {
 
     private void termEnter() {
         if (!connected()) { warnNoConn(); return; }
-        caretBack = 0;
+        termView.caretBack = 0;
         String cmd = currentInputLine();
         sendRaw(endingBytes());
-        if (recArmed) beginRec(cmd);
-        echoPending.setLength(0);               // 回车后不再等字符回显
+        if (termView.recArmed) beginRec(cmd);
+        termView.echoPending.setLength(0);               // 回车后不再等字符回显
         if (own()) appendTextNow("\n");
     }
 
     private void termBackspace() {
         if (!connected()) { warnNoConn(); return; }
         sendRaw(new byte[]{0x08});
-        caretBack = 0;
-        echoPending.setLength(0);
+        termView.caretBack = 0;
+        termView.echoPending.setLength(0);
         // 本机回显时已经自己删了一格，设备回的 ESC[1D 只用来抵消，别再删第二格；
         // 本机回显关掉时靠设备回显来删，所以这里不能登记抵消，否则屏幕上永远删不掉
-        bsEcho = own() ? 1 : 0;
+        termView.bsEcho = own() ? 1 : 0;
         if (!own()) return;
         int len = term.getDocument().getLength();
         if (len <= 0) return;
@@ -1051,7 +1051,7 @@ public class Main extends JFrame {
                 String line = parts[i];
                 byte[] data = termBytes(line, enter);
                 sendRaw(data);
-                if (recArmed) beginRec(line);
+                if (termView.recArmed) beginRec(line);
                 final String shown = line + (enter ? endingPreview() : "");
                 SwingUtilities.invokeLater(() -> {
                     if (own()) {
@@ -1106,13 +1106,13 @@ public class Main extends JFrame {
             case "↑": sendRaw(new byte[]{0x1B, '[', 'A'}); break;
             case "↓": sendRaw(new byte[]{0x1B, '[', 'B'}); break;
             case "←":
-                arrowPending++;
-                arrowAt = System.currentTimeMillis();
+                termView.arrowPending++;
+                termView.arrowAt = System.currentTimeMillis();
                 sendRaw(new byte[]{0x1B, '[', 'D'});
                 break;
             case "→":
-                arrowPending++;
-                arrowAt = System.currentTimeMillis();
+                termView.arrowPending++;
+                termView.arrowAt = System.currentTimeMillis();
                 sendRaw(new byte[]{0x1B, '[', 'C'});
                 break;
             case "⏎": sendRaw(endingBytes()); break;
@@ -1141,56 +1141,25 @@ public class Main extends JFrame {
         }
     }
 
-    /** 待抵消的本地回显：设备把刚发出去的命令回显回来时逐字吃掉，免得屏幕上出现两遍 */
-    private final StringBuilder echoPending = new StringBuilder();
-    private long echoPendingAt;
-
-    // ---------- 手动记录（从下条命令开始） ----------
-    /** 已挂起，等下一条命令发出后真正开记 */
-    private boolean recArmed;
-    /** 正在记录中 */
-    private boolean recActive;
-    private String recPendingName = "";
-    private boolean recWantTs;
-    private final StringBuilder recBuf = new StringBuilder();
-
-    /** 设备回显里 ANSI 控制序列的解析状态：0 正常 / 1 已收 ESC / 2 CSI 参数 / 3 OSC 串 */
-    private int ansiState;
-    private final StringBuilder csi = new StringBuilder();
-    /** 本地已删掉一个字符、等设备回显的 CSI D 来抵消，避免一次退格删两格 */
-    private int bsEcho;
-    /** 分页提示后面设备会补一串空格清屏，这些空格要跨包跳过 */
-    private boolean moreSkipSpaces;
-    /** 设备光标相对输入行末尾的偏移（按 ← 变大、按 → 变小），0 表示在行尾 */
-    private int caretBack;
-    /** 鼠标正在拖选文字，这时别抢滚动位置；只是有选区不算 */
-    private boolean dragging;
-    /** 按过空格翻页、但提示还没上屏的时刻；0 表示没在等 */
-    private long moreWait;
-    private javax.swing.Timer moreTimer;
-    /** 刚发出去的方向键个数：设备回的 ESC[C / ESC[D 只是挪光标，不能当成退格去删字 */
-    private int arrowPending;
-    private long arrowAt;
-
     private void echoAhead(String s) {
         if (s == null || s.isEmpty()) return;
-        echoPending.setLength(0);
-        echoPending.append(s);
-        echoPendingAt = System.currentTimeMillis();
+        termView.echoPending.setLength(0);
+        termView.echoPending.append(s);
+        termView.echoPendingAt = System.currentTimeMillis();
     }
 
     void appendRx(String text) {
         if (text == null || text.isEmpty()) return;
-        if (echoPending.length() > 0 && System.currentTimeMillis() - echoPendingAt > 2500) {
-            echoPending.setLength(0);            // 设备压根不回显，作废，别去吃后面的真输出
+        if (termView.echoPending.length() > 0 && System.currentTimeMillis() - termView.echoPendingAt > 2500) {
+            termView.echoPending.setLength(0);            // 设备压根不回显，作废，别去吃后面的真输出
         }
         int i = 0;
-        while (i < text.length() && echoPending.length() > 0
-                && text.charAt(i) == echoPending.charAt(0)) {
-            echoPending.deleteCharAt(0);
+        while (i < text.length() && termView.echoPending.length() > 0
+                && text.charAt(i) == termView.echoPending.charAt(0)) {
+            termView.echoPending.deleteCharAt(0);
             i++;
         }
-        if (echoPending.length() > 0 && i < text.length()) echoPending.setLength(0);
+        if (termView.echoPending.length() > 0 && i < text.length()) termView.echoPending.setLength(0);
         String rest = text.substring(i);
         if (!rest.isEmpty()) feedRx(rest);
     }
@@ -1269,7 +1238,7 @@ public class Main extends JFrame {
         termView.followTail = atBottom;
         int selStart = term.getSelectionStart();
         int selEnd = term.getSelectionEnd();
-        boolean selecting = dragging;
+        boolean selecting = termView.dragging;
         try {
             doc.insertString(doc.getLength(), s, null);
             logs.appendIn(s);                        // 自动记录 = 屏幕上真正出现了什么
@@ -1311,9 +1280,9 @@ public class Main extends JFrame {
     private void placeCaret(boolean scroll) {
         if (term == null) return;
         int limit = caretOffsetLimit();
-        if (caretBack > limit) caretBack = limit;
-        if (caretBack < 0) caretBack = 0;
-        int pos = term.getDocument().getLength() - caretBack;
+        if (termView.caretBack > limit) termView.caretBack = limit;
+        if (termView.caretBack < 0) termView.caretBack = 0;
+        int pos = term.getDocument().getLength() - termView.caretBack;
         termView.scrollingProgrammatically = true;
         if (termView != null) termView.allowCaretScroll = true;
         try {
@@ -1328,7 +1297,7 @@ public class Main extends JFrame {
     /** 设备回报光标左移/右移：只挪屏幕光标，不删字。 */
     private void moveCaretBy(int delta) {
         if (term == null) return;
-        caretBack -= delta;                      // delta<0 是左移，往行尾退得更远
+        termView.caretBack -= delta;                      // delta<0 是左移，往行尾退得更远
         placeCaret(false);
     }
 
@@ -1348,7 +1317,7 @@ public class Main extends JFrame {
         termView.scrollingProgrammatically = true;
         if (termView != null) termView.allowCaretScroll = true;
         try {
-            if (caretBack > 0) placeCaret(false);
+            if (termView.caretBack > 0) placeCaret(false);
             else term.setCaretPosition(term.getDocument().getLength());
             if (termScroll != null) {
                 JScrollBar b = termScroll.getVerticalScrollBar();
@@ -1412,25 +1381,25 @@ public class Main extends JFrame {
 
     /** 按过空格但提示当时还没到屏幕：接下来 3 秒里盯着，提示一露头就抹掉。 */
     private void armMoreWait() {
-        moreWait = System.currentTimeMillis();
-        if (moreTimer == null) {
-            moreTimer = new javax.swing.Timer(150, e -> {
-                if (moreWait <= 0) { moreTimer.stop(); return; }
-                if (System.currentTimeMillis() - moreWait > 1500
+        termView.moreWait = System.currentTimeMillis();
+        if (termView.moreTimer == null) {
+            termView.moreTimer = new javax.swing.Timer(150, e -> {
+                if (termView.moreWait <= 0) { termView.moreTimer.stop(); return; }
+                if (System.currentTimeMillis() - termView.moreWait > 1500
                         || !connected()) {
-                    moreWait = 0;
-                    moreTimer.stop();
+                    termView.moreWait = 0;
+                    termView.moreTimer.stop();
                     return;
                 }
                 flushOut();
                 if (dropMoreNow()) {
-                    moreWait = 0;
-                    moreTimer.stop();
+                    termView.moreWait = 0;
+                    termView.moreTimer.stop();
                 }
             });
-            moreTimer.setRepeats(true);
+            termView.moreTimer.setRepeats(true);
         }
-        if (!moreTimer.isRunning()) moreTimer.start();
+        if (!termView.moreTimer.isRunning()) termView.moreTimer.start();
     }
 
     private boolean dropMoreNow() {
@@ -1469,7 +1438,7 @@ public class Main extends JFrame {
         } catch (Throwable t) {
             return false;
         }
-        moreSkipSpaces = true;                       // 后面那串清屏空格别留在行首
+        termView.moreSkipSpaces = true;                       // 后面那串清屏空格别留在行首
         appendTextNow("\n");                          // 翻页后的内容从新一行接
         return true;
     }
@@ -1520,20 +1489,20 @@ public class Main extends JFrame {
      */
     private void feedRx(String s) {
         // 有些转接器会把 ESC 吃掉，只剩 “[1D” 这类残尾，仍按退格回显处理
-        if (bsEcho > 0 && ansiState == 0) {
+        if (termView.bsEcho > 0 && termView.ansiState == 0) {
             for (String pat : new String[]{"[1D]", "[1D", "[D]", "[D"}) {
                 if (s.startsWith(pat)) {
-                    bsEcho--;
+                    termView.bsEcho--;
                     s = s.substring(pat.length());
                     break;
                 }
             }
             if (s.isEmpty()) return;
         }
-        if (arrowPending > 0 && ansiState == 0) {      // 方向键回声里 ESC 被吃掉，只剩 [D / [C
+        if (termView.arrowPending > 0 && termView.ansiState == 0) {      // 方向键回声里 ESC 被吃掉，只剩 [D / [C
             for (String pat : new String[]{"[1D]", "[1D", "[D]", "[D", "[C]", "[C"}) {
                 if (s.startsWith(pat)) {
-                    arrowPending--;
+                    termView.arrowPending--;
                     s = s.substring(pat.length());
                     break;
                 }
@@ -1543,43 +1512,43 @@ public class Main extends JFrame {
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (ansiState == 1) {                       // ESC 后面那个字节
-                if (c == '[') { ansiState = 2; csi.setLength(0); }
-                else if (c == ']') ansiState = 3;
-                else ansiState = 0;                     // 两字节转义，整条丢掉
+            if (termView.ansiState == 1) {                       // ESC 后面那个字节
+                if (c == '[') { termView.ansiState = 2; termView.csi.setLength(0); }
+                else if (c == ']') termView.ansiState = 3;
+                else termView.ansiState = 0;                     // 两字节转义，整条丢掉
                 continue;
             }
-            if (ansiState == 2) {                       // CSI：收到 0x40~0x7E 结束
+            if (termView.ansiState == 2) {                       // CSI：收到 0x40~0x7E 结束
                 if (c >= 0x40 && c <= 0x7E) {
-                    ansiState = 0;
+                    termView.ansiState = 0;
                     if (c == 'D' || c == 'C') {          // 光标左/右移：可能是退格回应，也可能是方向键回声
                         int n = 1;
                         try {
-                            n = csi.length() == 0 ? 1 : Integer.parseInt(csi.toString());
+                            n = termView.csi.length() == 0 ? 1 : Integer.parseInt(termView.csi.toString());
                         } catch (Throwable ignored) {
                         }
-                        if (bsEcho > 0) {
-                            bsEcho--;                    // 自己已经删过，抵消掉
-                        } else if (arrowPending > 0) {
-                            arrowPending--;              // 按过方向键还没配上回声，这就是它，纯挪光标不删字
+                        if (termView.bsEcho > 0) {
+                            termView.bsEcho--;                    // 自己已经删过，抵消掉
+                        } else if (termView.arrowPending > 0) {
+                            termView.arrowPending--;              // 按过方向键还没配上回声，这就是它，纯挪光标不删字
                             moveCaretBy(c == 'D' ? -n : n);
                         } else if (c == 'D' && !own()) {
                             backChars(n);                // 本机回显关掉时才靠设备这条删屏
                         }
                     }
-                    csi.setLength(0);
+                    termView.csi.setLength(0);
                 } else {
-                    csi.append(c);
+                    termView.csi.append(c);
                 }
                 continue;
             }
-            if (ansiState == 3) {                       // OSC 串，到 BEL 结束
-                if (c == 0x07) ansiState = 0;
+            if (termView.ansiState == 3) {                       // OSC 串，到 BEL 结束
+                if (c == 0x07) termView.ansiState = 0;
                 continue;
             }
-            if (c == 0x1B) { ansiState = 1; continue; }
+            if (c == 0x1B) { termView.ansiState = 1; continue; }
             if (c == '\b' || c == 0x7F) {              // 设备用退格回显
-                if (bsEcho > 0) bsEcho--;
+                if (termView.bsEcho > 0) termView.bsEcho--;
                 else if (!own()) backChars(1);           // 本机回显时自己已经删过，别删第二遍
                 continue;
             }
@@ -1589,15 +1558,15 @@ public class Main extends JFrame {
             out.append(c);
         }
         if (out.length() > 0) {
-            arrowPending = 0;                        // 有新文字说明光标对话结束了，台账作废
+            termView.arrowPending = 0;                        // 有新文字说明光标对话结束了，台账作废
             String text = out.toString();
-            if (moreSkipSpaces) {                    // 翻页后设备补的清屏空格，跳过
+            if (termView.moreSkipSpaces) {                    // 翻页后设备补的清屏空格，跳过
                 int k = 0;
                 while (k < text.length() && (text.charAt(k) == ' ' || text.charAt(k) == '\r')) k++;
                 if (k >= text.length()) text = "";
                 else {
                     text = text.substring(k);
-                    moreSkipSpaces = false;
+                    termView.moreSkipSpaces = false;
                 }
             }
             if (!text.isEmpty()) appendText(text);
@@ -1643,39 +1612,37 @@ public class Main extends JFrame {
 
     // ================= 终端小工具：查找 / 清屏 / 存屏 / 字号 / 十六进制 =================
 
-    private String lastFind = "";
-
     /** ⌘F：弹出输入框，从当前光标往后找，到底再绕回开头。 */
     void findInTerminal() {
         if (term == null) return;
         String q = InputDialog.show(this, "查找", "⌘G 继续找下一个", "内容",
-                "输入要查找的文字", lastFind, "查找");
+                "输入要查找的文字", termView.lastFind, "查找");
         if (q == null || q.isEmpty()) {
             term.requestFocusInWindow();
             return;
         }
-        lastFind = q;
+        termView.lastFind = q;
         findNext();
     }
 
     /** ⌘G：继续找。 */
     void findNext() {
         if (term == null) return;
-        if (lastFind.isEmpty()) {
+        if (termView.lastFind.isEmpty()) {
             findInTerminal();
             return;
         }
         String text = term.getText();
         int from = Math.min(term.getSelectionEnd(), text.length());
-        int i = text.indexOf(lastFind, from);
-        if (i < 0) i = text.indexOf(lastFind);          // 到末尾了，从头再来
+        int i = text.indexOf(termView.lastFind, from);
+        if (i < 0) i = text.indexOf(termView.lastFind);          // 到末尾了，从头再来
         if (i < 0) {
-            Toast.show(this, "没找到「" + lastFind + "」");
+            Toast.show(this, "没找到「" + termView.lastFind + "」");
             return;
         }
         term.requestFocusInWindow();
         term.setCaretPosition(i);
-        term.moveCaretPosition(i + lastFind.length());
+        term.moveCaretPosition(i + termView.lastFind.length());
     }
 
     /** ⌘K：清屏（不动连接、不清日志）。 */
@@ -1685,7 +1652,7 @@ public class Main extends JFrame {
             termView.lineStart = true;
             termView.followTail = true;
         }
-        echoPending.setLength(0);
+        termView.echoPending.setLength(0);
         if (term != null) term.setText("");
         updateHint();
     }
@@ -1815,7 +1782,7 @@ public class Main extends JFrame {
             }
         }
         sendRaw(out.toByteArray());
-        echoPending.setLength(0);
+        termView.echoPending.setLength(0);
         if (own()) appendText(text);
         Toast.show(this, "已粘贴 " + out.size() + " 字节");
     }
@@ -1883,8 +1850,8 @@ public class Main extends JFrame {
 
     // ================= 手动记录（从下条命令开始） =================
 
-    public boolean recordingActive() { return recActive; }
-    public boolean recordingArmed() { return recArmed; }
+    public boolean recordingActive() { return termView.recActive; }
+    public boolean recordingArmed() { return termView.recArmed; }
 
     /** 挂上：等下一条命令发出后开始记；wantTs 记录内容是否带行首时间戳。 */
     public void armRecording(String name, boolean wantTs) {
@@ -1892,53 +1859,53 @@ public class Main extends JFrame {
             Toast.show(this, "先连接设备再开始记录");
             return;
         }
-        recActive = false;
-        recArmed = true;
-        recPendingName = name == null ? "" : name.trim();
-        recWantTs = wantTs;
-        recBuf.setLength(0);
+        termView.recActive = false;
+        termView.recArmed = true;
+        termView.recPendingName = name == null ? "" : name.trim();
+        termView.recWantTs = wantTs;
+        termView.recBuf.setLength(0);
         Toast.show(this, "下条命令发出后开始记录");
     }
 
     /** 结束记录并落盘成一份手动日志；quiet 用于断开连接时不弹提示。 */
     public void stopRecording(boolean quiet) {
-        if (recArmed) {
-            recArmed = false;
-            recPendingName = "";
+        if (termView.recArmed) {
+            termView.recArmed = false;
+            termView.recPendingName = "";
             if (!quiet) Toast.show(this, "已取消待开始的记录");
             return;
         }
-        if (!recActive) return;
-        recActive = false;
-        String text = recBuf.toString();
-        recBuf.setLength(0);
-        String title = logs.saveManual(recPendingName, deviceName(), text);
-        recPendingName = "";
+        if (!termView.recActive) return;
+        termView.recActive = false;
+        String text = termView.recBuf.toString();
+        termView.recBuf.setLength(0);
+        String title = logs.saveManual(termView.recPendingName, deviceName(), text);
+        termView.recPendingName = "";
         if (!quiet && title != null) Toast.show(this, "已保存：" + title);
     }
 
     /** 下一条命令真正下发时开记。 */
     private void beginRec(String cmd) {
-        recArmed = false;
-        recActive = true;
-        recBuf.setLength(0);
+        termView.recArmed = false;
+        termView.recActive = true;
+        termView.recBuf.setLength(0);
         String now = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.CHINA)
                 .format(new java.util.Date());
-        recBuf.append("# USBT Console 手动记录\n");
-        recBuf.append("# 开始 ").append(now).append('\n');
+        termView.recBuf.append("# USBT Console 手动记录\n");
+        termView.recBuf.append("# 开始 ").append(now).append('\n');
         String dev = deviceName();
-        if (dev != null && !dev.isEmpty()) recBuf.append("# 设备 ").append(dev).append('\n');
-        recBuf.append("# 起点 下一条命令\n\n");
-        if (cmd != null && !cmd.isEmpty()) recBuf.append("\u2039 ").append(cmd).append('\n');
+        if (dev != null && !dev.isEmpty()) termView.recBuf.append("# 设备 ").append(dev).append('\n');
+        termView.recBuf.append("# 起点 下一条命令\n\n");
+        if (cmd != null && !cmd.isEmpty()) termView.recBuf.append("\u2039 ").append(cmd).append('\n');
     }
 
     /** 收进手动记录缓冲；wantTs 时每行补当前时间戳。 */
     private void recIn(String s) {
-        if (!recActive || s == null || s.isEmpty()) return;
+        if (!termView.recActive || s == null || s.isEmpty()) return;
         String clean = stripControls(s);
         if (clean.isEmpty()) return;
-        if (recWantTs) clean = stampLive(clean);
-        recBuf.append(clean);
+        if (termView.recWantTs) clean = stampLive(clean);
+        termView.recBuf.append(clean);
     }
 
     /** 实时记录用的逐行时间戳：不依赖屏幕的行首状态，每行一个当前时间。 */

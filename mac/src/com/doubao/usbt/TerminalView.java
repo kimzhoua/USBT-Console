@@ -37,6 +37,28 @@ public final class TerminalView extends JPanel {
     /** 自己把滚动条拉到底时先挂个标记，别让监听器当成用户在往上翻 */
     public boolean scrollingProgrammatically;
 
+    // ---------- 本机回显 / ANSI 解析 / 光标 / 分页（按会话独立） ----------
+    public final StringBuilder echoPending = new StringBuilder();
+    public long echoPendingAt;
+    public int bsEcho;
+    public boolean moreSkipSpaces;
+    public int caretBack;
+    public boolean dragging;
+    public long moreWait;
+    public javax.swing.Timer moreTimer;
+    public int arrowPending;
+    public long arrowAt;
+    public int ansiState;
+    public final StringBuilder csi = new StringBuilder();
+    public String lastFind = "";
+
+    // ---------- 手动记录（按会话独立） ----------
+    public boolean recArmed;
+    public boolean recActive;
+    public String recPendingName = "";
+    public boolean recWantTs;
+    public final StringBuilder recBuf = new StringBuilder();
+
     public TerminalView(int fontSize) {
         super(new BorderLayout());
         setOpaque(false);
