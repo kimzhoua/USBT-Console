@@ -7,6 +7,7 @@ import java.util.List;
 public final class SessionStore {
 
     private static final String KEY = "sessions";
+    private static final String FKEY = "folders";
     private static final String SEP = "\u0001";
 
     public List<Session> list() {
@@ -22,6 +23,7 @@ public final class SessionStore {
             s.host = f[5]; s.netPort = f[6];
             s.user = f[7]; s.pass = f[8];
             s.keyPath = f[9]; s.keyPass = f[10];
+            s.folder = f.length > 11 ? f[11] : "";
             out.add(s);
         }
         return out;
@@ -78,6 +80,53 @@ public final class SessionStore {
         save(all);
     }
 
+    // ---------------- 文件夹 ----------------
+
+    /** 已保存的文件夹名（不含根目录），按创建顺序。 */
+    public List<String> folders() {
+        List<String> out = new ArrayList<String>();
+        String raw = Prefs.getString(FKEY, "");
+        for (String f : raw.split(SEP)) {
+            if (!f.isEmpty() && !out.contains(f)) out.add(f);
+        }
+        return out;
+    }
+
+    public void addFolder(String name) {
+        if (name == null || name.trim().isEmpty()) return;
+        List<String> f = folders();
+        if (!f.contains(name)) { f.add(name); saveFolders(f); }
+    }
+
+    /** 重命名文件夹：文件夹列表改名，归属该夹的会话一并改到新名。 */
+    public void renameFolder(String oldName, String newName) {
+        if (oldName == null || newName == null || newName.isEmpty()) return;
+        List<String> f = folders();
+        for (int i = 0; i < f.size(); i++) if (f.get(i).equals(oldName)) f.set(i, newName);
+        saveFolders(f);
+        List<Session> all = list();
+        for (Session s : all) {
+            if (oldName.equals(s.folder)) { s.folder = newName; upsert(s); }
+        }
+    }
+
+    /** 删除文件夹：里面的会话移回根目录。 */
+    public void removeFolder(String name) {
+        List<String> f = folders();
+        f.remove(name);
+        saveFolders(f);
+        List<Session> all = list();
+        for (Session s : all) {
+            if (name.equals(s.folder)) { s.folder = ""; upsert(s); }
+        }
+    }
+
+    private void saveFolders(List<String> f) {
+        StringBuilder b = new StringBuilder();
+        for (String n : f) { if (b.length() > 0) b.append(SEP); b.append(n); }
+        Prefs.set(FKEY, b.toString());
+    }
+
     private void save(List<Session> all) {
         StringBuilder b = new StringBuilder();
         for (Session s : all) {
@@ -86,7 +135,8 @@ public final class SessionStore {
              .append(s.port).append(SEP).append(s.baud).append(SEP)
              .append(s.host).append(SEP).append(s.netPort).append(SEP)
              .append(s.user).append(SEP).append(s.pass).append(SEP)
-             .append(s.keyPath).append(SEP).append(s.keyPass);
+             .append(s.keyPath).append(SEP).append(s.keyPass).append(SEP)
+             .append(s.folder == null ? "" : s.folder);
         }
         Prefs.set(KEY, b.toString());
     }

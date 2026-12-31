@@ -17,6 +17,9 @@ public final class Session {
     public String type = SERIAL;
     public String name = "";
 
+    /** 所属文件夹名；空串表示根目录（未归类）。 */
+    public String folder = "";
+
     /** 串口设备名；BLE 地址 */
     public String port = "";
     /** 串口波特率 */
@@ -71,10 +74,17 @@ public final class Session {
 
     public Session copy() {
         Session s = new Session();
-        s.id = id; s.type = type; s.name = name;
+        s.id = id; s.type = type; s.name = name; s.folder = folder;
         s.port = port; s.baud = baud;
         s.host = host; s.netPort = netPort;
         s.user = user; s.pass = pass; s.keyPath = keyPath; s.keyPass = keyPass;
+        return s;
+    }
+
+    /** 复制一份，分配新 id（用于粘贴为新会话）。 */
+    public Session dup() {
+        Session s = copy();
+        s.id = UUID.randomUUID().toString();
         return s;
     }
 }

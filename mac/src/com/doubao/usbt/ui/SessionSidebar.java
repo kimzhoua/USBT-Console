@@ -8,17 +8,28 @@ import com.doubao.usbt.Ui;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.awt.event.MouseAdapter;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.StringSelection;
+import java.awt.dnd.*;
 import java.awt.event.MouseEvent;
+import java.awt.geom.Line2D;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
-/** 左侧会话列表：列出已保存的串口 / SSH / Telnet 档案，双击连接，右键改属性 / 删除。 */
+/**
+ * 左侧会话列表：按文件夹分组展示串口 / BLE / SSH / Telnet 档案。
+ * 双击连接；右键属性 / 复制 / 粘贴 / 移动到文件夹 / 删除；支持拖到文件夹或根目录；文件夹可折叠、新建、重命名、删除。
+ */
 public class SessionSidebar extends JPanel {
 
     private final Main main;
     private final SessionStore store;
-    private final DefaultListModel<Session> model = new DefaultListModel<>();
-    private final JList<Session> list;
+    private final JPanel content;
+    private final Set<String> collapsedSet = new HashSet<>();
+    private Session clipboard;
+    private String selectedId;
 
     public SessionSidebar(Main main, SessionStore store) {
         this.main = main;
@@ -26,7 +37,7 @@ public class SessionSidebar extends JPanel {
         setOpaque(false);
         setLayout(new BorderLayout(0, 8));
         setBorder(new EmptyBorder(12, 12, 12, 10));
-        setPreferredSize(new Dimension(216, 100));
+        setPreferredSize(new Dimension(220, 100));
 
         JPanel head = new JPanel(new BorderLayout());
         head.setOpaque(false);
@@ -40,56 +51,195 @@ public class SessionSidebar extends JPanel {
         head.add(plus, BorderLayout.EAST);
         add(head, BorderLayout.NORTH);
 
-        list = new JList<>(model);
-        Ui.styleList(list);
-        list.setFixedCellHeight(52);
-        list.setCellRenderer(new RowRenderer());
-        list.addMouseListener(new MouseAdapter() {
-            @Override public void mouseClicked(MouseEvent e) {
-                Session s = list.getSelectedValue();
-                if (s == null) return;
-                if (e.isPopupTrigger()) { showMenu(e, s); return; }
-                if (e.getClickCount() == 2) main.connectProfile(s);
-            }
-            @Override public void mousePressed(MouseEvent e) {
-                if (e.isPopupTrigger()) { pick(e); showMenu(e, list.getSelectedValue()); }
-            }
-            @Override public void mouseReleased(MouseEvent e) {
-                if (e.isPopupTrigger()) { pick(e); showMenu(e, list.getSelectedValue()); }
-            }
-        });
+        content = new JPanel();
+        content.setOpaque(false);
+        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
 
-        JScrollPane sp = new JScrollPane(list);
+        JScrollPane sp = new JScrollPane(content);
         sp.setBorder(BorderFactory.createEmptyBorder());
         sp.setOpaque(false);
         sp.getViewport().setOpaque(false);
         Ui.slimScroll(sp, Ui.CARD);
         add(sp, BorderLayout.CENTER);
 
+        installDnD();
         refresh();
     }
 
-    private void pick(MouseEvent e) {
-        int i = list.locationToIndex(e.getPoint());
-        if (i >= 0) list.setSelectedIndex(i);
+    /** 重新从持久化层加载并重建分组。 */
+    public void refresh() {
+        List<Session> all = store.list();
+        content.removeAll();
+
+        // 根目录分组
+        List<Session> root = new ArrayList<>();
+        for (Session s : all) if (s.folder == null || s.folder.isEmpty()) root.add(s);
+        addGroup("", "全部会话", root);
+
+        for (String folder : store.folders()) {
+            List<Session> in = new ArrayList<>();
+            for (Session s : all) if (folder.equals(s.folder)) in.add(s);
+            addGroup(folder, folder, in);
+        }
+        if (all.isEmpty()) {
+            JLabel empty = new JLabel("还没有会话，点右上角 + 新建");
+            empty.setFont(Ui.sans(12));
+            empty.setForeground(Ui.FAINT);
+            empty.setAlignmentX(Component.LEFT_ALIGNMENT);
+            content.add(empty);
+        }
+
+        content.revalidate();
+        content.repaint();
     }
 
-    private void showMenu(MouseEvent e, Session s) {
+    private void addGroup(String folder, String label, List<Session> sessions) {
+        boolean collapsed = collapsedSet.contains(folder);
+        FolderHeader header = new FolderHeader(folder, label, sessions.size(), collapsed);
+        content.add(header);
+        if (collapsed) return;
+        for (Session s : sessions) content.add(new SessionRow(s));
+        content.add(Box.createVerticalStrut(4));
+    }
+
+    // ---------------- 操作 ----------------
+
+    private void select(String id) {
+        selectedId = id;
+        content.repaint();
+    }
+
+    private void moveSession(Session s, String folder) {
         if (s == null) return;
+        if (folder == null) folder = "";
+        s.folder = folder;
+        store.upsert(s);
+        refresh();
+    }
+
+    private void copy(Session s) {
+        clipboard = s.copy();
+        Toast.show(win(), "已复制「" + s.title() + "」");
+    }
+
+    private void pasteInto(String folder) {
+        if (clipboard == null) { Toast.show(win(), "剪贴板为空，先复制一条会话"); return; }
+        Session n = clipboard.dup();
+        n.folder = folder == null ? "" : folder;
+        n.name = clipboard.name.isEmpty() ? clipboard.title() + " 副本" : clipboard.name + " 副本";
+        store.upsert(n);
+        refresh();
+    }
+
+    private void chooseFolder(Session s) {
+        List<String> folders = store.folders();
+        List<String> opts = new ArrayList<>();
+        opts.add("根目录");
+        opts.addAll(folders);
+        String[] arr = opts.toArray(new String[0]);
+        int i = ConfirmDialog.choose(win(), "移动到", "选择要移动到的位置", arr, -1);
+        if (i < 0) return;
+        String folder = i == 0 ? "" : folders.get(i - 1);
+        moveSession(s, folder);
+    }
+
+    private void newFolder() {
+        String name = PromptDialog.show(win(), "新建文件夹", "例如 核心交换机", null);
+        if (name == null) return;
+        store.addFolder(name);
+        refresh();
+    }
+
+    private void renameFolder(String oldName) {
+        String name = PromptDialog.show(win(), "重命名文件夹", "新名称", oldName);
+        if (name == null || name.equals(oldName)) return;
+        store.renameFolder(oldName, name);
+        refresh();
+    }
+
+    private void deleteFolder(String folder) {
+        boolean ok = ConfirmDialog.confirm(win(), "删除文件夹",
+                "删除「" + folder + "」？里面的会话会移回根目录。", "删除", true);
+        if (ok) { store.removeFolder(folder); refresh(); }
+    }
+
+    private Window win() {
+        return SwingUtilities.getWindowAncestor(this);
+    }
+
+    // ---------------- 右键菜单 ----------------
+
+    private void showSessionMenu(MouseEvent e, Session s) {
         StyledMenu m = new StyledMenu();
         m.add(new StyledMenu.Item("连接", Icons.Kind.POWER, "", () -> main.connectProfile(s)));
         m.add(new StyledMenu.Item("属性…", Icons.Kind.SLIDERS, "", () -> main.editSession(s)));
         m.separatorAfter();
+        m.add(new StyledMenu.Item("复制", Icons.Kind.COPY, "", () -> copy(s)));
+        m.add(new StyledMenu.Item("粘贴", Icons.Kind.PASTE, "", () -> pasteInto(s.folder)));
+        m.add(new StyledMenu.Item("移动到…", Icons.Kind.FOLDER, "", () -> chooseFolder(s)));
+        m.separatorAfter();
         m.add(new StyledMenu.Item("删除", Icons.Kind.TRASH, "", true, () -> main.deleteSession(s)));
-        m.build().show(list, e.getX(), e.getY());
+        m.build().show(content, e.getX(), e.getY());
     }
 
-    /** 重新从持久化层加载列表。 */
-    public void refresh() {
-        List<Session> all = store.list();
-        model.clear();
-        for (Session s : all) model.addElement(s);
-        repaint();
+    private void showFolderMenu(MouseEvent e, String folder) {
+        StyledMenu m = new StyledMenu();
+        m.add(new StyledMenu.Item("新建文件夹…", Icons.Kind.PLUS, "", this::newFolder));
+        m.add(new StyledMenu.Item("粘贴到这里", Icons.Kind.PASTE, "", () -> pasteInto(folder)));
+        if (!folder.isEmpty()) {
+            m.separatorAfter();
+            m.add(new StyledMenu.Item("重命名…", Icons.Kind.SLIDERS, "", () -> renameFolder(folder)));
+            m.add(new StyledMenu.Item("删除文件夹", Icons.Kind.TRASH, "", true, () -> deleteFolder(folder)));
+        }
+        m.build().show(content, e.getX(), e.getY());
+    }
+
+    // ---------------- 拖拽 ----------------
+
+    private void installDnD() {
+        DragSource ds = DragSource.getDefaultDragSource();
+        ds.createDefaultDragGestureRecognizer(content, DnDConstants.ACTION_COPY_OR_MOVE, ev -> {
+            Component c = SwingUtilities.getDeepestComponentAt(content, ev.getDragOrigin().x, ev.getDragOrigin().y);
+            SessionRow row = findRow(c, SessionRow.class);
+            if (row != null) {
+                ev.startDrag(DragSource.DefaultMoveDrop,
+                        new StringSelection("session:" + row.session.id), null);
+            }
+        });
+
+        new DropTarget(content, DnDConstants.ACTION_COPY_OR_MOVE, new DropTargetAdapter() {
+            @Override public void dragOver(DropTargetDragEvent ev) {
+                ev.acceptDrag(DnDConstants.ACTION_MOVE);
+            }
+            @Override public void drop(DropTargetDropEvent ev) {
+                try {
+                    if (!ev.isDataFlavorSupported(DataFlavor.stringFlavor)) { ev.rejectDrop(); return; }
+                    String data = (String) ev.getTransferable().getTransferData(DataFlavor.stringFlavor);
+                    if (data == null || !data.startsWith("session:")) { ev.rejectDrop(); return; }
+                    String id = data.substring("session:".length());
+                    Session s = store.get(id);
+                    moveSession(s, folderAt(ev.getLocation()));
+                    ev.dropComplete(true);
+                } catch (Throwable t) {
+                    ev.rejectDrop();
+                }
+            }
+        });
+    }
+
+    private String folderAt(Point p) {
+        Component c = SwingUtilities.getDeepestComponentAt(content, p.x, p.y);
+        FolderHeader h = findRow(c, FolderHeader.class);
+        if (h != null) return h.folder;
+        SessionRow r = findRow(c, SessionRow.class);
+        if (r != null) return r.session.folder;
+        return "";
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T extends Component> T findRow(Component c, Class<T> type) {
+        while (c != null && !type.isInstance(c)) c = c.getParent();
+        return type.isInstance(c) ? (T) c : null;
     }
 
     private static Icons.Kind iconOf(Session s) {
@@ -101,36 +251,113 @@ public class SessionSidebar extends JPanel {
         }
     }
 
-    private static class RowRenderer extends JComponent implements ListCellRenderer<Session> {
-        private Session entry;
-        private boolean selected;
+    // ---------------- 文件夹头行 ----------------
 
-        @Override public Component getListCellRendererComponent(JList<? extends Session> l, Session value,
-                                                                int index, boolean sel, boolean focus) {
-            this.entry = value;
-            this.selected = sel;
-            return this;
+    private class FolderHeader extends JComponent {
+        final String folder;
+        final String label;
+        final int count;
+        boolean collapsed;
+
+        FolderHeader(String folder, String label, int count, boolean collapsed) {
+            this.folder = folder;
+            this.label = label;
+            this.count = count;
+            this.collapsed = collapsed;
+            setPreferredSize(new Dimension(200, 38));
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+            setOpaque(false);
+            addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override public void mousePressed(MouseEvent e) {
+                    if (e.isPopupTrigger()) { showFolderMenu(e, folder); return; }
+                }
+                @Override public void mouseReleased(MouseEvent e) {
+                    if (e.isPopupTrigger()) { showFolderMenu(e, folder); return; }
+                }
+                @Override public void mouseClicked(MouseEvent e) {
+                    if (e.isPopupTrigger()) return;
+                    if (collapsed) { collapsedSet.remove(folder); }
+                    else { collapsedSet.add(folder); }
+                    refresh();
+                }
+            });
         }
-
-        @Override public Dimension getPreferredSize() { return new Dimension(180, 52); }
 
         @Override protected void paintComponent(Graphics g0) {
             Graphics2D g = Ui.quality(g0);
             int w = getWidth(), h = getHeight();
-            if (selected) Ui.fill(g, 2, 4, w - 4, h - 8, 10, Ui.ACCENT_SOFT);
-            Icons.draw(g, iconOf(entry), 14, h / 2.0 - 10, 20, selected ? Ui.ACCENT : Ui.SUB);
+            // 折叠三角
+            int cx = 16, cy = h / 2;
+            g.setColor(Ui.SUB);
+            g.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            if (collapsed) {
+                g.draw(new Line2D.Double(cx - 3, cy - 4, cx + 2, cy));
+                g.draw(new Line2D.Double(cx + 2, cy, cx - 3, cy + 4));
+            } else {
+                g.draw(new Line2D.Double(cx - 3, cy - 3, cx, cy + 2));
+                g.draw(new Line2D.Double(cx, cy + 2, cx + 3, cy - 3));
+            }
+            Icons.draw(g, Icons.Kind.FOLDER, 26, cy - 8, 16, Ui.SUB);
 
             g.setFont(Ui.sansBold(13));
             FontMetrics fm = g.getFontMetrics();
             g.setColor(Ui.TEXT);
-            String title = Ui.ellipsize(entry.title(), fm, w - 56);
-            g.drawString(title, 46, (float) (h / 2.0 - 2));
+            g.drawString(Ui.ellipsize(label, fm, w - 90), 48, cy + (fm.getAscent() - fm.getDescent()) / 2.0f);
+
+            g.setFont(Ui.sans(11));
+            g.setColor(Ui.FAINT);
+            g.drawString(String.valueOf(count), w - 24, cy + (g.getFontMetrics().getAscent() - g.getFontMetrics().getDescent()) / 2.0f);
+            g.dispose();
+        }
+    }
+
+    // ---------------- 会话行 ----------------
+
+    private class SessionRow extends JComponent {
+        final Session session;
+
+        SessionRow(Session s) {
+            this.session = s;
+            setPreferredSize(new Dimension(200, 56));
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
+            setOpaque(false);
+            addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override public void mousePressed(MouseEvent e) {
+                    if (e.isPopupTrigger()) { select(session.id); showSessionMenu(e, session); return; }
+                }
+                @Override public void mouseReleased(MouseEvent e) {
+                    if (e.isPopupTrigger()) { select(session.id); showSessionMenu(e, session); }
+                }
+                @Override public void mouseClicked(MouseEvent e) {
+                    if (e.isPopupTrigger()) return;
+                    select(session.id);
+                    if (e.getClickCount() == 2) main.connectProfile(session);
+                }
+            });
+        }
+
+        @Override protected void paintComponent(Graphics g0) {
+            Graphics2D g = Ui.quality(g0);
+            int w = getWidth(), h = getHeight();
+            boolean sel = session.id.equals(selectedId);
+            if (sel) Ui.fill(g, 2, 3, w - 4, h - 6, 10, Ui.ACCENT_SOFT);
+
+            int pad = 22;
+            Icons.draw(g, iconOf(session), pad + 2, h / 2.0 - 10, 20, sel ? Ui.ACCENT : Ui.SUB);
+
+            g.setFont(Ui.sansBold(13));
+            FontMetrics fm = g.getFontMetrics();
+            g.setColor(Ui.TEXT);
+            g.drawString(Ui.ellipsize(session.title(), fm, w - pad - 30), pad + 28, (float) (h / 2.0 - 2));
 
             g.setFont(Ui.sans(11));
             FontMetrics sm = g.getFontMetrics();
             g.setColor(Ui.FAINT);
-            String sub = Ui.ellipsize(entry.describe(), sm, w - 56);
-            g.drawString(sub, 46, (float) (h / 2.0 + 15));
+            g.drawString(Ui.ellipsize(session.describe(), sm, w - pad - 30), pad + 28, (float) (h / 2.0 + 15));
+
+            // 行间分割线：清晰区分每条会话
+            g.setColor(Ui.LINE_SOFT);
+            g.fillRect(pad, h - 1, w - pad - 10, 1);
             g.dispose();
         }
     }
