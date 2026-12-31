@@ -144,16 +144,11 @@ public final class Icons {
                 break;
             }
             case SERIAL: {
-                // 串口插头：梯形头 + 颈部 + 引线
-                Path2D head = new Path2D.Double();
-                head.moveTo(7.4, 4.8);
-                head.lineTo(16.6, 4.8);
-                head.lineTo(15.0, 11.0);
-                head.lineTo(9.0, 11.0);
-                head.closePath();
-                g.draw(head);
-                g.draw(new RoundRectangle2D.Double(10.0, 11.0, 4.0, 4.8, 1.0, 1.0));
-                g.draw(new Line2D.Double(12, 15.8, 12, 20.4));
+                // 串口插头：本体 + 两脚 + 引线
+                g.draw(new RoundRectangle2D.Double(8.5, 9.0, 7.0, 7.0, 1.6, 1.6));
+                g.draw(new Line2D.Double(10.6, 9.0, 10.6, 6.2));
+                g.draw(new Line2D.Double(13.4, 9.0, 13.4, 6.2));
+                g.draw(new Line2D.Double(12.0, 16.0, 12.0, 20.4));
                 break;
             }
             case GLOBE: {
