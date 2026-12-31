@@ -54,8 +54,6 @@ public class Main extends JFrame {
     private Chip encChip, eolChip, crcChip, byteChip;
     private JPanel hintPanel;
 
-    private long rxBytes, txBytes;
-
     /** 串口字节流解码器：多字节字符被拆包时不会解成乱码 */
     private final com.doubao.usbt.core.StreamText rxText =
             new com.doubao.usbt.core.StreamText(java.nio.charset.StandardCharsets.UTF_8);
@@ -846,7 +844,9 @@ public class Main extends JFrame {
     }
 
     private void updateByteChip() {
-        byteChip.setText("RX " + bytes(rxBytes) + "  ·  TX " + bytes(txBytes));
+        long rx = termView == null ? 0 : termView.rxBytes;
+        long tx = termView == null ? 0 : termView.txBytes;
+        byteChip.setText("RX " + bytes(rx) + "  ·  TX " + bytes(tx));
     }
 
     private static String bytes(long n) {
@@ -858,7 +858,7 @@ public class Main extends JFrame {
     // ================= 收发 =================
 
     void onRx(byte[] data) {
-        rxBytes += data.length;
+        if (termView != null) termView.rxBytes += data.length;
         String text;
         if (hexView()) {
             text = Hex.toHex(data) + "\n";
@@ -882,7 +882,7 @@ public class Main extends JFrame {
             return;
         }
         link.send(data);
-        txBytes += data.length;
+        if (termView != null) termView.txBytes += data.length;
         SwingUtilities.invokeLater(this::updateByteChip);
     }
 
@@ -2001,7 +2001,8 @@ public class Main extends JFrame {
         boolean wasTail = followTail;
         String keep = term == null ? "" : term.getText();
         int caret = term == null ? 0 : term.getCaretPosition();
-        long rx = rxBytes, tx = txBytes;
+        long rx = termView == null ? 0 : termView.rxBytes;
+        long tx = termView == null ? 0 : termView.txBytes;
         boolean conn = connected();
         String dev = deviceLabel == null ? null : deviceLabel.getText();
 
@@ -2016,8 +2017,7 @@ public class Main extends JFrame {
             scrollToTail();
             SwingUtilities.invokeLater(this::scrollToTail);
         }
-        rxBytes = rx;
-        txBytes = tx;
+        if (termView != null) { termView.rxBytes = rx; termView.txBytes = tx; }
         refreshMeta();
         if (conn) {
             setStatus("已连接", Ui.OK, true);
@@ -2145,8 +2145,7 @@ public class Main extends JFrame {
                 "\r\n" +
                 "<HUAWEI>";
         appendText(s);
-        rxBytes = 6142;
-        txBytes = 73;
+        if (termView != null) { termView.rxBytes = 6142; termView.txBytes = 73; }
         refreshMeta();
         updateHint();
     }

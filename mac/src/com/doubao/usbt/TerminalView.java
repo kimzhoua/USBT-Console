@@ -21,6 +21,10 @@ public final class TerminalView extends JPanel {
     /** 只有我们主动摆光标时才允许 caret 顺手滚动（对应 Main 里的同名标记）。 */
     public boolean allowCaretScroll;
 
+    /** 该会话累计收发字节数（按会话独立）。 */
+    public long rxBytes;
+    public long txBytes;
+
     public TerminalView(int fontSize) {
         super(new BorderLayout());
         setOpaque(false);
