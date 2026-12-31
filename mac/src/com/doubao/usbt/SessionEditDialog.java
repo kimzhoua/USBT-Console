@@ -21,7 +21,7 @@ public class SessionEditDialog extends Sheet {
     private final JPanel serialRows;
     private final JPanel netRows;
 
-    private final Field portField;
+    private final Drop<String> portDrop;
     private final Drop<String> baudDrop;
     private final Field hostField;
     private final Field netPortField;
@@ -60,8 +60,14 @@ public class SessionEditDialog extends Sheet {
         serialRows = new JPanel();
         serialRows.setOpaque(false);
         serialRows.setLayout(new BoxLayout(serialRows, BoxLayout.Y_AXIS));
-        serialRows.add(full(row("端口", portField = new Field("例如 /dev/cu.debug-console", Ui.mono(13), 36))));
-        portField.setText(s.port);
+        java.util.List<String> ports = new java.util.ArrayList<>(java.util.Arrays.asList(SerialLink.listPorts()));
+        if (!s.port.isEmpty() && !ports.contains(s.port)) ports.add(0, s.port);
+        portDrop = new Drop<>("选择串口");
+        portDrop.setItems(ports);
+        portDrop.height(36);
+        portDrop.width(460);
+        portDrop.setSelected(s.port);
+        serialRows.add(full(row("端口", portDrop)));
         serialRows.add(Box.createVerticalStrut(10));
         JPanel baudRow = new JPanel(new BorderLayout(10, 0));
         baudRow.setOpaque(false);
@@ -161,9 +167,10 @@ public class SessionEditDialog extends Sheet {
         String t = typeDrop.getSelected();
         if ("串口".equals(t)) {
             result.type = Session.SERIAL;
-            result.port = portField.getText().trim();
+            String p = portDrop.getSelected();
+            result.port = p == null ? "" : p.trim();
             result.baud = baudDrop.getSelected() == null ? "115200" : baudDrop.getSelected();
-            if (result.port.isEmpty()) { Toast.show(this, "先填串口端口"); return; }
+            if (result.port.isEmpty()) { Toast.show(this, "先选择串口端口"); return; }
         } else if ("SSH".equals(t)) {
             result.type = Session.SSH;
             result.host = hostField.getText().trim();
