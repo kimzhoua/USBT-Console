@@ -20,6 +20,7 @@ import java.util.Locale;
 public class FilePickerDialog extends Sheet {
 
     private final boolean save;
+    private final boolean dirMode;
     private File currentDir;
     private File result;
 
@@ -28,9 +29,12 @@ public class FilePickerDialog extends Sheet {
     private final Field nameField;
     private final JLabel pathLabel;
 
-    private FilePickerDialog(Window owner, boolean save, String defaultName, String startDirName) {
-        super(owner, save ? "保存" : "打开", save ? "选择保存位置和文件名" : "选择要打开的文件", 640, 520, true);
+    private FilePickerDialog(Window owner, boolean save, boolean dirMode, String defaultName, String startDirName) {
+        super(owner, save ? "保存" : (dirMode ? "选择文件夹" : "打开"),
+                save ? "选择保存位置和文件名" : (dirMode ? "选择一个文件夹作为共享目录" : "选择要打开的文件"),
+                640, 520, true);
         this.save = save;
+        this.dirMode = dirMode;
         this.currentDir = startDir(startDirName);
 
         list = new JList<>(model);
@@ -42,7 +46,10 @@ public class FilePickerDialog extends Sheet {
                 File sel = list.getSelectedValue();
                 if (sel == null) return;
                 if (sel.isDirectory()) {
-                    if (e.getClickCount() == 2) navigate(sel);
+                    if (e.getClickCount() == 2) {
+                        if (dirMode) openPick();
+                        else navigate(sel);
+                    }
                 } else {
                     nameField.setText(sel.getName());
                     if (e.getClickCount() == 2) {
@@ -99,7 +106,8 @@ public class FilePickerDialog extends Sheet {
         JPanel f = footer();
         Btn cancel = new Btn("取消", Btn.Variant.GHOST).height(34).padX(18);
         cancel.addActionListener(e -> dispose());
-        Btn ok = new Btn(save ? "保存" : "打开", Btn.Variant.PRIMARY).height(34).padX(20).bold();
+        String okLabel = save ? "保存" : (dirMode ? "选择文件夹" : "打开");
+        Btn ok = new Btn(okLabel, Btn.Variant.PRIMARY).height(34).padX(20).bold();
         ok.addActionListener(e -> {
             if (save) confirm();
             else openPick();
@@ -113,14 +121,21 @@ public class FilePickerDialog extends Sheet {
 
     /** 保存文件到当前目录 + 文件名。 */
     public static File save(Window owner, String defaultName) {
-        FilePickerDialog d = new FilePickerDialog(owner, true, defaultName, "Downloads");
+        FilePickerDialog d = new FilePickerDialog(owner, true, false, defaultName, "Downloads");
         d.setVisible(true);
         return d.result;
     }
 
     /** 打开一个文件。 */
     public static File open(Window owner) {
-        FilePickerDialog d = new FilePickerDialog(owner, false, "", "Downloads");
+        FilePickerDialog d = new FilePickerDialog(owner, false, false, "", "Downloads");
+        d.setVisible(true);
+        return d.result;
+    }
+
+    /** 选择一个文件夹。 */
+    public static File openDir(Window owner) {
+        FilePickerDialog d = new FilePickerDialog(owner, false, true, "", "Downloads");
         d.setVisible(true);
         return d.result;
     }
@@ -146,7 +161,7 @@ public class FilePickerDialog extends Sheet {
         dirs.sort((a, b) -> a.getName().toLowerCase(Locale.ROOT).compareTo(b.getName().toLowerCase(Locale.ROOT)));
         files.sort((a, b) -> a.getName().toLowerCase(Locale.ROOT).compareTo(b.getName().toLowerCase(Locale.ROOT)));
         for (File f : dirs) model.addElement(f);
-        for (File f : files) model.addElement(f);
+        if (!dirMode) for (File f : files) model.addElement(f);
         pathLabel.setText(currentDir == null ? "" : currentDir.getAbsolutePath());
     }
 
@@ -174,6 +189,15 @@ public class FilePickerDialog extends Sheet {
 
     private void openPick() {
         File sel = list.getSelectedValue();
+        if (dirMode) {
+            if (sel == null || !sel.isDirectory()) {
+                Toast.show(this, "先选择一个文件夹");
+                return;
+            }
+            result = sel;
+            dispose();
+            return;
+        }
         if (sel == null || sel.isDirectory()) {
             Toast.show(this, "先选择一个文件");
             return;

@@ -8,17 +8,17 @@ JDK=/home/user/toolchain/jdk-17.0.10+7
 export PATH="$JDK/bin:$PATH"
 
 APP="USBT Console.app"
-VERSION="2.6.5"
+VERSION="2.7.0"
 JRE_DIR=$(ls -d build/jre/jdk-*-jre 2>/dev/null | head -1)
 
 echo "[1/5] 编译 Java 源码"
 rm -rf build/classes build/staging
 mkdir -p build/classes build/staging
-javac -encoding UTF-8 -cp "lib/jSerialComm.jar:lib/simplejavable-1.4.0.jar" -d build/classes $(find src -name "*.java")
+javac -encoding UTF-8 -cp "lib/jSerialComm.jar:lib/simplejavable-1.4.0.jar:lib/jsch-0.1.55.jar" -d build/classes $(find src -name "*.java")
 
 echo "[2/5] 合并依赖打 fat jar"
 cp -r build/classes/* build/staging/
-( cd build/staging && jar xf ../../lib/jSerialComm.jar && jar xf ../../lib/simplejavable-1.4.0.jar )
+( cd build/staging && jar xf ../../lib/jSerialComm.jar && jar xf ../../lib/simplejavable-1.4.0.jar && jar xf ../../lib/jsch-0.1.55.jar )
 rm -f build/USBT-Console.jar
 ( cd build/staging && jar cfe ../USBT-Console.jar com.doubao.usbt.Main . )
 

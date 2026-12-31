@@ -9,7 +9,7 @@ public final class Icons {
     public enum Kind {
         REFRESH, BT, BOLT, USER, DOC, SLIDERS, CHEVRON, SEND, TERM,
         PLUS, TRASH, PLAY, STOP, SEARCH, INFO, CHECK, X, COPY, POWER, DOT, SUN, EYE, EYE_OFF, HIST,
-        PASTE, SELECT, CLEAR, FOLDER, CHEVRON_UP
+        PASTE, SELECT, CLEAR, FOLDER, CHEVRON_UP, SERVER
     }
 
     private Icons() {}
@@ -236,6 +236,13 @@ public final class Icons {
                 tab.lineTo(10.2, 10.6);
                 tab.lineTo(20.8, 10.6);
                 g.draw(tab);
+                break;
+            }
+            case SERVER: {
+                g.draw(new RoundRectangle2D.Double(4, 3.6, 16, 5.6, 1.6, 1.6));
+                g.draw(new RoundRectangle2D.Double(4, 10.8, 16, 5.6, 1.6, 1.6));
+                g.fill(new Ellipse2D.Double(6.4, 5.6, 1.8, 1.8));
+                g.fill(new Ellipse2D.Double(6.4, 12.8, 1.8, 1.8));
                 break;
             }
             case POWER: {

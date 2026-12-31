@@ -26,6 +26,8 @@ public class Main extends JFrame {
     final QuickCommands qc = new QuickCommands();
     final Accounts accounts = new Accounts();
     final Logs logs = new Logs();
+    final ServerManager servers = new ServerManager();
+    final SessionStore sessions = new SessionStore();
 
     private volatile Link link;
     private boolean ctrlHeld;
@@ -43,6 +45,7 @@ public class Main extends JFrame {
 
     private JTextArea term;
     private boolean globalKeys;
+    private SessionSidebar sidebar;
     private Chip encChip, eolChip, crcChip, byteChip;
     private JPanel hintPanel;
 
@@ -81,6 +84,7 @@ public class Main extends JFrame {
         setJMenuBar(buildMenuBar());
 
         logs.adoptOrphans();
+        if (Boolean.getBoolean("usbt.demo")) seedDemoSessions();
         refreshPorts();
         startPortWatch();
         // 关窗口直接退出时，先把 BLE 连接真正交还系统，否则 macOS 可能留着挂起连接
@@ -89,6 +93,7 @@ public class Main extends JFrame {
                 Link l = link;
                 if (l instanceof BleLink) ((BleLink) l).closeBlocking(900);
                 else if (l != null) l.close();
+                servers.shutdown();
             } catch (Throwable ignored) {
             }
         }, "usbt-shutdown"));
@@ -117,6 +122,13 @@ public class Main extends JFrame {
                     case "account": openAccounts(); break;
                     case "logs": openLogs(); break;
                     case "ble": openBle(); break;
+                    case "net": openNet(); break;
+                    case "servers": openServers(); break;
+                    case "edit": {
+                        Session es = sessions.list().isEmpty() ? new Session(Session.SERIAL) : sessions.list().get(0);
+                        editSession(es);
+                        break;
+                    }
                     default: break;
                 }
             });
@@ -149,6 +161,8 @@ public class Main extends JFrame {
         JPanel center = new JPanel(new BorderLayout());
         center.setOpaque(false);
         center.setBorder(new EmptyBorder(12, 16, 0, 16));
+        sidebar = new SessionSidebar(this, sessions);
+        center.add(sidebar, BorderLayout.WEST);
         center.add(buildTerminalCard(), BorderLayout.CENTER);
         root.add(center, BorderLayout.CENTER);
 
@@ -177,6 +191,8 @@ public class Main extends JFrame {
         pill = new Pill("未连接");
         right.add(pill);
         right.add(vspace(6));
+        right.add(toolButton("网络", Icons.Kind.TERM, this::openNet));
+        right.add(toolButton("服务器", Icons.Kind.SERVER, this::openServers));
         right.add(toolButton("快捷命令", Icons.Kind.BOLT, this::openQuick));
         right.add(toolButton("账号", Icons.Kind.USER, this::openAccounts));
         right.add(toolButton("日志", Icons.Kind.DOC, this::openLogs));
@@ -619,6 +635,115 @@ public class Main extends JFrame {
                 Main.this.onLinkState(state, detail);
             }
         };
+    }
+
+    /** 后台起一条 SSH / Telnet 链路，连上后挂到当前终端。 */
+    private void connectNet(Session s) {
+        new Thread(() -> {
+            try {
+                final Link link;
+                final String name;
+                if (Session.SSH.equals(s.type)) {
+                    int p = parseInt(s.netPort, 22);
+                    SshLink l = new SshLink(s.host, p, s.user, s.pass, s.keyPath, s.keyPass, linkListener());
+                    l.connect(8000);
+                    link = l;
+                    name = l.describe();
+                } else {
+                    int p = parseInt(s.netPort, 23);
+                    TelnetLink l = new TelnetLink(s.host, p, linkListener());
+                    l.connect();
+                    link = l;
+                    name = l.describe();
+                }
+                SwingUtilities.invokeLater(() -> attachPending(link, name));
+            } catch (Throwable t) {
+                logCrash("网络连接 " + s.describe(), t);
+                SwingUtilities.invokeLater(() ->
+                        ConfirmDialog.alert(Main.this, "连接失败", String.valueOf(t.getMessage())));
+            }
+        }, "net-connect").start();
+    }
+
+    private static int parseInt(String v, int def) {
+        try { return Integer.parseInt(v.trim()); } catch (Throwable t) { return def; }
+    }
+
+    private void openNet() {
+        new NetConnectDialog(this, this::connectNet).setVisible(true);
+    }
+
+    private void openServers() {
+        new ServerDialog(this, servers).setVisible(true);
+    }
+
+    // ================= 会话档案（左侧列表） =================
+
+    /** 双击 / 右键「连接」：按档案类型起对应链路。 */
+    public void connectProfile(Session s) {
+        if (s == null) return;
+        if (Session.SERIAL.equals(s.type)) {
+            if (portDrop != null) {
+                portDrop.setSelected(s.port);
+                Prefs.set("usbPort", s.port);
+            }
+            if (baudDrop != null) {
+                baudDrop.setSelected(s.baud);
+                Prefs.set("usbBaud", s.baud);
+            }
+            onConnectToggle();
+        } else if (Session.BLE.equals(s.type)) {
+            openBle();
+        } else {
+            connectNet(s);
+        }
+    }
+
+    /** 右键「属性」：编辑档案，保存后写回列表。 */
+    public void editSession(Session s) {
+        Session edited = SessionEditDialog.show(this, s);
+        if (edited != null) {
+            sessions.upsert(edited);
+            if (sidebar != null) sidebar.refresh();
+        }
+    }
+
+    public void deleteSession(Session s) {
+        boolean ok = ConfirmDialog.confirm(this, "删除会话", "删除「" + s.title() + "」？", "删除", true);
+        if (ok) {
+            sessions.delete(s.id);
+            if (sidebar != null) sidebar.refresh();
+        }
+    }
+
+    /** 侧栏「+」：选择要新建的连接类型。 */
+    public void openNewSessionMenu(Btn anchor) {
+        StyledMenu m = new StyledMenu();
+        m.add(new StyledMenu.Item("串口", Icons.Kind.REFRESH, "", this::newSerialProfile));
+        m.add(new StyledMenu.Item("SSH / Telnet", Icons.Kind.TERM, "", this::openNet));
+        m.add(new StyledMenu.Item("BLE 设备", Icons.Kind.BT, "", this::openBle));
+        m.build().show(anchor, 0, anchor.getHeight() + 4);
+    }
+
+    private void newSerialProfile() {
+        Session s = SessionEditDialog.show(this, new Session(Session.SERIAL));
+        if (s != null) {
+            sessions.upsert(s);
+            if (sidebar != null) sidebar.refresh();
+        }
+    }
+
+    /** 演示模式：塞几条样例会话，方便截图核对侧栏观感。 */
+    private void seedDemoSessions() {
+        if (!sessions.list().isEmpty()) return;
+        Session a = new Session(Session.SERIAL);
+        a.name = "核心交换机"; a.port = "/dev/cu.debug-console"; a.baud = "115200";
+        Session b = new Session(Session.SSH);
+        b.name = "防火墙"; b.host = "192.168.1.1"; b.netPort = "22"; b.user = "admin";
+        Session c = new Session(Session.TELNET);
+        c.host = "192.168.1.2"; c.netPort = "23";
+        sessions.upsert(a); sessions.upsert(b); sessions.upsert(c);
+        if (sidebar != null) sidebar.refresh();
     }
 
     /** 接入一条链路（串口 / BLE 通用），替换现有链路并开始自动记录。 */
@@ -1958,6 +2083,9 @@ public class Main extends JFrame {
         bar.add(app);
 
         JMenu win = new JMenu("窗口");
+        win.add(menuItem("网络连接（SSH / Telnet）", "meta N", this::openNet));
+        win.add(menuItem("文件服务器（FTP / TFTP）", "meta R", this::openServers));
+        win.addSeparator();
         win.add(menuItem("快捷命令", "meta 1", this::openQuick));
         win.add(menuItem("账号", "meta 2", this::openAccounts));
         win.add(menuItem("日志", "meta 3", this::openLogs));
