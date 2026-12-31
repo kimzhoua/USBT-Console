@@ -85,9 +85,12 @@ public class Main extends JFrame {
         // 关窗口直接退出时，先把 BLE 连接真正交还系统，否则 macOS 可能留着挂起连接
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             try {
-                Link l = link;
-                if (l instanceof BleLink) ((BleLink) l).closeBlocking(900);
-                else if (l != null) l.close();
+                for (LiveSession x : live) {
+                    Link l = x.link;
+                    if (l instanceof BleLink) ((BleLink) l).closeBlocking(900);
+                    else if (l != null) l.close();
+                }
+                if (link != null && !(link instanceof BleLink)) link.close();
                 servers.shutdown();
             } catch (Throwable ignored) {
             }
@@ -768,14 +771,9 @@ public class Main extends JFrame {
         if (term != null) term.requestFocusInWindow();
     }
 
-    /** 若新会话与旧活动会话身份不同，先把旧活动会话断开；身份相同则复用。 */
+    /** 新会话接入前，先把旧活动会话断开（避免残留空链路标签）。 */
     private void detachActiveIfReplaced(LiveSession ls) {
-        if (active == null) return;
-        if (active.isConnected() && sameIdentity(active.profile, ls.profile)) {
-            active.link = null;
-            return;
-        }
-        detachSession(active);
+        if (active != null) detachSession(active);
     }
 
     /** 在线表里按身份找已有会话；找不到返回 null。 */
@@ -961,7 +959,10 @@ public class Main extends JFrame {
 
     /** 应用设置后刷新状态条与字号。 */
     public void applySettings() {
-        if (termView != null) termView.rxText.reset(charset());
+        for (LiveSession x : live) {
+            if (x.view != null) x.view.rxText.reset(charset());
+        }
+        if (homeView != null) homeView.rxText.reset(charset());
         term.setForeground(Ui.TERM_FG);
         if (connBar != null) {
             connBar.setVisible(showConnBar());
