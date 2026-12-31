@@ -364,6 +364,17 @@ public class Main extends JFrame {
         active = ls;
         link = ls == null ? null : ls.link;
         bindView(v);
+        if (active != null) {
+            boolean ok = active.isConnected();
+            setStatus(ok ? "已连接" : "连接中…", ok ? Ui.OK : Ui.WARN, ok);
+            deviceLabel.setText(active.displayName == null || active.displayName.isEmpty()
+                    ? (ok ? "已连接" : "连接中…") : active.displayName);
+            deviceLabel.setForeground(Ui.TEXT);
+            connectBtn.setText("断开");
+            connectBtn.setVariant(Btn.Variant.SOFT);
+        } else {
+            resetHeader();
+        }
         refreshMeta();
         updateHint();
     }
