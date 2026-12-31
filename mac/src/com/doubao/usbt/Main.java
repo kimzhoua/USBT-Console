@@ -708,23 +708,32 @@ public class Main extends JFrame {
     }
 
     private void attachLink(Link l, String name, boolean pending) {
-        attachLink(l, name, null, pending);
+        LiveSession ls = new LiveSession(new Session(guessType(l)));
+        attachLink(ls, l, name, pending);
     }
 
     private void attachLink(Link l, String name, Session profile, boolean pending) {
-        detachLink();
-        if (termView != null) {
-            termView.rxText.reset(charset());
-            termView.pendingOut.setLength(0);
-            termView.lineStart = true;
-        }
         LiveSession ls = new LiveSession(profile == null ? new Session(guessType(l)) : profile.copy());
+        attachLink(ls, l, name, pending);
+    }
+
+    /** 把一条在线会话挂到标签页：建独立终端视图、加标签、切到它。 */
+    private void attachLink(LiveSession ls, Link l, String name, boolean pending) {
+        detachActiveIfReplaced(ls);
         ls.link = l;
         ls.displayName = name == null ? "" : name;
         ls.connecting = pending;
+        ls.view = new TerminalView(fontSize());
+        installTermInput(ls.view);
+        ls.view.rxText.reset(charset());
+        ls.view.pendingOut.setLength(0);
+        ls.view.lineStart = true;
         live.add(ls);
+        addSessionTab(ls);
+
         active = ls;
         link = l;
+        bindView(ls.view);
         String detail = ls.displayName;
         if (pending) {
             setStatus("连接中…", Ui.WARN, true);
@@ -737,8 +746,43 @@ public class Main extends JFrame {
         connectBtn.setVariant(Btn.Variant.SOFT);
         if (autoLog()) logs.startAuto(detail);
         updateHint();
-        // 连上后把焦点交回终端，直接可以敲命令
         if (term != null) term.requestFocusInWindow();
+    }
+
+    /** 若新会话与旧活动会话身份不同，先把旧活动会话断开；身份相同则复用。 */
+    private void detachActiveIfReplaced(LiveSession ls) {
+        if (active == null) return;
+        if (active.isConnected() && sameIdentity(active.profile, ls.profile)) {
+            active.link = null;
+            return;
+        }
+        detachSession(active);
+    }
+
+    private static boolean sameIdentity(Session a, Session b) {
+        if (a == null || b == null) return false;
+        if (!a.type.equals(b.type)) return false;
+        switch (a.type) {
+            case Session.SERIAL: return eq(a.port, b.port);
+            case Session.BLE:    return eq(a.port, b.port);
+            case Session.SSH:
+            case Session.TELNET: return eq(a.host, b.host) && eq(a.netPort, b.netPort);
+            default: return false;
+        }
+    }
+
+    private static boolean eq(String a, String b) {
+        return a == null ? b == null : a.equals(b);
+    }
+
+    private void addSessionTab(LiveSession ls) {
+        String title = ls.displayName == null || ls.displayName.isEmpty() ? ls.profile.title() : ls.displayName;
+        tabs.addTab(title, ls.view);
+        tabs.setSelectedComponent(ls.view);
+    }
+
+    private void removeSessionTab(LiveSession ls) {
+        if (ls.view != null) tabs.remove(ls.view);
     }
 
     private static String guessType(Link l) {
@@ -749,16 +793,48 @@ public class Main extends JFrame {
     }
 
     public void detachLink() {
-        boolean ble = false;
-        if (active != null) {
-            live.remove(active);
+        if (active != null) detachSession(active);
+        else resetHeader();
+    }
+
+    /** 断开指定在线会话：关链路、摘标签、从在线表移除；若它是活动会话则切到下一个或占位页。 */
+    private void detachSession(LiveSession ls) {
+        if (ls == null) return;
+        boolean ble = ls.link instanceof BleLink;
+        live.remove(ls);
+        if (ls.link != null) {
+            ls.link.close();
+            ls.link = null;
+        }
+        removeSessionTab(ls);
+        boolean wasActive = ls == active;
+        if (wasActive) {
             active = null;
-        }
-        if (link != null) {
-            ble = link instanceof BleLink;
-            link.close();
             link = null;
+            LiveSession next = live.isEmpty() ? null : live.get(live.size() - 1);
+            if (next != null) tabs.setSelectedComponent(next.view);
+            else if (tabs.getTabCount() > 0) tabs.setSelectedIndex(0);
+            onTabSelected();
         }
+        logs.stopAuto();
+        stopRecording(true);
+        if (active == null) {
+            resetHeader(ble);
+        } else {
+            setStatus(active.isConnected() ? "已连接" : "连接中…",
+                    active.isConnected() ? Ui.OK : Ui.WARN, active.isConnected());
+            deviceLabel.setText(active.displayName.isEmpty() ? "连接中…" : active.displayName);
+            connectBtn.setText("断开");
+            connectBtn.setVariant(Btn.Variant.SOFT);
+            updateHint();
+        }
+    }
+
+    private void resetHeader() {
+        resetHeader(false);
+    }
+
+    private void resetHeader(boolean ble) {
         logs.stopAuto();
         stopRecording(true);
         setStatus(ble ? "断开中…" : "未连接", ble ? Ui.WARN : Ui.FAINT, false);
