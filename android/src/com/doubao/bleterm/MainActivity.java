@@ -768,7 +768,7 @@ public class MainActivity extends Activity {
         head.addView(tag);
         box.addView(head);
 
-        TextView sub = label("没带设备也能练手：内置华为 VRP 和华三 Comware 的 Console 输出，"
+        TextView sub = label("内置华为 VRP 和华三 Comware 的 Console 输出，"
                 + "用来验回显、退格、翻页和编码。", 11, p.hint, false);
         sub.setLineSpacing(dp(2), 1f);
         sub.setPadding(0, dp(5), 0, 0);
