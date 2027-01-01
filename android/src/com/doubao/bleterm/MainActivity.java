@@ -353,6 +353,11 @@ public class MainActivity extends Activity {
 
         root.addView(card);
 
+        LinearLayout.LayoutParams dbgLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dbgLp.topMargin = dp(12);
+        root.addView(buildDebugCard(), dbgLp);
+
         // ---- 设备列表 ----
         adapter = new DeviceAdapter();
         listView = new ListView(this);
@@ -737,6 +742,85 @@ public class MainActivity extends Activity {
 
     private String baudText(int b) {
         return b >= 1000000 ? (b / 1000000f) + "M" : (b / 1000) + "k";
+    }
+
+    /** 调试模式卡：不接硬件，直接进内置的华为 / 华三虚拟设备 */
+    private LinearLayout buildDebugCard() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(Ui.box(this, p.card, 20, p.line));
+        if (Build.VERSION.SDK_INT >= 21) box.setElevation(dp(2));
+        box.setPadding(dp(16), dp(13), dp(16), dp(12));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        IconView ic = new IconView(this, "terminal", p.accent);
+        LinearLayout.LayoutParams iclp = new LinearLayout.LayoutParams(dp(15), dp(15));
+        iclp.rightMargin = dp(8);
+        head.addView(ic, iclp);
+        head.addView(label("调试模式", 13, p.text, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView tag = label("无需硬件", 10, p.accent, true);
+        tag.setBackground(Ui.box(this, softColor(p.accent), 9));
+        tag.setPadding(dp(8), dp(3), dp(8), dp(3));
+        head.addView(tag);
+        box.addView(head);
+
+        TextView sub = label("没带设备也能练手：内置华为 VRP 和华三 Comware 的 Console 输出，"
+                + "用来验回显、退格、翻页和编码。", 11, p.hint, false);
+        sub.setLineSpacing(dp(2), 1f);
+        sub.setPadding(0, dp(5), 0, 0);
+        box.addView(sub);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(11), 0, 0);
+        row.addView(simBtn("华为 S5720", "huawei", "S5720-28X-SI",
+                new LinearLayout.LayoutParams(0, dp(38), 1f), 0));
+        row.addView(simBtn("华三 S5130", "h3c", "S5130S-28P-EI",
+                new LinearLayout.LayoutParams(0, dp(38), 1f), dp(8)));
+        box.addView(row);
+
+        TextView keys = label("display version · display interface brief · system-view · save", 10, p.hint, false);
+        keys.setPadding(0, dp(9), 0, 0);
+        keys.setSingleLine(true);
+        keys.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        box.addView(keys);
+        return box;
+    }
+
+    private TextView simBtn(String text, final String vendor, final String model,
+                            LinearLayout.LayoutParams lp, int leftMargin) {
+        TextView b = new TextView(this);
+        b.setText(text);
+        b.setTextSize(12);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTextColor(p.accent);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(Ui.tap(this, p, p.field, 12, p.line));
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openSim(vendor, model);
+            }
+        });
+        lp.leftMargin = leftMargin;
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    /** 进终端，链路换成内置虚拟设备（extras 里的 sim=1 会被 TerminalActivity 认出来） */
+    private void openSim(String vendor, String model) {
+        Intent i = new Intent(this, TerminalActivity.class);
+        i.putExtra("sim", 1);
+        i.putExtra("simVendor", vendor);
+        i.putExtra("simModel", model);
+        i.putExtra("addr", "sim://" + vendor);
+        i.putExtra("name", ("h3c".equalsIgnoreCase(vendor) ? "华三 " : "华为 ") + model);
+        startActivity(i);
+        overridePendingTransition(R.anim.push_in, R.anim.push_out);
     }
 
     private void openUsb(String key, String name) {

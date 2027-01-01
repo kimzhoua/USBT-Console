@@ -75,6 +75,7 @@ import com.doubao.bleterm.core.Palette;
 import com.doubao.bleterm.core.SwitchView;
 import com.doubao.bleterm.core.Ui;
 import com.doubao.bleterm.net.TcpLink;
+import com.doubao.bleterm.sim.SimLink;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -96,6 +97,10 @@ public class TerminalActivity extends Activity {
     private UsbSerialLink usb;
     private boolean usbMode;
     private int usbVid, usbPid, usbDevId, usbBaud = 115200;
+    /** 调试模式：不接硬件，跟内置的华为/华三模拟设备对话 */
+    private SimLink sim;
+    private boolean simMode;
+    private String simVendor, simModel;
     private UsbManager usbMgr;
     private TcpLink bridge;
     private String addr;
@@ -173,6 +178,14 @@ public class TerminalActivity extends Activity {
             usbMgr = (UsbManager) getSystemService(Context.USB_SERVICE);
             if (name != null) name = name + " · " + usbBaud;
         }
+        simMode = getIntent().getIntExtra("sim", 0) == 1;
+        if (simMode) {
+            simVendor = getIntent().getStringExtra("simVendor");
+            simModel = getIntent().getStringExtra("simModel");
+            String t = "h3c".equalsIgnoreCase(simVendor) ? "华三 " : "华为 ";
+            name = t + (simModel == null ? "虚拟交换机" : simModel) + " · 虚拟设备";
+            if (addr == null) addr = "sim://" + (simVendor == null ? "huawei" : simVendor);
+        }
         getWindow().setStatusBarColor(p.bg);
         getWindow().setNavigationBarColor(p.bg);
         int flags = getWindow().getDecorView().getSystemUiVisibility();
@@ -183,6 +196,7 @@ public class TerminalActivity extends Activity {
         fontSize = getSharedPreferences("bleterm", MODE_PRIVATE).getInt("font", 13);
         term = getSharedPreferences("bleterm", MODE_PRIVATE).getInt("term", 1);
         localEcho = getSharedPreferences("bleterm", MODE_PRIVATE).getBoolean("own", true);
+        if (simMode) localEcho = false;   // 虚拟设备和真机一样自己回显，本行不再重打一遍
         encoding = getSharedPreferences("bleterm", MODE_PRIVATE).getInt("enc", 0);
 
         setContentView(build());
@@ -4254,6 +4268,10 @@ public class TerminalActivity extends Activity {
     }
 
     private void connect() {
+        if (simMode) {
+            connectSim();
+            return;
+        }
         if (usbMode) {
             connectUsb();
             return;
@@ -4298,8 +4316,16 @@ public class TerminalActivity extends Activity {
         usb.connect();
     }
 
-    /** 当前正在用的链路（BLE 或 USB） */
+    /** 建立/重建虚拟设备链路（调试模式） */
+    private void connectSim() {
+        if (sim != null) sim.close();
+        sim = new SimLink(simVendor, simModel, bleListener);
+        sim.connect();
+    }
+
+    /** 当前正在用的链路（虚拟设备 / BLE / USB） */
     private Link curLink() {
+        if (simMode) return sim;
         return usbMode ? usb : ble;
     }
 
@@ -5120,6 +5146,20 @@ public class TerminalActivity extends Activity {
                 }
             });
         }
+        if (simMode) {
+            sheetRow(g, "chip", "虚拟设备", new Str() {
+                @Override
+                public String get() {
+                    return ("h3c".equalsIgnoreCase(simVendor) ? "华三 " : "华为 ")
+                            + (simModel == null ? "Comware" : simModel);
+                }
+            }, false, new Runnable() {
+                @Override
+                public void run() {
+                    toast("调试模式：输出由 App 内置引擎生成，不发往任何硬件");
+                }
+            });
+        }
         sheetSwitch(g, "enter", "接管本行", localEcho, false, new SwitchView.OnChange() {
             @Override
             public void onChange(boolean on) {
@@ -5276,7 +5316,7 @@ public class TerminalActivity extends Activity {
                 toggleBridge();
             }
         });
-        if (!usbMode) {
+        if (!usbMode && !simMode) {
             sheetRow(g, "swap", "收发通道", null, true, new Runnable() {
                 @Override
                 public void run() {
@@ -5288,7 +5328,9 @@ public class TerminalActivity extends Activity {
             @Override
             public void run() {
                 setStatus("正在重连…", p.warn);
-                if (usbMode) {
+                if (simMode) {
+                    connectSim();
+                } else if (usbMode) {
                     connectUsb();
                 } else if (ble != null) {
                     ble.connect();
