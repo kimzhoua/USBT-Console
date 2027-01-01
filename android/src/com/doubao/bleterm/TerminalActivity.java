@@ -196,7 +196,6 @@ public class TerminalActivity extends Activity {
         fontSize = getSharedPreferences("bleterm", MODE_PRIVATE).getInt("font", 13);
         term = getSharedPreferences("bleterm", MODE_PRIVATE).getInt("term", 1);
         localEcho = getSharedPreferences("bleterm", MODE_PRIVATE).getBoolean("own", true);
-        if (simMode) localEcho = false;   // 虚拟设备和真机一样自己回显，本行不再重打一遍
         encoding = getSharedPreferences("bleterm", MODE_PRIVATE).getInt("enc", 0);
 
         setContentView(build());

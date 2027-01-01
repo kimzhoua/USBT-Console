@@ -23,6 +23,13 @@ public final class SimLink implements Link {
     private final List<byte[]> queue = new ArrayList<byte[]>();
     private boolean draining;
 
+    private final DeviceSim.Sink sink = new DeviceSim.Sink() {
+        @Override
+        public void write(byte[] data) {
+            enqueue(data);
+        }
+    };
+
     public SimLink(String vendor, String model, Link.Listener l) {
         this.dev = new DeviceSim(vendor, model);
         this.listener = l;
@@ -42,23 +49,12 @@ public final class SimLink implements Link {
         return connected;
     }
 
+    /** 一上来就能发：先把出口接好，启动 banner 直接排队吐出去，别留「刚进来按键没反应」的空窗 */
     public void connect() {
         closed = false;
-        if (listener != null) listener.onState("connecting", "正在等虚拟设备上电…");
-        ui.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                if (closed) return;
-                connected = true;
-                if (listener != null) listener.onState("connected", "虚拟设备已就绪");
-                dev.attach(new DeviceSim.Sink() {
-                    @Override
-                    public void write(byte[] data) {
-                        enqueue(data);
-                    }
-                });
-            }
-        }, 260);
+        connected = true;
+        dev.attach(sink);
+        if (listener != null) listener.onState("connected", "虚拟设备已就绪");
     }
 
     /** 切碎后按 8~22ms 一片地吐，模拟串口那点延迟 */
@@ -80,26 +76,29 @@ public final class SimLink implements Link {
     private void drain() {
         if (draining) return;
         draining = true;
-        ui.post(new Runnable() {
-            @Override
-            public void run() {
-                byte[] part = null;
-                synchronized (queue) {
-                    if (!queue.isEmpty()) part = queue.remove(0);
-                }
-                if (part == null) {
-                    draining = false;
-                    return;
-                }
-                if (connected && listener != null) listener.onData(part);
-                boolean more;
-                synchronized (queue) {
-                    more = !queue.isEmpty();
-                }
-                if (more) ui.postDelayed(this, 8);
-            }
-        });
+        ui.post(step);
     }
+
+    /** 一片一片吐；吐完这一批一定要把 draining 放开，否则后面所有回显都卡死 */
+    private final Runnable step = new Runnable() {
+        @Override
+        public void run() {
+            byte[] part = null;
+            synchronized (queue) {
+                if (!queue.isEmpty()) part = queue.remove(0);
+            }
+            if (part != null && connected && listener != null) listener.onData(part);
+            boolean more;
+            synchronized (queue) {
+                more = !queue.isEmpty();
+            }
+            if (more) {
+                ui.postDelayed(step, 8);
+            } else {
+                draining = false;
+            }
+        }
+    };
 
     @Override
     public boolean send(byte[] data) {
