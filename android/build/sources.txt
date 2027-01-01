@@ -13,6 +13,8 @@ src/com/doubao/bleterm/core/SwitchView.java
 src/com/doubao/bleterm/core/Ui.java
 src/com/doubao/bleterm/net/TcpLink.java
 src/com/doubao/bleterm/sim/DeviceSim.java
+src/com/doubao/bleterm/sim/SimCatalog.java
 src/com/doubao/bleterm/sim/SimLink.java
+src/com/doubao/bleterm/sim/SimText.java
 src/com/doubao/bleterm/usb/UsbSerialLink.java
 build/gen/com/doubao/bleterm/R.java
