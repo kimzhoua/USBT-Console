@@ -152,13 +152,26 @@ final class SimCatalog {
 
         d.reg(t, "screen-length", a -> {
             if (a.length < 1) return d.needMore("screen-length");
+            String f0 = a[0].toLowerCase();
+            boolean off = "disable".startsWith(f0) || "0".equals(f0) || "temporary".startsWith(f0);
+            if (off) {
+                d.screenLen = 0;
+                if (hw) return "Info: The configuration takes effect on the current user terminal interface only." + nl();
+                return "";
+            }
             try {
-                d.screenLen = Integer.parseInt(a[0]);
+                int n = Integer.parseInt(a[0]);
+                if (n < 0 || n > 512) return badToken("screen-length " + a[0], a[0]);
+                d.screenLen = n;
             } catch (Throwable ignore) {
                 return badToken("screen-length " + a[0], a[0]);
             }
             return hw ? "Info: The configuration takes effect on the current user terminal interface only." + nl()
                     : "Current terminal screen length is " + d.screenLen + "." + nl();
+        });
+        d.undo(t, "screen-length", a -> {
+            d.screenLen = 24;
+            return "";
         });
 
         d.reg(t, "dir", a -> {
