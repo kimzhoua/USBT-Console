@@ -4096,23 +4096,10 @@ public class TerminalActivity extends Activity {
         nlp.rightMargin = dp(12);
         list.addView(name, nlp);
 
-        final EditText body = field("命令内容，一行一条，例如 display version",
-                isNew ? "" : quickCmds.get(idx)[2].replace(QC_MULTI, '\n'));
-        body.setSingleLine(false);            // 一行一条命令：发送时按行依次下发
-        body.setMinLines(2);
-        body.setMaxLines(6);
-        body.setGravity(Gravity.TOP | Gravity.START);
-        body.setInputType(InputType.TYPE_CLASS_TEXT
-                | InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.leftMargin = dp(12);
-        blp.rightMargin = dp(12);
-        blp.topMargin = dp(10);
-        list.addView(body, blp);
+        // 一条命令一个框，按下「＋ 再加一条命令」可以继续加框
+        buildCmdFields(list, isNew ? "" : quickCmds.get(idx)[2].replace(QC_MULTI, '\n'), 10);
 
-        TextView note = label("一行一条命令，按顺序一条条发（间隔约 0.45 秒）；结尾符（"
+        TextView note = label("一条命令一个框，按顺序一条条发（间隔约 0.45 秒）；结尾符（"
                 + termName() + "）每条后面自动补", 10, p.hint, false);
         note.setLineSpacing(dp(3), 1f);
         note.setPadding(dp(16), dp(8), dp(16), 0);
@@ -4128,7 +4115,7 @@ public class TerminalActivity extends Activity {
         save.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                String t = joinQuickLines(body.getText().toString());
+                String t = joinQuickLines(cmdFieldsText());
                 if (t.length() == 0) {
                     toast("命令内容不能为空");
                     return;
@@ -4166,14 +4153,123 @@ public class TerminalActivity extends Activity {
         }
         tail(list);
 
-        body.setFocusableInTouchMode(true);
-        body.requestFocus();
-        if (body.getText().length() > 0) body.setSelection(body.getText().length());
+        focusCmdField(cmdFields.size() > 0 ? cmdFields.get(cmdFields.size() - 1) : null, false);
+    }
+
+    // ===== 命令编辑：一条命令一个框 =====
+
+    /** 建一列「一条命令一个框」的编辑器，末尾带「＋ 再加一条命令」 */
+    private void buildCmdFields(LinearLayout list, String initial, int topMargin) {
+        cmdFields.clear();
+        cmdBox = new LinearLayout(this);
+        cmdBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.leftMargin = dp(12);
+        blp.rightMargin = dp(12);
+        blp.topMargin = dp(topMargin);
+        list.addView(cmdBox, blp);
+
+        int n = 0;
+        if (initial != null) {
+            for (String line : initial.split("[\\r\\n]+")) {
+                String t = line.trim();
+                if (t.length() == 0) continue;
+                addCmdField(t);
+                n++;
+            }
+        }
+        if (n == 0) addCmdField("");
+
+        TextView add = label("＋ 再加一条命令", 12, p.accent, true);
+        add.setGravity(Gravity.CENTER);
+        add.setBackground(Ui.tap(this, p, p.accentSoft, 11));
+        add.setPadding(0, dp(10), 0, dp(10));
+        add.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                focusCmdField(addCmdField(""), true);
+            }
+        });
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        alp.leftMargin = dp(12);
+        alp.rightMargin = dp(12);
+        alp.topMargin = dp(8);
+        list.addView(add, alp);
+    }
+
+    /** 追加一个单行命令框（右侧带 × 删除） */
+    private EditText addCmdField(String text) {
+        final LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        final EditText e = field("一条命令，例如 display version", text);
+        e.setSingleLine(true);
+        e.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        row.addView(e, new LinearLayout.LayoutParams(0, dp(44), 1f));
+
+        final TextView del = label("×", 16, p.hint, false);
+        del.setGravity(Gravity.CENTER);
+        del.setBackground(Ui.tap(this, p, p.press, 12));
+        del.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (cmdFields.size() <= 1) {
+                    cmdFields.get(0).setText("");
+                    return;
+                }
+                cmdBox.removeView(row);
+                cmdFields.remove(e);
+            }
+        });
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(34), dp(44));
+        dlp.leftMargin = dp(8);
+        row.addView(del, dlp);
+
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = dp(8);
+        cmdBox.addView(row, rlp);
+        cmdFields.add(e);
+        return e;
+    }
+
+    /** 把各框内容按顺序拼成多行文本（空框丢掉） */
+    private String cmdFieldsText() {
+        StringBuilder b = new StringBuilder();
+        for (EditText e : cmdFields) {
+            String s = e.getText().toString().trim();
+            if (s.length() == 0) continue;
+            if (b.length() > 0) b.append('\n');
+            b.append(s);
+        }
+        return b.toString();
+    }
+
+    /** 聚焦某个命令框，scroll=true 时顺带把新加的框滚到眼前 */
+    private void focusCmdField(final EditText e, final boolean scroll) {
+        if (e == null) return;
+        e.setFocusableInTouchMode(true);
+        e.requestFocus();
+        e.setSelection(e.getText().length());
+        if (scroll && sheetScroll != null) {
+            final View row = (View) e.getParent();
+            row.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (sheetScroll == null || cmdBox == null) return;
+                    sheetScroll.smoothScrollTo(0, cmdBox.getTop() + row.getTop());
+                }
+            }, 80);
+        }
         ui.postDelayed(new Runnable() {
             @Override
             public void run() {
                 InputMethodManager im = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-                if (im != null) im.showSoftInput(body, InputMethodManager.SHOW_IMPLICIT);
+                if (im != null) im.showSoftInput(e, InputMethodManager.SHOW_IMPLICIT);
             }
         }, 220);
     }
@@ -5006,6 +5102,10 @@ public class TerminalActivity extends Activity {
 
     private View sheetView;
     private ScrollView sheetScroll;
+
+    // 命令编辑：一条命令一个输入框
+    private LinearLayout cmdBox;
+    private final List<EditText> cmdFields = new ArrayList<EditText>();
     private LinearLayout sheetList;
     /** 面板本身（竖向 LinearLayout）：加在它末尾的东西固定在底部，不跟内容滚 */
     private LinearLayout sheetPanel;
