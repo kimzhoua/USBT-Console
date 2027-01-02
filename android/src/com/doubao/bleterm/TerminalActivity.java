@@ -2314,6 +2314,8 @@ public class TerminalActivity extends Activity {
         StringBuilder b = new StringBuilder();
         for (String[] e : quickCmds) {
             if (b.length() > 0) b.append("\n");
+            e[2] = joinQuickLines(e[2]);   // 记录是按行存的，命令里不能留裸换行
+            e[1] = e[1] == null ? "" : e[1].replace("\n", " ").replace("\r", " ");
             b.append(e[0]).append(QC_VER).append(e[1]).append(QC_SEP).append(e[2]);
         }
         getSharedPreferences("bleterm", MODE_PRIVATE).edit().putString("qc", b.toString()).apply();
@@ -3312,7 +3314,7 @@ public class TerminalActivity extends Activity {
         });
 
         if (!same) {
-            TextView cmd = label(e[2].replace(QC_MULTI, '\u23ce'), 7.5f, p.hint, false);
+            TextView cmd = label(e[2].replace(QC_MULTI, '\u23ce').replace('\n', '\u23ce'), 7.5f, p.hint, false);
             cmd.setTypeface(Typeface.MONOSPACE);
             cmd.setGravity(Gravity.CENTER);
             cmd.setSingleLine(true);
@@ -4289,28 +4291,35 @@ public class TerminalActivity extends Activity {
     /** 多行命令在列表里只显示第一条，别把整串都摊出来 */
     private static String qcFirstLine(String cmd) {
         if (cmd == null) return "";
-        int k = cmd.indexOf(QC_MULTI);
+        int a = cmd.indexOf(QC_MULTI);
+        int b = cmd.indexOf('\n');
+        int k = a < 0 ? b : (b < 0 ? a : Math.min(a, b));
         return k < 0 ? cmd : cmd.substring(0, k);
     }
 
     private void sendQuick(String text) {
         caretToEnd();
-        if (text.indexOf(QC_MULTI) >= 0) {
-            final String[] parts = text.split(String.valueOf(QC_MULTI));
-            ui.postDelayed(new Runnable() {
-                private int i = 0;
-
-                @Override
-                public void run() {
-                    if (i >= parts.length) return;
-                    sendQuickOne(parts[i]);
-                    i++;
-                    if (i < parts.length) ui.postDelayed(this, 450);
-                }
-            }, 0);
+        // 分隔符可能是 QC_MULTI，也可能是存盘时漏掉的换行，两种都按「一条一条」发
+        final List<String> parts = new ArrayList<String>();
+        for (String p : String.valueOf(text).split("[\\r\\n\u0003]+")) {
+            String t = p.trim();
+            if (t.length() > 0) parts.add(t);
+        }
+        if (parts.size() <= 1) {
+            if (!parts.isEmpty()) sendQuickOne(parts.get(0));
             return;
         }
-        sendQuickOne(text);
+        ui.postDelayed(new Runnable() {
+            private int i = 0;
+
+            @Override
+            public void run() {
+                if (i >= parts.size()) return;
+                sendQuickOne(parts.get(i));
+                i++;
+                if (i < parts.size()) ui.postDelayed(this, 450);
+            }
+        }, 0);
     }
 
     private void sendQuickOne(String text) {
@@ -4968,25 +4977,50 @@ public class TerminalActivity extends Activity {
     /** 文本 -> 字节：换行转 CR，然后追加结尾符与校验 */
     private void typeText(String s) {
         if (TextUtils.isEmpty(s)) return;
-        StringBuilder out = new StringBuilder();
+        // 多行文本（粘贴进来的命令）必须「发一行 → 补回车 → 再发下一行」，
+        // 以前是先把所有回车发掉、最后才发文字，结果几条命令在设备那儿串成了一条
+        if (s.indexOf('\n') < 0 && s.indexOf('\r') < 0) {
+            sendTextSeg(s);          // 没有换行（手敲、硬件键盘）：立刻发，不加延迟
+            return;
+        }
+        final List<String> segs = new ArrayList<String>();
+        StringBuilder seg = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (c == '\n') {
-                doEnter();
+            if (c == '\r' || c == '\n') {
+                if (c == '\r' && i + 1 < s.length() && s.charAt(i + 1) == '\n') i++;
+                if (seg.length() > 0) {
+                    segs.add(seg.toString());
+                    seg.setLength(0);
+                }
+                segs.add("\n");
                 continue;
             }
-            if (c == '\r') continue;
-            if (c == '\t') {
-                sendRaw(new byte[]{0x09});
-                continue;
-            }
-            out.append(c);
+            seg.append(c);
         }
-        if (out.length() == 0) return;
-        byte[] body = out.toString().getBytes(java.nio.charset.Charset.forName("UTF-8"));
-        if (!sendRaw(Crc16.append(body, crcMode))) return;   // 没发出去就不上屏，别和设备的行错位
-        lineBuf.append(out);
-        if (localEcho) echoText(out.toString());
+        if (seg.length() > 0) segs.add(seg.toString());
+        stepType(segs, 0);
+    }
+
+    /** 一段一段往下发，中间留 60ms，给设备留出执行和回提示符的时间 */
+    private void stepType(final List<String> segs, final int at) {
+        if (at >= segs.size()) return;
+        String seg = segs.get(at);
+        if ("\n".equals(seg)) doEnter();
+        else if (seg.length() > 0) sendTextSeg(seg);
+        ui.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                stepType(segs, at + 1);
+            }
+        }, 60);
+    }
+
+    private void sendTextSeg(String t) {
+        byte[] body = t.getBytes(java.nio.charset.Charset.forName("UTF-8"));
+        if (!sendRaw(Crc16.append(body, crcMode))) return;
+        lineBuf.append(t);
+        if (localEcho) echoText(t);
     }
 
     /** 退格：一处收口，输入法删除键、功能键、硬件退格都走这里 */
