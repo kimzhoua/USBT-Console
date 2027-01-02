@@ -2185,6 +2185,11 @@ public class MainActivity extends Activity {
 
     // ---------- 浮层的公共件 ----------
     private LinearLayout sheet(String title, boolean back, final Runnable onBack) {
+        return sheet(title, back, onBack, 0);
+    }
+
+    /** fixedH > 0 时列表区高度写死（不按内容收窄），用于"设备列表"这种要一次看很多条的弹窗 */
+    private LinearLayout sheet(String title, boolean back, final Runnable onBack, final int fixedH) {
         dismissSettings();
         final FrameLayout wrap = new FrameLayout(this);
         wrap.setLayoutParams(new FrameLayout.LayoutParams(
@@ -2263,9 +2268,9 @@ public class MainActivity extends Activity {
         final int maxList = Math.max(dp(140), (int) ((avail - dp(96)) * 0.78f));
         // 先按上限给高度，等条目填完再按内容收窄：内容少的弹层不该拖一大片空白
         panel.addView(sv, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, maxList));
+                ViewGroup.LayoutParams.MATCH_PARENT, fixedH > 0 ? fixedH : maxList));
         final ScrollView svRef = sv;
-        list.getViewTreeObserver().addOnPreDrawListener(
+        if (fixedH <= 0) list.getViewTreeObserver().addOnPreDrawListener(
                 new android.view.ViewTreeObserver.OnPreDrawListener() {
                     @Override
                     public boolean onPreDraw() {
@@ -2662,17 +2667,23 @@ public class MainActivity extends Activity {
 
     /** 扫描结果弹窗：设备一台一台列在里面，实时刷新 */
     private void openScanSheet() {
+        int avail = host != null && host.getHeight() > 0
+                ? host.getHeight()
+                : (int) (getResources().getDisplayMetrics().heightPixels * 0.86f);
+        // 列表区写死成屏幕的 6 成上下，一次能看七八台，多了就在里面滚
+        final int listH = Math.max(dp(200), (int) (avail * 0.60f));
         LinearLayout panel = sheet("附近的设备", true, new Runnable() {
             @Override
             public void run() {
                 dismissSettings();   // 首页走 recreate，这里只管把面板关掉
             }
-        });
+        }, listH);
         scanSheetOpen = true;
 
+        // 状态行和「只看疑似串口」钉在列表上方，滚动时不动
         scanHead = label("正在扫描…", 10.5f, p.hint, false);
-        scanHead.setPadding(dp(14), dp(2), dp(14), dp(8));
-        panel.addView(scanHead);
+        scanHead.setPadding(dp(14), dp(4), dp(14), dp(6));
+        if (sheetPanel != null) sheetPanel.addView(scanHead, 2); else panel.addView(scanHead);
 
         // 「只看疑似串口」的小胶囊，跟首页那颗联动
         LinearLayout tools = new LinearLayout(this);
@@ -2705,7 +2716,7 @@ public class MainActivity extends Activity {
         });
         tools.addView(chip, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
-        panel.addView(tools);
+        if (sheetPanel != null) sheetPanel.addView(tools, 3); else panel.addView(tools);
 
         scanRows = new LinearLayout(this);
         scanRows.setOrientation(LinearLayout.VERTICAL);
