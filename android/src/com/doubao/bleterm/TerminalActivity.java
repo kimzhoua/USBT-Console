@@ -2256,6 +2256,24 @@ public class TerminalActivity extends Activity {
         return out;
     }
 
+    /** 首页拖动厂商后：按新顺序存起来；「通用」始终压最后 */
+    private void commitVendorOrder(String[][] order) {
+        List<String> shown = new ArrayList<String>();
+        for (String[] e : order) {
+            if (e == null || e.length == 0) continue;
+            if (!shown.contains(e[0])) shown.add(e[0]);
+        }
+        List<String> want = new ArrayList<String>(shown);
+        want.remove("通用");
+        saveQcVendors(want);
+        List<String> after = qcVendorsAll();
+        if (!after.equals(shown)) {
+            showQuickSheet();          // 「通用」被拖到中间了：重排回最后，其它顺序照旧
+            return;
+        }
+        toast("厂商顺序已调整");
+    }
+
     private int qcCount(String vendor) {
         int n = 0;
         for (String[] e : quickCmds) if (e[0].equals(vendor)) n++;
@@ -2490,54 +2508,14 @@ public class TerminalActivity extends Activity {
         list.addView(sec);
 
         List<String> vendors = qcVendorsAll();
-        List<String> cells = new ArrayList<String>(vendors);
-        cells.add(null);   // 最后一格是「添加厂商」
-
-        LinearLayout row = null;
-        for (int i = 0; i < cells.size(); i++) {
-            final String v = cells.get(i);
-            if (i % 4 == 0) {
-                row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
-                rl.topMargin = dp(6);
-                rl.leftMargin = dp(10);
-                rl.rightMargin = dp(10);
-                list.addView(row, rl);
-            }
-            if (v == null) {
-                LinearLayout add = new LinearLayout(this);
-                add.setOrientation(LinearLayout.VERTICAL);
-                add.setGravity(Gravity.CENTER);
-                add.setBackground(Ui.tap(this, p, p.accentSoft, 12));
-                add.setClickable(true);
-                TextView ap = label("＋", 13, p.accent, true);
-                ap.setGravity(Gravity.CENTER);
-                add.addView(ap, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                TextView at = label("添加厂商", 8.5f, p.accent, false);
-                at.setGravity(Gravity.CENTER);
-                at.setPadding(0, dp(2), 0, 0);
-                add.addView(at, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                add.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View x) {
-                        showVendorEdit(true, null);
-                    }
-                });
-                LinearLayout.LayoutParams atp = new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-                if (i % 4 != 3) atp.rightMargin = dp(6);
-                row.addView(add, atp);
-                continue;
-            }
+        // 厂商格子和命令格子用同一套网格：点=进去、双击=菜单、长按=拖动换顺序
+        final QcGrid vgrid = new QcGrid(this);
+        for (String v : vendors) {
             LinearLayout cell = new LinearLayout(this);
             cell.setOrientation(LinearLayout.VERTICAL);
             cell.setGravity(Gravity.CENTER);
             cell.setBackground(Ui.tap(this, p, fieldBg(), 12, p.stroke));
-            cell.setClickable(true);
+            cell.setTag(new String[]{v});
 
             TextView nm = label(v, 11, p.text, true);
             nm.setGravity(Gravity.CENTER);
@@ -2553,35 +2531,54 @@ public class TerminalActivity extends Activity {
             cell.addView(cnt, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            cell.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View x) {
-                    showQuickList(v);
-                }
-            });
-            cell.setOnLongClickListener(new View.OnLongClickListener() {
-                @Override
-                public boolean onLongClick(View x) {
-                    showVendorMenu(v);
-                    return true;
-                }
-            });
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-            if (i % 4 != 3) clp.rightMargin = dp(6);
-            row.addView(cell, clp);
-        }
-        if (row != null && cells.size() % 4 != 0) {
-            for (int k = cells.size() % 4; k < 4; k++) {
-                View gap = new View(this);
-                LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-                if (k != 3) glp.rightMargin = dp(6);
-                row.addView(gap, glp);
-            }
+            vgrid.addView(cell);
         }
 
-        sheetHint(list, "点厂商进去挑命令；长按厂商可新建 / 重命名 / 删除");
+        LinearLayout add = new LinearLayout(this);
+        add.setOrientation(LinearLayout.VERTICAL);
+        add.setGravity(Gravity.CENTER);
+        add.setBackground(Ui.tap(this, p, p.accentSoft, 12));
+        TextView ap = label("＋", 13, p.accent, true);
+        ap.setGravity(Gravity.CENTER);
+        add.addView(ap, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView at = label("添加厂商", 8.5f, p.accent, false);
+        at.setGravity(Gravity.CENTER);
+        at.setPadding(0, dp(2), 0, 0);
+        add.addView(at, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        add.setTag(null);          // 这一格不能拖
+        vgrid.addView(add);
+
+        vgrid.cb = new QcGridListener() {
+            @Override
+            public void onTap(String[] e) {
+                if (e == null) {
+                    showVendorEdit(true, null);
+                    return;
+                }
+                showQuickList(e[0]);
+            }
+
+            @Override
+            public void onDouble(String[] e) {
+                if (e == null) return;
+                showVendorMenu(e[0]);
+            }
+
+            @Override
+            public void onDropped(String[][] order) {
+                commitVendorOrder(order);
+            }
+        };
+        LinearLayout.LayoutParams vgp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vgp.leftMargin = dp(10);
+        vgp.rightMargin = dp(10);
+        vgp.topMargin = dp(6);
+        list.addView(vgrid, vgp);
+
+        sheetHint(list, "点一下进厂商挑命令；双击厂商可改名 / 删除，长按拖动换顺序");
         tail(list);
     }
 
