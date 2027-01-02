@@ -1109,8 +1109,10 @@ public class TerminalActivity extends Activity {
 
     private LinearLayout openSheet(String title, final Runnable back) {
         final boolean bottomEarly = sheetBottom;   // 贴底面板要留着顶栏能点
+        final int capIn = sheetCapPx;               // dismissSheet 会把它清掉，先存下来
         sheetDismissTo = null;   // 主动开新面板时不继承上一个的“关闭去向”
         dismissSheet();
+        sheetCapPx = capIn;
 
         final FrameLayout wrap = new FrameLayout(this);
         wrap.setLayoutParams(new FrameLayout.LayoutParams(
@@ -1236,10 +1238,13 @@ public class TerminalActivity extends Activity {
         int screenH = getResources().getDisplayMetrics().heightPixels;
         int kbBand = kbH > 0 ? kbH : (int) (screenH * 0.44f);
         kbBand = Math.min(kbBand, screenH - dp(150));
+        int capNow = sheetCapPx;
+        int centerH = Math.max(dp(120), (int) (avail * 0.62f));
+        if (capNow > 0) centerH = Math.min(centerH, Math.max(dp(160), capNow));
         final int maxList = bottom
                 ? Math.max(dp(120), kbBand - dp(62))
                 : center
-                ? Math.max(dp(120), (int) (avail * 0.62f))
+                ? centerH
                 : Math.max(dp(120), (int) ((avail - dp(44)) * sheetCur));
         panel.addView(sv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, maxList));
@@ -4398,6 +4403,8 @@ public class TerminalActivity extends Activity {
     private void editQuick(final int idx) {
         sheetGlass = false;
         sheetCenter = true;   // 小卡片一律居中
+        // 命令多了不准把整屏占满：最多到屏幕的 66%，剩下的在中间滚
+        sheetCapPx = (int) (getResources().getDisplayMetrics().heightPixels * 0.66f);
         final boolean isNew = idx < 0;
         if (!isNew && (idx >= quickCmds.size())) return;
         final String vendor = isNew ? qcVendor : quickCmds.get(idx)[0];
@@ -4408,30 +4415,13 @@ public class TerminalActivity extends Activity {
             }
         });
 
-        TextView tag = label("厂商 · " + vendor, 10.5f, p.accent, true);
-        tag.setBackground(Ui.box(this, p.accentSoft, 9));
-        tag.setPadding(dp(8), dp(4), dp(8), dp(4));
-        LinearLayout.LayoutParams taglp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        taglp.leftMargin = dp(14);
-        taglp.topMargin = dp(2);
-        taglp.bottomMargin = dp(8);
-        list.addView(tag, taglp);
-
-        final EditText name = field("名称，可空（不填就用命令本身）",
-                isNew ? "" : quickCmds.get(idx)[1]);
-        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nlp.leftMargin = dp(12);
-        nlp.rightMargin = dp(12);
-        list.addView(name, nlp);
-
-        // 发送前确认：默认关，开了以后点这条命令要先弹窗点「确认发送」
+        // 顶行：左边厂商标签，右边「发送前确认」小开关（默认关）
         final String[] ask = {isNew ? "0" : (quickCmds.get(idx).length > 3 ? quickCmds.get(idx)[3] : "0")};
         final TextView askBtn = new TextView(this);
-        askBtn.setTextSize(11.5f);
+        askBtn.setTextSize(10.5f);
         askBtn.setTypeface(Typeface.DEFAULT_BOLD);
         askBtn.setGravity(Gravity.CENTER);
+        askBtn.setPadding(dp(10), 0, dp(10), 0);
         askBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -4440,12 +4430,34 @@ public class TerminalActivity extends Activity {
             }
         });
         styleAskBtn(askBtn, ask[0]);
-        LinearLayout.LayoutParams asklp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
-        asklp.leftMargin = dp(12);
-        asklp.rightMargin = dp(12);
-        asklp.topMargin = dp(8);
-        list.addView(askBtn, asklp);
+
+        TextView tag = label("厂商 · " + vendor, 10.5f, p.accent, true);
+        tag.setBackground(Ui.box(this, p.accentSoft, 9));
+        tag.setPadding(dp(8), dp(4), dp(8), dp(4));
+
+        LinearLayout tagRow = new LinearLayout(this);
+        tagRow.setOrientation(LinearLayout.HORIZONTAL);
+        tagRow.setGravity(Gravity.CENTER_VERTICAL);
+        tagRow.addView(tag, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        tagRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        tagRow.addView(askBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
+        LinearLayout.LayoutParams taglp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        taglp.leftMargin = dp(14);
+        taglp.rightMargin = dp(14);
+        taglp.topMargin = dp(2);
+        taglp.bottomMargin = dp(8);
+        list.addView(tagRow, taglp);
+
+        final EditText name = field("名称，可空（不填就用命令本身）",
+                isNew ? "" : quickCmds.get(idx)[1]);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nlp.leftMargin = dp(12);
+        nlp.rightMargin = dp(12);
+        list.addView(name, nlp);
 
         // 粘一大段进来，点一下自动拆成一行一条
         addBulkPaste(list);
@@ -4482,17 +4494,16 @@ public class TerminalActivity extends Activity {
                 showQuickList(vendor);
             }
         });
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        slp.leftMargin = dp(12);
-        slp.rightMargin = dp(12);
-        slp.topMargin = dp(14);
-        list.addView(save, slp);
+        // 保存（和删除）钉在面板底部：命令再多也不用往下翻才点得到
+        LinearLayout foot = new LinearLayout(this);
+        foot.setOrientation(LinearLayout.VERTICAL);
+        foot.addView(save, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
 
         if (!isNew) {
             TextView del = label("删除这条命令", 12, p.danger, true);
             del.setGravity(Gravity.CENTER);
-            del.setPadding(0, dp(12), 0, dp(4));
+            del.setPadding(0, dp(10), 0, dp(2));
             del.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -4503,8 +4514,16 @@ public class TerminalActivity extends Activity {
                     showQuickList(vendor);
                 }
             });
-            list.addView(del);
+            foot.addView(del, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        flp.leftMargin = dp(12);
+        flp.rightMargin = dp(12);
+        flp.topMargin = dp(10);
+        if (sheetPanel != null) sheetPanel.addView(foot, flp);
+        else list.addView(foot, flp);
         tail(list);
 
         focusCmdField(cmdFields.size() > 0 ? cmdFields.get(cmdFields.size() - 1) : null, false);
@@ -4875,7 +4894,7 @@ public class TerminalActivity extends Activity {
 
     private void styleAskBtn(TextView t, String state) {
         boolean on = "1".equals(state);
-        t.setText(on ? "发送前确认 · 已开（点一下关闭）" : "发送前确认 · 已关（点一下打开）");
+        t.setText(on ? "发送前确认 开" : "发送前确认 关");
         t.setBackground(Ui.tap(this, p, on ? p.accent : p.accentSoft, 11));
         t.setTextColor(on ? p.onAccent : p.accent);
     }
@@ -5784,6 +5803,8 @@ public class TerminalActivity extends Activity {
     private boolean sheetKbHidden;
     /** 当前弹层高度固定（快捷面板），不跟着内容收窄 */
     private boolean sheetFixedH;
+    /** 这一次弹层的最大高度（px），0 表示按原来的比例算 */
+    private int sheetCapPx;
     /** 小菜单（命令操作、厂商操作）居中显示，不贴顶也不贴底 */
     private boolean sheetCenter;
     /** 贴底但高度按内容收（账号密码面板），内容少就不占满键盘那条 */
@@ -5845,6 +5866,7 @@ public class TerminalActivity extends Activity {
         int content = sheetList.getHeight();
         if (content <= 0) return;
         int max = Math.max(dp(120), (int) ((avail - dp(44)) * sheetCur));
+        if (sheetCapPx > 0 && max > sheetCapPx) max = Math.max(dp(160), sheetCapPx);
         ViewGroup.LayoutParams lp = sheetScroll.getLayoutParams();
         int h = Math.min(content, max);
         if (h != lp.height) {
@@ -5874,6 +5896,7 @@ public class TerminalActivity extends Activity {
         sheetPanel = null;
         toolRowsBox = null;
         sheetFixedH = false;
+        sheetCapPx = 0;
         if (onlyRemove) {
             back.run();
             return;
