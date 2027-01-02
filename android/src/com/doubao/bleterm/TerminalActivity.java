@@ -4902,7 +4902,7 @@ public class TerminalActivity extends Activity {
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, dp(46), 1f);
             dlp.rightMargin = dp(8);
             foot.addView(del, dlp);
-            foot.addView(save, new LinearLayout.LayoutParams(0, dp(46), 1.7f));
+            foot.addView(save, new LinearLayout.LayoutParams(0, dp(46), 1f));   // 两个按钮一样宽
         } else {
             foot.addView(save, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
