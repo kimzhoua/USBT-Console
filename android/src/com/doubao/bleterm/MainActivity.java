@@ -69,7 +69,6 @@ public class MainActivity extends Activity {
     private TextView filterLabel;
     private IconView filterIcon;
     private LinearLayout filterChip;
-    private LinearLayout emptyBox;
     private ListView listView;
     private TextView scanBtn;
     private BluetoothLeScanner scanner;
@@ -380,19 +379,12 @@ public class MainActivity extends Activity {
             }
         });
 
-        emptyBox = buildEmpty();
+        // 扫到的设备一律进弹窗看，首页不再铺列表、也不再挂空态提示和底部说明
         FrameLayout listHost = new FrameLayout(this);
         listHost.addView(listView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        listHost.addView(emptyBox, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(listHost, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        TextView foot = label("需要串口转 BLE 适配器（Nordic UART 或可自选特征值）", 10, p.hint, false);
-        foot.setGravity(Gravity.CENTER);
-        foot.setPadding(0, dp(8), 0, 0);
-        root.addView(foot);
 
         refreshFilterChip();
         host.addView(root, new FrameLayout.LayoutParams(
@@ -895,33 +887,6 @@ public class MainActivity extends Activity {
 
     private void toastThis(String s) {
         android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show();
-    }
-
-    private LinearLayout buildEmpty() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(24), dp(20), dp(24), dp(20));
-
-        FrameLayout ring = new FrameLayout(this);
-        ring.setBackground(Ui.box(this, p.field, 30));
-        IconView bt = new IconView(this, "bluetooth", p.hint);
-        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(dp(28), dp(28));
-        blp.gravity = Gravity.CENTER;
-        ring.addView(bt, blp);
-        box.addView(ring, new LinearLayout.LayoutParams(dp(60), dp(60)));
-
-        TextView t = label("还没有扫到设备", 14, p.text, false);
-        t.setPadding(0, dp(14), 0, 0);
-        t.setGravity(Gravity.CENTER);
-        box.addView(t);
-
-        TextView h = label("点上面「开始扫描」，扫到的设备会单独弹窗列出来，\n点设备名就能直接进终端", 11.5f, p.hint, false);
-        h.setGravity(Gravity.CENTER);
-        h.setLineSpacing(dp(3), 1f);
-        h.setPadding(0, dp(7), 0, 0);
-        box.addView(h);
-        return box;
     }
 
     // ---------- 首页设置面板 ----------
@@ -2544,9 +2509,7 @@ public class MainActivity extends Activity {
     }
 
     private void refreshEmpty() {
-        if (emptyBox == null || adapter == null) return;
-        // 扫描结果一律进弹窗看，首页这块只留一句提示
-        emptyBox.setVisibility(View.VISIBLE);
+        // 扫描结果一律进弹窗看，首页这块不再显示空态提示
         if (listView != null) listView.setVisibility(View.GONE);
     }
 

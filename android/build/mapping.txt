@@ -4,19 +4,18 @@
 # compiler_hash: facedf41bbd28b563d1e9e09c5f72d7c5ca598d5
 # common_typos_disable
 # {"id":"com.android.tools.r8.mapping","version":"2.2"}
-# pg_map_id: 9c4c7da
-# pg_map_hash: SHA-256 9c4c7da5d7a68961b17ad3a1a0eba5b8ae27731217a982631033f039497e711b
+# pg_map_id: 202374c
+# pg_map_hash: SHA-256 202374c418b8504d0a6cc082078293e823afc97459134f7b827bfa28fbf708d1
 com.doubao.bleterm.MainActivity -> com.doubao.bleterm.MainActivity:
-    boolean scanSheetOpen -> A
-    android.widget.LinearLayout logsList -> B
-    android.widget.LinearLayout sheetPanel -> C
-    com.doubao.bleterm.core.LogSheet logSheet -> D
-    java.util.LinkedHashSet logPicked -> E
-    boolean logsFromSettings -> F
-    java.lang.Runnable sheetBack -> G
-    android.bluetooth.le.ScanCallback cb -> H
-    java.lang.Runnable refresh -> I
-    int $r8$clinit -> J
+    android.widget.LinearLayout logsList -> A
+    android.widget.LinearLayout sheetPanel -> B
+    com.doubao.bleterm.core.LogSheet logSheet -> C
+    java.util.LinkedHashSet logPicked -> D
+    boolean logsFromSettings -> E
+    java.lang.Runnable sheetBack -> F
+    android.bluetooth.le.ScanCallback cb -> G
+    java.lang.Runnable refresh -> H
+    int $r8$clinit -> I
     com.doubao.bleterm.core.Palette p -> a
     java.util.Map found -> b
     com.doubao.bleterm.MainActivity$DeviceAdapter adapter -> c
@@ -25,24 +24,24 @@ com.doubao.bleterm.MainActivity -> com.doubao.bleterm.MainActivity:
     android.widget.TextView filterLabel -> f
     com.doubao.bleterm.core.IconView filterIcon -> g
     android.widget.LinearLayout filterChip -> h
-    android.widget.LinearLayout emptyBox -> i
-    android.widget.ListView listView -> j
-    android.widget.TextView scanBtn -> k
-    android.bluetooth.le.BluetoothLeScanner scanner -> l
-    boolean scanning -> m
-    boolean onlySerial -> n
-    android.os.Handler ui -> o
-    android.animation.ValueAnimator pulse -> p
-    android.hardware.usb.UsbManager usbMgr -> q
-    java.lang.String pendingUsbKey -> r
-    boolean usbDirty -> s
-    android.content.BroadcastReceiver usbRx -> t
-    android.widget.FrameLayout host -> u
-    android.view.View settingsView -> v
-    java.lang.String histShown -> w
-    android.widget.LinearLayout scanRows -> x
-    android.widget.TextView scanHead -> y
-    android.widget.TextView scanFootBtn -> z
+    android.widget.ListView listView -> i
+    android.widget.TextView scanBtn -> j
+    android.bluetooth.le.BluetoothLeScanner scanner -> k
+    boolean scanning -> l
+    boolean onlySerial -> m
+    android.os.Handler ui -> n
+    android.animation.ValueAnimator pulse -> o
+    android.hardware.usb.UsbManager usbMgr -> p
+    java.lang.String pendingUsbKey -> q
+    boolean usbDirty -> r
+    android.content.BroadcastReceiver usbRx -> s
+    android.widget.FrameLayout host -> t
+    android.view.View settingsView -> u
+    java.lang.String histShown -> v
+    android.widget.LinearLayout scanRows -> w
+    android.widget.TextView scanHead -> x
+    android.widget.TextView scanFootBtn -> y
+    boolean scanSheetOpen -> z
     1:1:android.widget.TextView simBtn(java.lang.String,java.lang.String,java.lang.String,android.widget.LinearLayout$LayoutParams,int):0:0 -> A
     1:1:void stat(java.lang.String,int):0:0 -> B
       # {"id":"com.android.tools.r8.residualsignature","signature":"(ILjava/lang/String;)V"}
@@ -1030,87 +1029,12 @@ com.doubao.bleterm.MainActivity -> com.doubao.bleterm.MainActivity:
     150:150:void onCreate(android.os.Bundle):0 -> onCreate
     151:151:android.view.View build():0:0 -> onCreate
     151:151:void onCreate(android.os.Bundle):0 -> onCreate
-    152:152:android.widget.LinearLayout buildEmpty():0:0 -> onCreate
-    152:152:android.view.View build():0 -> onCreate
-    152:152:void onCreate(android.os.Bundle):0 -> onCreate
-    153:153:int dp(int):0:0 -> onCreate
-    153:153:android.widget.LinearLayout buildEmpty():0 -> onCreate
-    153:153:android.view.View build():0 -> onCreate
+    152:152:void onCreate(android.os.Bundle):0:0 -> onCreate
+    153:153:void registerUsb():0:0 -> onCreate
     153:153:void onCreate(android.os.Bundle):0 -> onCreate
-    154:154:android.widget.LinearLayout buildEmpty():0:0 -> onCreate
-    154:154:android.view.View build():0 -> onCreate
+    154:154:void askPermissions():0:0 -> onCreate
     154:154:void onCreate(android.os.Bundle):0 -> onCreate
-    155:155:android.graphics.drawable.GradientDrawable com.doubao.bleterm.core.Ui.box(android.content.Context,int,float):0:0 -> onCreate
-    155:155:android.widget.LinearLayout buildEmpty():0 -> onCreate
-    155:155:android.view.View build():0 -> onCreate
-    155:155:void onCreate(android.os.Bundle):0 -> onCreate
-    156:156:android.widget.LinearLayout buildEmpty():0:0 -> onCreate
-    156:156:android.view.View build():0 -> onCreate
-    156:156:void onCreate(android.os.Bundle):0 -> onCreate
-    157:157:int dp(int):0:0 -> onCreate
-    157:157:android.widget.LinearLayout buildEmpty():0 -> onCreate
-    157:157:android.view.View build():0 -> onCreate
-    157:157:void onCreate(android.os.Bundle):0 -> onCreate
-    158:158:android.widget.LinearLayout buildEmpty():0:0 -> onCreate
-    158:158:android.view.View build():0 -> onCreate
-    158:158:void onCreate(android.os.Bundle):0 -> onCreate
-    159:159:int dp(int):0:0 -> onCreate
-    159:159:android.widget.LinearLayout buildEmpty():0 -> onCreate
-    159:159:android.view.View build():0 -> onCreate
-    159:159:void onCreate(android.os.Bundle):0 -> onCreate
-    160:160:android.widget.LinearLayout buildEmpty():0:0 -> onCreate
-    160:160:android.view.View build():0 -> onCreate
-    160:160:void onCreate(android.os.Bundle):0 -> onCreate
-    161:161:android.widget.TextView label(java.lang.String,float,int,boolean):0:0 -> onCreate
-    161:161:android.widget.LinearLayout buildEmpty():0 -> onCreate
-    161:161:android.view.View build():0 -> onCreate
-    161:161:void onCreate(android.os.Bundle):0 -> onCreate
-    162:162:int dp(int):0:0 -> onCreate
-    162:162:android.widget.LinearLayout buildEmpty():0 -> onCreate
-    162:162:android.view.View build():0 -> onCreate
-    162:162:void onCreate(android.os.Bundle):0 -> onCreate
-    163:163:android.widget.LinearLayout buildEmpty():0:0 -> onCreate
-    163:163:android.view.View build():0 -> onCreate
-    163:163:void onCreate(android.os.Bundle):0 -> onCreate
-    164:164:android.widget.TextView label(java.lang.String,float,int,boolean):0:0 -> onCreate
-    164:164:android.widget.LinearLayout buildEmpty():0 -> onCreate
-    164:164:android.view.View build():0 -> onCreate
-    164:164:void onCreate(android.os.Bundle):0 -> onCreate
-    165:165:android.widget.LinearLayout buildEmpty():0:0 -> onCreate
-    165:165:android.view.View build():0 -> onCreate
-    165:165:void onCreate(android.os.Bundle):0 -> onCreate
-    166:166:int dp(int):0:0 -> onCreate
-    166:166:android.widget.LinearLayout buildEmpty():0 -> onCreate
-    166:166:android.view.View build():0 -> onCreate
-    166:166:void onCreate(android.os.Bundle):0 -> onCreate
-    167:167:android.widget.LinearLayout buildEmpty():0:0 -> onCreate
-    167:167:android.view.View build():0 -> onCreate
-    167:167:void onCreate(android.os.Bundle):0 -> onCreate
-    168:168:int dp(int):0:0 -> onCreate
-    168:168:android.widget.LinearLayout buildEmpty():0 -> onCreate
-    168:168:android.view.View build():0 -> onCreate
-    168:168:void onCreate(android.os.Bundle):0 -> onCreate
-    169:169:android.widget.LinearLayout buildEmpty():0:0 -> onCreate
-    169:169:android.view.View build():0 -> onCreate
-    169:169:void onCreate(android.os.Bundle):0 -> onCreate
-    170:170:android.view.View build():0:0 -> onCreate
-    170:170:void onCreate(android.os.Bundle):0 -> onCreate
-    171:171:android.widget.TextView label(java.lang.String,float,int,boolean):0:0 -> onCreate
-    171:171:android.view.View build():0 -> onCreate
-    171:171:void onCreate(android.os.Bundle):0 -> onCreate
-    172:172:android.view.View build():0:0 -> onCreate
-    172:172:void onCreate(android.os.Bundle):0 -> onCreate
-    173:173:int dp(int):0:0 -> onCreate
-    173:173:android.view.View build():0 -> onCreate
-    173:173:void onCreate(android.os.Bundle):0 -> onCreate
-    174:174:android.view.View build():0:0 -> onCreate
-    174:174:void onCreate(android.os.Bundle):0 -> onCreate
-    175:175:void onCreate(android.os.Bundle):0:0 -> onCreate
-    176:176:void registerUsb():0:0 -> onCreate
-    176:176:void onCreate(android.os.Bundle):0 -> onCreate
-    177:177:void askPermissions():0:0 -> onCreate
-    177:177:void onCreate(android.os.Bundle):0 -> onCreate
-    178:178:void onCreate(android.os.Bundle):0:0 -> onCreate
+    155:155:void onCreate(android.os.Bundle):0:0 -> onCreate
     1:1:void openUsb(java.lang.String,java.lang.String):0:0 -> p
     1:1:boolean randomAddr(java.lang.String):0:0 -> q
     5:24:java.io.File logsDir():0:0 -> r
@@ -3203,13 +3127,13 @@ com.doubao.bleterm.MainActivity$DeviceAdapter -> h0:
     30:33:boolean com.doubao.bleterm.MainActivity.access$1000(com.doubao.bleterm.MainActivity):0:0 -> notifyDataSetChanged
     30:33:void notifyDataSetChanged():0 -> notifyDataSetChanged
     34:58:void notifyDataSetChanged():0:0 -> notifyDataSetChanged
-    59:62:void com.doubao.bleterm.MainActivity.refreshEmpty():0:0 -> notifyDataSetChanged
-    59:62:void com.doubao.bleterm.MainActivity.access$5800(com.doubao.bleterm.MainActivity):0 -> notifyDataSetChanged
+    59:64:void com.doubao.bleterm.MainActivity.refreshEmpty():0:0 -> notifyDataSetChanged
+    59:64:void com.doubao.bleterm.MainActivity.access$5800(com.doubao.bleterm.MainActivity):0 -> notifyDataSetChanged
       # {"id":"com.android.tools.r8.rewriteFrame","conditions":["throws(Ljava/lang/NullPointerException;)"],"actions":["removeInnerFrames(1)"]}
-    59:62:void notifyDataSetChanged():0 -> notifyDataSetChanged
-    63:81:void com.doubao.bleterm.MainActivity.refreshEmpty():0:0 -> notifyDataSetChanged
-    63:81:void com.doubao.bleterm.MainActivity.access$5800(com.doubao.bleterm.MainActivity):0 -> notifyDataSetChanged
-    63:81:void notifyDataSetChanged():0 -> notifyDataSetChanged
+    59:64:void notifyDataSetChanged():0 -> notifyDataSetChanged
+    65:68:void com.doubao.bleterm.MainActivity.refreshEmpty():0:0 -> notifyDataSetChanged
+    65:68:void com.doubao.bleterm.MainActivity.access$5800(com.doubao.bleterm.MainActivity):0 -> notifyDataSetChanged
+    65:68:void notifyDataSetChanged():0 -> notifyDataSetChanged
 com.doubao.bleterm.TerminalActivity -> com.doubao.bleterm.TerminalActivity:
     java.lang.StringBuilder screen -> A
     float lastTouchY -> A0
