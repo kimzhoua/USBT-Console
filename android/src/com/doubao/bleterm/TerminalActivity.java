@@ -41,6 +41,8 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.BackgroundColorSpan;
 import android.text.TextUtils;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.DragEvent;
 import android.view.GestureDetector;
 import android.view.HapticFeedbackConstants;
@@ -4421,6 +4423,7 @@ public class TerminalActivity extends Activity {
         sheetCapPx = (int) (getResources().getDisplayMetrics().heightPixels * 0.66f);
         final boolean isNew = idx < 0;
         if (!isNew && (idx >= quickCmds.size())) return;
+        cmdAskSync = null;   // 上一次编辑弹窗的回调作废
         final String vendor = isNew ? qcVendor : quickCmds.get(idx)[0];
         LinearLayout list = openSheet(isNew ? "新建命令" : "编辑命令", new Runnable() {
             @Override
@@ -4429,8 +4432,15 @@ public class TerminalActivity extends Activity {
             }
         });
 
-        // 顶行：左边厂商标签，右边「发送前确认」小开关（默认关）
+        // 顶行：左边厂商标签，右边「发送前确认」小开关
+        // 默认值不写死，按命令内容猜：查看类关、改配置的开；用户点一下就以用户的为准
         final String[] ask = {isNew ? "0" : (quickCmds.get(idx).length > 3 ? quickCmds.get(idx)[3] : "0")};
+        final boolean[] autoAsk = {true};
+        if (!isNew) {
+            // 存着的值和「按内容猜的值」一样 → 说明还是自动的，继续跟着内容走；
+            // 不一样 → 用户自己改过，不要再覆盖他
+            autoAsk[0] = qcSuggestConfirm(quickCmds.get(idx)[2]).equals(ask[0]);
+        }
         final TextView askBtn = new TextView(this);
         askBtn.setTextSize(10.5f);
         askBtn.setTypeface(Typeface.DEFAULT_BOLD);
@@ -4440,11 +4450,28 @@ public class TerminalActivity extends Activity {
         askBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                autoAsk[0] = false;          // 用户自己点过了，就别再自动改回去
                 ask[0] = "1".equals(ask[0]) ? "0" : "1";
                 styleAskBtn(askBtn, ask[0]);
             }
         });
         styleAskBtn(askBtn, ask[0]);
+
+        // 命令内容一变，自动挡就跟着重新判断
+        cmdAskSync = new Runnable() {
+            @Override
+            public void run() {
+                if (!autoAsk[0]) return;
+                String want = qcSuggestConfirm(joinQuickLines(cmdFieldsText()));
+                if (want.equals(ask[0])) return;
+                ask[0] = want;
+                styleAskBtn(askBtn, ask[0]);
+            }
+        };
+        if (isNew) {
+            ask[0] = "0";
+            styleAskBtn(askBtn, ask[0]);
+        }
 
         TextView tag = label("厂商 · " + vendor, 10.5f, p.accent, true);
         tag.setBackground(Ui.box(this, p.accentSoft, 9));
@@ -4484,7 +4511,8 @@ public class TerminalActivity extends Activity {
         buildCmdFields(list, isNew ? "" : quickCmds.get(idx)[2].replace(QC_MULTI, '\n'), 8);
 
         TextView note = label("一条命令一个框，按顺序一条条发（间隔约 0.45 秒）；结尾符（"
-                + termName() + "）每条后面自动补；长按某条可上下拖动换顺序", 10, p.hint, false);
+                + termName() + "）每条后面自动补；长按某条可上下拖动换顺序\n"
+                + "「display / show / get」这类只看不改的命令默认不用确认，会改配置的默认要确认，点右上角随时可改", 10, p.hint, false);
         note.setLineSpacing(dp(3), 1f);
         note.setPadding(dp(16), dp(8), dp(16), 0);
         list.addView(note);
@@ -4505,8 +4533,9 @@ public class TerminalActivity extends Activity {
                     return;
                 }
                 String n = name.getText().toString().trim();
-                if (isNew) quickCmds.add(new String[]{vendor, n, t, ask[0]});
-                else quickCmds.set(idx, new String[]{vendor, n, t, ask[0]});
+                String flag = autoAsk[0] ? qcSuggestConfirm(t) : ask[0];
+                if (isNew) quickCmds.add(new String[]{vendor, n, t, flag});
+                else quickCmds.set(idx, new String[]{vendor, n, t, flag});
                 saveQuick();
                 dismissSheet();
                 showQuickList(vendor);
@@ -4785,6 +4814,13 @@ public class TerminalActivity extends Activity {
         e.setLongClickable(false);   // 长按交给外面做拖动排序
         e.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        e.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable s) {
+                if (cmdAskSync != null) cmdAskSync.run();
+            }
+        });
         row.addView(e, new LinearLayout.LayoutParams(0, dp(44), 1f));
 
         final TextView del = label("×", 16, p.hint, false);
@@ -5105,6 +5141,41 @@ public class TerminalActivity extends Activity {
         t.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         return t.getMeasuredWidth();
+    }
+
+    /** 只看不改的命令开头：这些默认不用弹确认 */
+    private static final String[] QC_READ_VERBS = {
+            "display", "show", "disp", "dis", "sh", "get", "diagnose", "ping",
+            "tracert", "traceroute", "more", "dir", "pwd", "ls", "cat", "help", "?"};
+
+    /** 只是调显示、切视图，不动配置，也不当危险操作 */
+    private static final String[] QC_SAFE_VERBS = {
+            "screen-length", "terminal length", "terminal monitor", "undo terminal",
+            "no terminal", "set cli", "set output", "config system console",
+            "logging console", "end", "quit", "exit", "return"};
+
+    /** 这一行是不是「看一眼就完事」的命令 */
+    private static boolean qcLineSafe(String line) {
+        String t = line.trim().toLowerCase(Locale.ROOT);
+        if (t.length() == 0) return true;
+        for (String p : QC_READ_VERBS) if (t.equals(p) || t.startsWith(p + " ")) return true;
+        for (String p : QC_SAFE_VERBS) if (t.equals(p) || t.startsWith(p + " ")) return true;
+        return false;
+    }
+
+    /**
+     * 按命令内容猜「要不要发送前确认」：
+     * 全是 display / show / get 这类查看命令 → 关；只要有一行会改东西（undo、snmp-agent、
+     * interface、write、save…）或者认不出来 → 开。用户在弹窗里随时可以自己改。
+     */
+    private static String qcSuggestConfirm(String body) {
+        if (body == null) return "0";
+        for (String line : body.split("[\r\n" + QC_MULTI + "]+")) {
+            String t = line.trim();
+            if (t.length() == 0) continue;
+            if (!qcLineSafe(t)) return "1";
+        }
+        return "0";
     }
 
     /** 这条命令要不要先确认一下 */
@@ -6072,6 +6143,8 @@ public class TerminalActivity extends Activity {
     // 命令编辑：一条命令一个输入框
     private CmdBox cmdBox;
     private final List<EditText> cmdFields = new ArrayList<EditText>();
+    /** 命令框内容变了要回调（编辑弹窗里用来重算「发送前确认」默认值）；别处为 null */
+    private Runnable cmdAskSync;
     private LinearLayout sheetList;
     /** 面板本身（竖向 LinearLayout）：加在它末尾的东西固定在底部，不跟内容滚 */
     private LinearLayout sheetPanel;
