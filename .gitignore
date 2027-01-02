@@ -14,5 +14,5 @@ local.properties
 **/build/USBT-Console.jar
 **/build/USBT Console.app/
 
-# 在线更新用的发布包要进仓库（jsDelivr 从这里取）
-!android/ota/*.apk
+# OTA 发布目录由 publish_ota.py 直接走 GitHub API 上传，不进仓库
+dist/

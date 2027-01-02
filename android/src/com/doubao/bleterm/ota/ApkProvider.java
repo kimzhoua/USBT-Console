@@ -35,7 +35,7 @@ public final class ApkProvider extends ContentProvider {
         }
         Context c = getContext();
         if (c == null) throw new FileNotFoundException("no ctx");
-        File f = new File(new File(c.getExternalFilesDir(null), "ota"), name);
+        File f = new File(new File(c.getFilesDir(), "update"), name);
         if (!f.exists()) throw new FileNotFoundException(name);
         return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
     }
