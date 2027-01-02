@@ -3993,17 +3993,17 @@ public class TerminalActivity extends Activity {
                 editQuick(idx);
             }
         });
+        final String title = e[1].length() == 0 ? qcFirstLine(e[2]) : e[1];
         sheetRow(g, "copy", "复制这条命令（放到最后）", null, true, new Runnable() {
             @Override
             public void run() {
-                String nm = e[1].trim();
-                String name = nm.length() == 0 ? "" : (nm.endsWith("副本") ? nm : nm + " 副本");
-                String flag = e.length > 3 ? e[3] : "0";
-                quickCmds.add(quickCmds.size(),
-                        new String[]{vendor, name, e[2], flag});   // 原样复制，排在最后
-                saveQuick();
-                showQuickList(vendor);
-                toast("已复制一条，放到列表最后");
+                sheetConfirm("复制「" + title + "」这条命令，新的一条会排在本厂商列表的最后？原来的命令不会有任何改动。",
+                        "复制", new Runnable() {
+                            @Override
+                            public void run() {
+                                doCopyQuick(e, vendor);
+                            }
+                        });
             }
         });
         sheetRow(g, "pencil", "临时改参数发送", null, true, new Runnable() {
@@ -4027,13 +4027,31 @@ public class TerminalActivity extends Activity {
         sheetRow(g, "trash", "删除这条命令", null, false, new Runnable() {
             @Override
             public void run() {
-                if (idx >= 0 && idx < quickCmds.size()) quickCmds.remove(idx);
-                saveQuick();
-                toast("已删除");
-                showQuickList(vendor);
+                sheetConfirm("删除「" + title + "」这条命令？删掉以后只能靠导入备份找回来。",
+                        "删除", new Runnable() {
+                            @Override
+                            public void run() {
+                                int at = quickIndexOf(e);
+                                if (at >= 0 && at < quickCmds.size()) quickCmds.remove(at);
+                                saveQuick();
+                                toast("已删除");
+                                showQuickList(vendor);
+                            }
+                        });
             }
         });
         tail(list);
+    }
+
+    /** 复制一条命令到本厂商列表最后（原件不动） */
+    private void doCopyQuick(String[] e, String vendor) {
+        String nm = e[1].trim();
+        String name = nm.length() == 0 ? "" : (nm.endsWith("副本") ? nm : nm + " 副本");
+        String flag = e.length > 3 ? e[3] : "0";
+        quickCmds.add(quickCmds.size(), new String[]{vendor, name, e[2], flag});
+        saveQuick();
+        showQuickList(vendor);
+        toast("已复制一条，放到列表最后");
     }
 
     // ================= 快捷命令导出 / 导入 =================
