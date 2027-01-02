@@ -8250,11 +8250,33 @@ public class TerminalActivity extends Activity {
     private boolean logPickMode;
     private final java.util.LinkedHashSet<String> logPicked = new java.util.LinkedHashSet<String>();
 
+    /** 自动记录里“今天之前的”是否已经点开 */
+    private boolean logOlderOpen;
+
+    /** 今天零点的时间戳，用来把日志分成“今天 / 更早” */
+    private long dayStartTs() {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        c.set(java.util.Calendar.MINUTE, 0);
+        c.set(java.util.Calendar.SECOND, 0);
+        c.set(java.util.Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
+    }
+
+    private long tsOf(String s) {
+        try {
+            return Long.parseLong(s);
+        } catch (Throwable e) {
+            return 0L;
+        }
+    }
+
     private void showLogsSheet() {
         sheetGlass = false;
         adoptOrphanAutoLogs();
         logScope = "";
         logPickMode = false;
+        logOlderOpen = false;
         logPicked.clear();
         openSheet("日志记录", new Runnable() {
             @Override
@@ -8412,6 +8434,7 @@ public class TerminalActivity extends Activity {
             @Override
             public void onClick(View v) {
                 logScope = scope;
+                logOlderOpen = false;      // 每次进“自动记录”只先看今天的
                 logPickMode = false;
                 logPicked.clear();
                 fillLogSheet();
@@ -8515,7 +8538,61 @@ public class TerminalActivity extends Activity {
             sheetList.addView(none);
             return;
         }
-        for (String[] e : rows) sheetList.addView(logRow(e[0], e[1], e[2], "a".equals(logScope)), logRowLp());
+
+        boolean auto = "a".equals(logScope);
+        List<String[]> today = new ArrayList<String[]>();
+        List<String[]> older = new ArrayList<String[]>();
+        if (auto) {
+            long from = dayStartTs();
+            for (String[] e : rows) {
+                if (tsOf(e[0]) >= from) today.add(e);
+                else older.add(e);
+            }
+        }
+
+        if (auto) {
+            if (today.isEmpty()) {
+                TextView none = label("今天还没有记录", 11f, p.hint, false);
+                none.setPadding(dp(16), dp(10), dp(16), dp(2));
+                sheetList.addView(none);
+            }
+            for (String[] e : today) {
+                sheetList.addView(logRow(e[0], e[1], e[2], true), logRowLp());
+            }
+            if (!older.isEmpty()) {
+                // 今天之前的先折叠：点一下才全部铺开
+                TextView fold = label(logOlderOpen
+                                ? "收起更早的记录（" + older.size() + " 条）"
+                                : "更早的记录 · " + older.size() + " 条 · 点开看全部",
+                        lsp(11.5f), p.accent, true);
+                fold.setGravity(Gravity.CENTER);
+                fold.setBackground(Ui.tap(this, p, p.accentSoft, 12));
+                fold.setPadding(dp(10), ldp(9), dp(10), ldp(9));
+                fold.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        logOlderOpen = !logOlderOpen;
+                        fillLogSheet();
+                    }
+                });
+                LinearLayout.LayoutParams flp2 = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                flp2.leftMargin = dp(6);
+                flp2.rightMargin = dp(6);
+                flp2.topMargin = dp(6);
+                flp2.bottomMargin = dp(2);
+                sheetList.addView(fold, flp2);
+                if (logOlderOpen) {
+                    for (String[] e : older) {
+                        sheetList.addView(logRow(e[0], e[1], e[2], true), logRowLp());
+                    }
+                }
+            }
+        } else {
+            for (String[] e : rows) {
+                sheetList.addView(logRow(e[0], e[1], e[2], false), logRowLp());
+            }
+        }
     }
 
     /** 选中的日志：一条直接分享 txt，多条打包成一个 zip 再分享 */
