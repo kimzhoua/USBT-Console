@@ -4690,13 +4690,6 @@ public class TerminalActivity extends Activity {
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         row.addView(e, new LinearLayout.LayoutParams(0, dp(44), 1f));
 
-        // 三条横杠的手柄：按住它就能上下拖，不必长按（手势由 CmdBox 从按下那一刻整段接管）
-        View handle = new IconView(this, "list", p.hint);
-        handle.setClickable(false);
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(dp(28), dp(44));
-        hlp.leftMargin = dp(4);
-        row.addView(handle, hlp);
-
         final TextView del = label("×", 16, p.hint, false);
         del.setGravity(Gravity.CENTER);
         del.setBackground(Ui.tap(this, p, p.press, 12));
@@ -4770,13 +4763,6 @@ public class TerminalActivity extends Activity {
             if (idx < 0) idx = 0;
             if (idx > n - 1) idx = n - 1;
             return idx;
-        }
-
-        /** 落点是不是在右起第二个（手柄）那一格里 */
-        private boolean inHandleZone(View row, float x) {
-            if (row == null) return false;
-            float right = row.getWidth();
-            return x >= right - dp(74) && x < right - dp(40);
         }
 
         /** 落点在哪个行（把行间距也算进去，别在缝里就摸不到） */
@@ -4903,14 +4889,8 @@ public class TerminalActivity extends Activity {
                     if (idx < 0) return false;
                     final View row = getChildAt(idx);
                     if (row == null) return false;
-                    // 手柄区：[右-74dp, 右-40dp]；按下去就立刻开始拖，整段手势归我，
-                    // 这样 ScrollView 根本没机会把手势抢去滚动
-                    if (inHandleZone(row, downX)) {
-                        beginDrag(row, downY, downRawY);
-                        return true;
-                    }
-                    // × 那一段留给它自己的点击
-                    if (downX >= row.getWidth() - dp(40)) return false;
+                    // × 那一段留给它自己的点击，别在这里起拖
+                    if (downX >= row.getWidth() - dp(42)) return false;
                     final float y0 = downY;
                     final float ry0 = downRawY;
                     arm = new Runnable() {
