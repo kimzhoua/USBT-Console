@@ -102,6 +102,8 @@ public final class DeviceSim {
     private final List<String> pending = new ArrayList<String>();
     private int pendingAt;
     private int confirm;
+    /** 刚用字母回答过 Y/N，紧跟着的那个回车不要再走一遍提交流程 */
+    private boolean ateEnter;
     private boolean lastWasCr;
     private int escState;
     private final StringBuilder escBuf = new StringBuilder();
@@ -120,6 +122,8 @@ public final class DeviceSim {
     String snmpLocation = "";
     String engineId = "800007DB0300E0FC1234";
     boolean trapOn;
+    /** 已建的 SNMPv3 用户（usm-user），target-host 引用它之前必须先存在 */
+    final List<String> usm = new ArrayList<String>();
     String trapSource = "";
     boolean ntpOn;
     String ntpServer = "";
@@ -281,7 +285,7 @@ public final class DeviceSim {
     }
 
     void outPrompt() {
-        if (!paging) out(prompt());
+        if (!paging && confirm <= 0) out(prompt());
     }
 
     void stdout(String text) {
@@ -438,9 +442,11 @@ public final class DeviceSim {
             out(String.valueOf(c));
             if (c == 'y' || c == 'Y') {
                 out(RN);
+                ateEnter = true;
                 doConfirm(true);
             } else if (c == 'n' || c == 'N') {
                 out(RN);
+                ateEnter = true;
                 doConfirm(false);
             } else {
                 out(RN + errWrongParam());
@@ -454,8 +460,8 @@ public final class DeviceSim {
     }
 
     private String errWrongParam() {
-        return huawei ? "Error: Wrong parameter found at '^' position."
-                : "% Wrong parameter found at '^' position.";
+        return (huawei ? "Error: Wrong parameter found at '^' position."
+                : "% Wrong parameter found at '^' position.") + RN;
     }
 
     private void onBackspace() {
@@ -575,6 +581,10 @@ public final class DeviceSim {
     }
 
     private void onEnter() {
+        if (ateEnter) {
+            ateEnter = false;
+            return;
+        }
         if (paging) {
             page(false);
             return;
@@ -709,13 +719,13 @@ public final class DeviceSim {
     }
 
     private String unrecognized() {
-        return huawei ? "Error: Unrecognized command found at '^' position."
-                : "% Unrecognized command found at '^' position.";
+        return (huawei ? "Error: Unrecognized command found at '^' position."
+                : "% Unrecognized command found at '^' position.") + RN;
     }
 
     private String incomplete() {
-        return huawei ? "Error: Incomplete command found at '^' position."
-                : "% Incomplete command found at '^' position.";
+        return (huawei ? "Error: Incomplete command found at '^' position."
+                : "% Incomplete command found at '^' position.") + RN;
     }
 
     private static boolean matches(String[] kt, String[] in) {
@@ -790,6 +800,8 @@ public final class DeviceSim {
             if (b.length() > 0) b.append(RN);
             b.append(l);
         }
+        // 过滤后别把结尾的换行吃掉，否则提示符会粘在最后一行命令后面
+        if (b.length() > 0 && text.endsWith(RN) && !b.toString().endsWith(RN)) b.append(RN);
         return b.toString();
     }
 

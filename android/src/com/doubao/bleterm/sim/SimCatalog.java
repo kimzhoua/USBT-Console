@@ -463,6 +463,11 @@ final class SimCatalog {
                 }
             }
             if (ip == null) return d.needMore("snmp-agent target-host trap");
+            // 真机上这里会先校验：SNMPv3 的 securityname 必须是已创建的 usm 用户，
+            // 否则报错。以前模拟器默默接受，结果把「先配用户、再配目标主机」的顺序搞反了也看不出来。
+            if ("v3".equals(ver) && sec.length() > 0 && !d.usm.contains(sec)) {
+                return "Error: The user does not exist." + nl();
+            }
             DeviceSim.TrapHost h = new DeviceSim.TrapHost();
             h.ip = ip;
             h.port = port;
@@ -479,11 +484,15 @@ final class SimCatalog {
 
         d.reg(t, "snmp-agent trap enable", a -> {
             d.trapOn = true;
-            d.askConfirm(4);
-            d.say(hw ? "Info: All switches of SNMP trap/notification will be open." + nl()
-                    + "Continue? [Y/N]:"
-                    : "Info: SNMP trap is enabled." + nl());
-            return hw ? null : "";
+            // 华为会二次确认；华三是直接打开、一声不吭。
+            // 以前华三也进了确认态，结果下一条命令的首字母被当成 Y/N 吃掉。
+            if (hw) {
+                d.askConfirm(4);
+                d.say("Info: All switches of SNMP trap/notification will be open." + nl()
+                        + "Continue? [Y/N]:");
+                return null;
+            }
+            return "";
         });
         d.undo(t, "snmp-agent trap enable", a -> {
             d.trapOn = false;
@@ -497,6 +506,9 @@ final class SimCatalog {
         });
 
         d.reg(t, "snmp-agent usm-user", a -> {
+            // snmp-agent usm-user v3 <用户名> <组名> [simple ...]
+            if (a.length < 2) return d.needMore("snmp-agent usm-user");
+            if (!d.usm.contains(a[1])) d.usm.add(a[1]);
             return "Info: The user is added successfully." + nl();
         });
         d.reg(t, "snmp-agent group", a -> "");
