@@ -8597,57 +8597,51 @@ public class TerminalActivity extends Activity {
         }
 
         boolean auto = "a".equals(logScope);
+        // 自动记录和手动保存都按天折叠：默认只铺今天的，之前的收在一颗胶囊下面
         List<String[]> today = new ArrayList<String[]>();
         List<String[]> older = new ArrayList<String[]>();
-        if (auto) {
-            long from = dayStartTs();
-            for (String[] e : rows) {
-                if (tsOf(e[0]) >= from) today.add(e);
-                else older.add(e);
-            }
+        long from = dayStartTs();
+        for (String[] e : rows) {
+            if (tsOf(e[0]) >= from) today.add(e);
+            else older.add(e);
         }
 
-        if (auto) {
-            if (today.isEmpty()) {
-                TextView none = label("今天还没有记录", 11f, p.hint, false);
-                none.setPadding(dp(16), dp(10), dp(16), dp(2));
-                sheetList.addView(none);
-            }
-            for (String[] e : today) {
-                sheetList.addView(logRow(e[0], e[1], e[2], true), logRowLp());
-            }
-            if (!older.isEmpty()) {
-                // 今天之前的先折叠：点一下才全部铺开
-                TextView fold = label(logOlderOpen
-                                ? "收起更早的记录（" + older.size() + " 条）"
-                                : "更早的记录 · " + older.size() + " 条 · 点开看全部",
-                        lsp(11.5f), p.accent, true);
-                fold.setGravity(Gravity.CENTER);
-                fold.setBackground(Ui.tap(this, p, p.accentSoft, 12));
-                fold.setPadding(dp(10), ldp(9), dp(10), ldp(9));
-                fold.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        logOlderOpen = !logOlderOpen;
-                        fillLogSheet();
-                    }
-                });
-                LinearLayout.LayoutParams flp2 = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                flp2.leftMargin = dp(6);
-                flp2.rightMargin = dp(6);
-                flp2.topMargin = dp(6);
-                flp2.bottomMargin = dp(2);
-                sheetList.addView(fold, flp2);
-                if (logOlderOpen) {
-                    for (String[] e : older) {
-                        sheetList.addView(logRow(e[0], e[1], e[2], true), logRowLp());
-                    }
+        if (today.isEmpty()) {
+            TextView none = label(auto ? "今天还没有记录" : "今天还没有保存的日志", 11f, p.hint, false);
+            none.setPadding(dp(16), dp(10), dp(16), dp(2));
+            sheetList.addView(none);
+        }
+        for (String[] e : today) {
+            sheetList.addView(logRow(e[0], e[1], e[2], auto), logRowLp());
+        }
+        if (!older.isEmpty()) {
+            // 今天之前的先折叠：点一下才全部铺开
+            final String openTxt = auto ? "收起更早的记录（" + older.size() + " 条）"
+                    : "收起今天之前的（" + older.size() + " 条）";
+            final String shutTxt = auto ? "更早的记录 · " + older.size() + " 条 · 点开看全部"
+                    : "今天之前的 · " + older.size() + " 条 · 点开看全部";
+            TextView fold = label(logOlderOpen ? openTxt : shutTxt, lsp(11.5f), p.accent, true);
+            fold.setGravity(Gravity.CENTER);
+            fold.setBackground(Ui.tap(this, p, p.accentSoft, 12));
+            fold.setPadding(dp(10), ldp(9), dp(10), ldp(9));
+            fold.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    logOlderOpen = !logOlderOpen;
+                    fillLogSheet();
                 }
-            }
-        } else {
-            for (String[] e : rows) {
-                sheetList.addView(logRow(e[0], e[1], e[2], false), logRowLp());
+            });
+            LinearLayout.LayoutParams flp2 = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            flp2.leftMargin = dp(6);
+            flp2.rightMargin = dp(6);
+            flp2.topMargin = dp(6);
+            flp2.bottomMargin = dp(2);
+            sheetList.addView(fold, flp2);
+            if (logOlderOpen) {
+                for (String[] e : older) {
+                    sheetList.addView(logRow(e[0], e[1], e[2], auto), logRowLp());
+                }
             }
         }
     }
