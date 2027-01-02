@@ -4401,8 +4401,11 @@ public class TerminalActivity extends Activity {
         nlp.rightMargin = dp(12);
         list.addView(name, nlp);
 
+        // 粘一大段进来，点一下自动拆成一行一条
+        addBulkPaste(list);
+
         // 一条命令一个框，按下「＋ 再加一条命令」可以继续加框
-        buildCmdFields(list, isNew ? "" : quickCmds.get(idx)[2].replace(QC_MULTI, '\n'), 10);
+        buildCmdFields(list, isNew ? "" : quickCmds.get(idx)[2].replace(QC_MULTI, '\n'), 8);
 
         TextView note = label("一条命令一个框，按顺序一条条发（间隔约 0.45 秒）；结尾符（"
                 + termName() + "）每条后面自动补；长按某条可上下拖动换顺序", 10, p.hint, false);
@@ -4459,6 +4462,107 @@ public class TerminalActivity extends Activity {
         tail(list);
 
         focusCmdField(cmdFields.size() > 0 ? cmdFields.get(cmdFields.size() - 1) : null, false);
+    }
+
+    // ===== 批量粘贴识别 =====
+
+    /** 把一大段文本按行拆成命令，顺手丢掉空行和配置里的 # / ! 注释行 */
+    private List<String> splitCmdLines(String raw) {
+        List<String> r = new ArrayList<String>();
+        if (raw == null) return r;
+        for (String line : raw.split("[\\r\\n]+")) {
+            String t = line.trim();
+            if (t.length() == 0) continue;
+            if (t.startsWith("#") || t.startsWith("!")) continue;
+            if (r.size() >= 60) break;
+            r.add(t);
+        }
+        return r;
+    }
+
+    /** 用一组命令重建下面那排框（识别后整体替换，最省事也最不容易错） */
+    private void fillCmdFields(List<String> lines) {
+        if (cmdBox == null) return;
+        cmdBox.removeAllViews();
+        cmdFields.clear();
+        if (lines != null) {
+            for (String line : lines) addCmdField(line);
+        }
+        if (cmdFields.isEmpty()) addCmdField("");
+    }
+
+    /** 编辑弹窗里的「批量粘贴」：展开后粘一段，点识别即拆成一行一条 */
+    private void addBulkPaste(LinearLayout list) {
+        final TextView toggle = label("批量粘贴多条命令 · 展开", 11.5f, p.accent, true);
+        toggle.setGravity(Gravity.CENTER);
+        toggle.setBackground(Ui.tap(this, p, p.accentSoft, 11));
+        toggle.setPadding(0, dp(9), 0, dp(9));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.leftMargin = dp(12);
+        tlp.rightMargin = dp(12);
+        tlp.topMargin = dp(8);
+        list.addView(toggle, tlp);
+
+        final LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setVisibility(View.GONE);
+
+        final EditText bulk = field("把整段命令粘到这里，一条一行", "");
+        bulk.setSingleLine(false);
+        bulk.setMinLines(3);
+        bulk.setMaxLines(8);
+        bulk.setGravity(Gravity.TOP | Gravity.START);
+        bulk.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        panel.addView(bulk, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final TextView go = label("识别并拆成一行一条", 12, p.onAccent, true);
+        go.setGravity(Gravity.CENTER);
+        go.setBackground(Ui.tap(this, p, p.accent, 11));
+        go.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                List<String> lines = splitCmdLines(bulk.getText().toString());
+                if (lines.isEmpty()) {
+                    toast("没识别到命令内容");
+                    return;
+                }
+                fillCmdFields(lines);
+                toast("识别到 " + lines.size() + " 条，已按行排好");
+                focusCmdField(cmdFields.get(cmdFields.size() - 1), true);
+            }
+        });
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+        glp.topMargin = dp(8);
+        panel.addView(go, glp);
+
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.leftMargin = dp(12);
+        plp.rightMargin = dp(12);
+        plp.topMargin = dp(8);
+        list.addView(panel, plp);
+
+        toggle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                boolean open = panel.getVisibility() != View.VISIBLE;
+                panel.setVisibility(open ? View.VISIBLE : View.GONE);
+                toggle.setText(open ? "批量粘贴多条命令 · 收起" : "批量粘贴多条命令 · 展开");
+                if (open) {
+                    if (bulk.getText().length() == 0) {
+                        String c = clipText();
+                        if (c.indexOf('\n') > 0) bulk.setText(c);   // 剪贴板里本来就是多行，直接填好
+                    }
+                    bulk.requestFocus();
+                    bulk.setSelection(bulk.getText().length());
+                }
+            }
+        });
     }
 
     // ===== 命令编辑：一条命令一个框 =====
