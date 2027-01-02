@@ -3437,13 +3437,13 @@ public class TerminalActivity extends Activity {
     private QcGrid gridRef;
 
     /** 厂商页的「多选合并」：选中了哪几条（按对象记，重画也不会丢） */
-    private final java.util.List<String[]> qcPick = new ArrayList<String[]>();
+    private final java.util.Set<String[]> qcPick = java.util.Collections
+            .newSetFromMap(new java.util.IdentityHashMap<String[], Boolean>());
     private boolean qcPickMode;
     private TextView qcMergeBtn;
 
     private boolean qcPicked(String[] e) {
-        for (String[] x : qcPick) if (x == e) return true;
-        return false;
+        return e != null && qcPick.contains(e);
     }
 
     private void exitPickMode(String vendor) {
@@ -3461,8 +3461,8 @@ public class TerminalActivity extends Activity {
     }
 
     /**
-     * 把选中的几条并成一条：命令按列表顺序一条条接起来（相邻重复的行只留一次），
-     * 名称取第一条加上「＋N条」，原来那几条就没用了。
+     * 把选中的几条并成一条新命令：命令按列表顺序一条条接起来（相邻重复的行只留一次），
+     * 名称取第一条加上「＋N条」，新命令排在最后，原来的几条原样保留。
      */
     private void mergePicked(final String vendor) {
         final List<String[]> picked = new ArrayList<String[]>();
@@ -3474,8 +3474,8 @@ public class TerminalActivity extends Activity {
             toast("至少选两条再合并");
             return;
         }
-        sheetConfirm("把选中的 " + picked.size() + " 条合并成一条命令？命令内容按顺序接起来，"
-                + "原来那 " + picked.size() + " 条会被删掉（随时可以再拆开编辑）。",
+        sheetConfirm("把选中的 " + picked.size() + " 条合并成一条新命令？命令内容按顺序接起来，"
+                + "原来那 " + picked.size() + " 条都保留，新命令排在列表最后。",
                 "合并", new Runnable() {
                     @Override
                     public void run() {
@@ -3485,13 +3485,6 @@ public class TerminalActivity extends Activity {
     }
 
     private void doMerge(List<String[]> picked, String vendor) {
-        int firstIdx = -1;
-        for (int i = 0; i < quickCmds.size(); i++) {
-            if (qcPicked(quickCmds.get(i))) {
-                firstIdx = i;
-                break;
-            }
-        }
         StringBuilder body = new StringBuilder();
         String last = "";
         boolean anyAsk = false;
@@ -3518,14 +3511,12 @@ public class TerminalActivity extends Activity {
         }
         // 有一条要确认就整体要确认；都不要的话再按内容猜一遍
         String flag = anyAsk ? "1" : qcSuggestConfirm(bodyText);
-        for (String[] e : picked) quickCmds.remove(e);
-        int at = Math.max(0, Math.min(firstIdx, quickCmds.size()));
-        quickCmds.add(at, new String[]{vendor, name, bodyText, flag});
+        quickCmds.add(quickCmds.size(), new String[]{vendor, name, bodyText, flag});   // 只新增，原来的都留着
         saveQuick();
         qcPickMode = false;
         qcPick.clear();
         showQuickList(vendor);
-        toast("已合并 " + picked.size() + " 条为一条，双击可改名");
+        toast("已合并成一条新命令，原来的 " + picked.size() + " 条都还在");
     }
 
     /** 本次打开面板里发过的命令（按 厂商+命令内容 记），关掉面板就清空 */
@@ -4888,6 +4879,11 @@ public class TerminalActivity extends Activity {
         final FrameLayout layer = new FrameLayout(this);
         layer.setBackgroundColor(p.scrim);
         layer.setClickable(true);
+        // 面板本身 elevation 14dp，不抬高的话这张确认卡会被面板压住看不见
+        if (Build.VERSION.SDK_INT >= 21) {
+            layer.setElevation(dp(30));
+            layer.setTranslationZ(dp(30));
+        }
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
