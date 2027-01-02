@@ -3190,7 +3190,43 @@ public class TerminalActivity extends Activity {
 
         renderQuickRows(rowsHost, vendor, "");
 
+        LinearLayout ops = new LinearLayout(this);
+        ops.setOrientation(LinearLayout.HORIZONTAL);
+        TextView expAll = qcPill("导出全部命令", true);
+        expAll.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showQuickExport(null, vendor);
+            }
+        });
+        TextView imp = qcPill("导入命令", false);
+        imp.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showQuickImport(vendor);
+            }
+        });
+        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        ops.addView(expAll, olp);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        ilp.leftMargin = dp(8);
+        ops.addView(imp, ilp);
+        LinearLayout.LayoutParams opslp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        opslp.leftMargin = dp(12);
+        opslp.rightMargin = dp(12);
+        opslp.topMargin = dp(10);
+        list.addView(ops, opslp);
+
         tail(list);
+    }
+
+    /** 「导出/导入」用的小胶囊按钮 */
+    private TextView qcPill(String text, boolean accent) {
+        TextView t = label(text, 11.5f, accent ? p.accent : p.sub, true);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(Ui.tap(this, p, accent ? p.accentSoft : p.field, 11));
+        return t;
     }
 
     private void renderQuickRows(LinearLayout host, String vendor, String query) {
@@ -3723,6 +3759,12 @@ public class TerminalActivity extends Activity {
                 showMoveSheet(idx, vendor);
             }
         });
+        sheetRow(g, "share", "导出这条命令", null, true, new Runnable() {
+            @Override
+            public void run() {
+                showQuickExport(e, vendor);
+            }
+        });
         sheetRow(g, "trash", "删除这条命令", null, false, new Runnable() {
             @Override
             public void run() {
@@ -3732,6 +3774,266 @@ public class TerminalActivity extends Activity {
                 showQuickList(vendor);
             }
         });
+        tail(list);
+    }
+
+    // ================= 快捷命令导出 / 导入 =================
+
+    /** 把快捷命令导成 JSON：only 为空表示全部 */
+    private String exportQuickJson(String[] only) {
+        try {
+            org.json.JSONObject root = new org.json.JSONObject();
+            root.put("app", "USBT Console");
+            root.put("type", "quick-commands");
+            root.put("version", 1);
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (String[] e : quickCmds) {
+                if (only != null && e != only) continue;
+                org.json.JSONObject c = new org.json.JSONObject();
+                c.put("vendor", e[0]);
+                c.put("name", e[1]);
+                org.json.JSONArray lines = new org.json.JSONArray();
+                for (String line : e[2].split(String.valueOf(QC_MULTI))) {
+                    String t = line.trim();
+                    if (t.length() > 0) lines.put(t);
+                }
+                c.put("lines", lines);
+                arr.put(c);
+            }
+            root.put("commands", arr);
+            return root.toString(2);
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    /** 导入 JSON，返回新增条数；-1 表示格式不对 */
+    private int importQuickJson(String text) {
+        String t = text == null ? "" : text.trim();
+        if (t.length() == 0) return -1;
+        try {
+            int a0 = t.indexOf('{');
+            int b0 = t.lastIndexOf('}');
+            if (a0 < 0 || b0 <= a0) return -1;
+            org.json.JSONObject root = new org.json.JSONObject(t.substring(a0, b0 + 1));
+            org.json.JSONArray arr;
+            if (root.has("commands")) {
+                arr = root.getJSONArray("commands");
+            } else {
+                arr = new org.json.JSONArray();
+                arr.put(root);
+            }
+            int added = 0;
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject c = arr.optJSONObject(i);
+                if (c == null) continue;
+                String vendor = c.optString("vendor", "通用").trim();
+                if (vendor.length() == 0) vendor = "通用";
+                String name = c.optString("name", "").replace("\n", " ").trim();
+                StringBuilder cmd = new StringBuilder();
+                org.json.JSONArray ls = c.optJSONArray("lines");
+                if (ls != null) {
+                    for (int k = 0; k < ls.length(); k++) {
+                        String line = ls.optString(k, "").trim();
+                        if (line.length() == 0) continue;
+                        if (cmd.length() > 0) cmd.append(QC_MULTI);
+                        cmd.append(line);
+                    }
+                } else {
+                    for (String line : c.optString("cmd", "").split("[\\r\\n]+")) {
+                        String w = line.trim();
+                        if (w.length() == 0) continue;
+                        if (cmd.length() > 0) cmd.append(QC_MULTI);
+                        cmd.append(w);
+                    }
+                }
+                String body = cmd.toString();
+                if (body.length() == 0) continue;
+                boolean dup = false;
+                for (String[] e : quickCmds) {
+                    if (e[0].equals(vendor) && e[2].equals(body)) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (dup) continue;
+                quickCmds.add(new String[]{vendor, name, body});
+                added++;
+            }
+            return added;
+        } catch (Throwable e) {
+            return -1;
+        }
+    }
+
+    private void showQuickExport(final String[] only, final String vendor) {
+        sheetGlass = false;
+        sheetCenter = true;
+        final String json = exportQuickJson(only);
+        if (json.length() == 0) {
+            toast("没有可导出的命令");
+            return;
+        }
+        LinearLayout list = openSheet(only == null ? "导出全部命令" : "导出这条命令", new Runnable() {
+            @Override
+            public void run() {
+                showQuickList(vendor);
+            }
+        });
+        sheetDismissTo = new Runnable() {
+            @Override
+            public void run() {
+                showQuickList(vendor);
+            }
+        };
+        sheetHint(list, "下面就是 JSON 文本；复制或导出文件后，在另一台手机上「导入命令」即可");
+
+        TextView body = new TextView(this);
+        body.setText(json);
+        body.setTextSize(9.5f);
+        body.setTypeface(Typeface.MONOSPACE);
+        body.setTextColor(p.text);
+        body.setTextIsSelectable(true);
+        body.setBackground(Ui.box(this, p.field, 12, p.stroke));
+        body.setPadding(dp(12), dp(10), dp(12), dp(10));
+
+        ScrollView box = new ScrollView(this);
+        box.setVerticalScrollBarEnabled(false);
+        box.addView(body, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(210));
+        blp.leftMargin = dp(12);
+        blp.rightMargin = dp(12);
+        blp.topMargin = dp(6);
+        list.addView(box, blp);
+
+        LinearLayout ops = new LinearLayout(this);
+        ops.setOrientation(LinearLayout.HORIZONTAL);
+        TextView copy = qcPill("复制 JSON", true);
+        copy.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                copyToClip(json);
+            }
+        });
+        TextView file = qcPill("导出文件 / 分享", false);
+        file.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                shareQuickJson(json, only == null ? "快捷命令" : "快捷命令-单条");
+            }
+        });
+        ops.addView(copy, new LinearLayout.LayoutParams(0, dp(38), 1f));
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        flp.leftMargin = dp(8);
+        ops.addView(file, flp);
+        LinearLayout.LayoutParams opslp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        opslp.leftMargin = dp(12);
+        opslp.rightMargin = dp(12);
+        opslp.topMargin = dp(10);
+        list.addView(ops, opslp);
+        tail(list);
+    }
+
+    /** 落成 .json 文件再分享出去，对方存下来也能读 */
+    private void shareQuickJson(String json, String title) {
+        String name = com.doubao.bleterm.core.Exports.safeName(title) + "-" + json.length() + ".json";
+        android.net.Uri uri = com.doubao.bleterm.core.Exports.saveTxt(this, name, json);
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType("text/plain");
+        i.putExtra(Intent.EXTRA_SUBJECT, name);
+        if (uri != null) {
+            i.putExtra(Intent.EXTRA_STREAM, uri);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } else {
+            i.putExtra(Intent.EXTRA_TEXT, json);
+        }
+        try {
+            startActivity(Intent.createChooser(i, uri != null ? "导出快捷命令" : "分享快捷命令"));
+            if (uri != null) toast("已导出：" + com.doubao.bleterm.core.Exports.where(name));
+        } catch (Throwable e) {
+            toast("没有可分享的应用");
+        }
+    }
+
+    private void showQuickImport(final String vendor) {
+        sheetGlass = false;
+        sheetCenter = true;
+        LinearLayout list = openSheet("导入命令", new Runnable() {
+            @Override
+            public void run() {
+                showQuickList(vendor);
+            }
+        });
+        sheetDismissTo = new Runnable() {
+            @Override
+            public void run() {
+                showQuickList(vendor);
+            }
+        };
+        sheetHint(list, "把导出的 JSON 粘进来；同厂商同命令会自动跳过，不会重复");
+
+        String clip = clipText();
+        String seed = clip.indexOf("commands") >= 0 || clip.indexOf("\"lines\"") >= 0 ? clip : "";
+        final EditText body = field("粘贴 JSON，例如 {\"commands\":[…]}", seed);
+        body.setSingleLine(false);
+        body.setMinLines(4);
+        body.setMaxLines(10);
+        body.setGravity(Gravity.TOP | Gravity.START);
+        body.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.leftMargin = dp(12);
+        blp.rightMargin = dp(12);
+        blp.topMargin = dp(6);
+        list.addView(body, blp);
+
+        LinearLayout ops = new LinearLayout(this);
+        ops.setOrientation(LinearLayout.HORIZONTAL);
+        TextView fromClip = qcPill("从剪贴板粘贴", false);
+        fromClip.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String c = clipText();
+                if (c.length() == 0) {
+                    toast("剪贴板是空的");
+                    return;
+                }
+                body.setText(c);
+            }
+        });
+        TextView go = qcPill("导入", true);
+        go.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int n = importQuickJson(body.getText().toString());
+                if (n < 0) {
+                    toast("格式不对：需要导出的 JSON 文本");
+                    return;
+                }
+                if (n == 0) {
+                    toast("没有新增（内容重复或为空）");
+                    return;
+                }
+                saveQuick();
+                toast("已导入 " + n + " 条");
+                showQuickList(vendor);
+            }
+        });
+        ops.addView(fromClip, new LinearLayout.LayoutParams(0, dp(38), 1f));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        glp.leftMargin = dp(8);
+        ops.addView(go, glp);
+        LinearLayout.LayoutParams opslp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        opslp.leftMargin = dp(12);
+        opslp.rightMargin = dp(12);
+        opslp.topMargin = dp(10);
+        list.addView(ops, opslp);
         tail(list);
     }
 
