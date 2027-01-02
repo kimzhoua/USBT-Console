@@ -253,7 +253,7 @@ public class QuickDialog extends Sheet {
     private class ConfirmSendSheet extends Sheet {
         ConfirmSendSheet(String[] e) {
             super(QuickDialog.this, "确认发送",
-                    "这条命令设了「发送前确认」，看一眼再发", 620, 480);
+                    "这条命令设了「发送前确认」，看一眼再发", 620, 420);
 
             JPanel lines = new JPanel();
             lines.setOpaque(false);
@@ -264,9 +264,9 @@ public class QuickDialog extends Sheet {
                 JPanel row = new JPanel(new BorderLayout(10, 0));
                 row.setOpaque(false);
                 JLabel no = new JLabel(pad(i + 1, pad));
-                no.setFont(Ui.mono(12));
+                no.setFont(Ui.monoBold(13));
                 no.setForeground(Ui.ACCENT);
-                no.setPreferredSize(new Dimension(28, 20));
+                no.setPreferredSize(new Dimension(30, 22));
                 no.setHorizontalAlignment(SwingConstants.RIGHT);
                 JLabel txt = new JLabel("<html><body style='width:400px'>"
                         + esc(parts[i]) + "</body></html>");
