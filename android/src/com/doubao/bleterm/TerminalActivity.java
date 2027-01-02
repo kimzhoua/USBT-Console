@@ -8176,20 +8176,29 @@ public class TerminalActivity extends Activity {
         }
     }
 
+    /** 日志页的上一层（从设置进来的回设置，从日志菜单进来的回菜单） */
+    private Runnable logReturn;
+
     /** 顶栏的日志入口：存当前屏幕，或翻以前的记录 */
     private void showLogsSheet() {
+        showLogsSheet(null);
+    }
+
+    private void showLogsSheet(Runnable back) {
+        final Runnable bk = back != null ? back : new Runnable() {
+            @Override
+            public void run() {
+                showSheet();
+            }
+        };
+        logReturn = bk;
         sheetGlass = false;
         adoptOrphanAutoLogs();
         logScope = "";
         logOlderOpen = false;
         logPickMode = false;
         logPicked.clear();
-        openSheet("日志记录", new Runnable() {
-            @Override
-            public void run() {
-                showSheet();
-            }
-        });
+        openSheet("日志记录", bk);
         logsListMax = sheetScroll != null ? sheetScroll.getLayoutParams().height : 0;
         logScale = logListScale();
         logSheet = new LogSheet(this, p, sheetList,
@@ -8256,7 +8265,12 @@ public class TerminalActivity extends Activity {
         }, true, new Runnable() {
             @Override
             public void run() {
-                showLogsSheet();
+                showLogsSheet(new Runnable() {
+                    @Override
+                    public void run() {
+                        showLogMenu();
+                    }
+                });
             }
         });
         tail(list);
@@ -8765,7 +8779,7 @@ public class TerminalActivity extends Activity {
     /** 删一条就地重填，别把整张面板拆了重建（拆建之间会闪一帧空白） */
     private void refreshLogSheet() {
         if (sheetList == null || sheetView == null) {
-            showLogsSheet();
+            showLogsSheet(logReturn);
             return;
         }
         adoptOrphanAutoLogs();
@@ -9126,7 +9140,7 @@ public class TerminalActivity extends Activity {
         LinearLayout list = openSheet("日志内容", new Runnable() {
             @Override
             public void run() {
-                showLogsSheet();
+                showLogsSheet(logReturn);
             }
         });
 

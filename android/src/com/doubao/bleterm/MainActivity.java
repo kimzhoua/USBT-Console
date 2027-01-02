@@ -968,7 +968,7 @@ public class MainActivity extends Activity {
         row(g, "doc", "日志记录", logIndex().size() + " 条", true, new Runnable() {
             @Override
             public void run() {
-                showLogs();
+                showLogs(true);
             }
         });
 
@@ -1142,19 +1142,27 @@ public class MainActivity extends Activity {
     private boolean logPickMode;
     private final java.util.LinkedHashSet<String> logPicked = new java.util.LinkedHashSet<String>();
 
+    /** 日志页是从谁那儿进来的：首页顶栏那个图标 → 直接关；设置面板里的行 → 退回设置 */
+    private boolean logsFromSettings;
+
     private void showLogs() {
+        showLogs(false);
+    }
+
+    private void showLogs(final boolean fromSettings) {
+        logsFromSettings = fromSettings;
         adoptOrphanAutoLogs();
         logScope = "";
         logOlderOpen = false;
         logPickMode = false;
         logPicked.clear();
-        LinearLayout panel = sheet("日志记录", true, new Runnable() {
+        LinearLayout panel = sheet("日志记录", fromSettings, fromSettings ? new Runnable() {
             @Override
             public void run() {
                 dismissSettings();
                 showSettings();
             }
-        });
+        } : null);
         logsList = panel;
         logScale = logListScale();
         View par = (View) panel.getParent();
@@ -1652,7 +1660,7 @@ public class MainActivity extends Activity {
 
     private void refreshLogs() {
         if (logsList == null || logsList.getParent() == null) {
-            showLogs();
+            showLogs(logsFromSettings);
             return;
         }
         adoptOrphanAutoLogs();
@@ -2069,7 +2077,7 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 dismissSettings();
-                showLogs();
+                showLogs(logsFromSettings);
             }
         });
 
