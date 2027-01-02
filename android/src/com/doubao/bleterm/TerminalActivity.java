@@ -3362,7 +3362,29 @@ public class TerminalActivity extends Activity {
             boolean searching = query.length() > 0;
             host.addView(emptyState("bolt",
                     searching ? "没搜到匹配的命令" : vendor + " 还没有命令",
-                    searching ? "换个关键词试试" : "点右上角＋新建，或长按厂商名直接添加"));
+                    searching ? "换个关键词试试" : "下面直接建一条，或长按厂商名也能添加"));
+            if (!searching && !qcPickMode) {
+                TextView mk = new TextView(this);
+                mk.setText("＋ 新建一条命令");
+                mk.setTextSize(12.5f);
+                mk.setTypeface(Typeface.DEFAULT_BOLD);
+                mk.setGravity(Gravity.CENTER);
+                mk.setTextColor(p.onAccent);
+                mk.setBackground(Ui.tap(this, p, p.accent, 12));
+                mk.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        qcVendor = vendor;
+                        editQuick(-1);
+                    }
+                });
+                LinearLayout.LayoutParams mkp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+                mkp.leftMargin = dp(16);
+                mkp.rightMargin = dp(16);
+                mkp.topMargin = dp(2);
+                host.addView(mk, mkp);
+            }
             return;
         }
         // 最后一个格子：新建命令
