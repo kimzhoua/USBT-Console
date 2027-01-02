@@ -4,8 +4,8 @@
 # compiler_hash: facedf41bbd28b563d1e9e09c5f72d7c5ca598d5
 # common_typos_disable
 # {"id":"com.android.tools.r8.mapping","version":"2.2"}
-# pg_map_id: cc0f5ea
-# pg_map_hash: SHA-256 cc0f5ea96b267a5f42582a698f7af546c8e40e5baeba9479fde4f7519c9cf0d5
+# pg_map_id: 9c4c7da
+# pg_map_hash: SHA-256 9c4c7da5d7a68961b17ad3a1a0eba5b8ae27731217a982631033f039497e711b
 com.doubao.bleterm.MainActivity -> com.doubao.bleterm.MainActivity:
     boolean scanSheetOpen -> A
     android.widget.LinearLayout logsList -> B
@@ -1750,254 +1750,254 @@ com.doubao.bleterm.MainActivity$16 -> N:
     26:27:void run$bridge():0 -> run
     28:38:void com.doubao.bleterm.sim.SimLink$3.run():0:0 -> run
     28:38:void run$bridge():0 -> run
-    39:94:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0:0 -> run
-    39:94:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    39:94:void run$bridge():0 -> run
-    95:163:void com.doubao.bleterm.sim.DeviceSim.onArrow(java.lang.String):0:0 -> run
-    95:163:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    95:163:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    95:163:void run$bridge():0 -> run
-    164:189:java.lang.String com.doubao.bleterm.sim.DeviceSim.histAt(int):0:0 -> run
-    164:189:void com.doubao.bleterm.sim.DeviceSim.onArrow(java.lang.String):0 -> run
-    164:189:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    164:189:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    164:189:void run$bridge():0 -> run
-    190:221:void com.doubao.bleterm.sim.DeviceSim.redraw(java.lang.String):0:0 -> run
-    190:221:void com.doubao.bleterm.sim.DeviceSim.onArrow(java.lang.String):0 -> run
-    190:221:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    190:221:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    190:221:void run$bridge():0 -> run
-    222:258:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0:0 -> run
-    222:258:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    222:258:void run$bridge():0 -> run
-    259:286:void com.doubao.bleterm.sim.DeviceSim.onCtrlC():0:0 -> run
-    259:286:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    259:286:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    259:286:void run$bridge():0 -> run
-    287:318:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0:0 -> run
-    287:318:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    287:318:void run$bridge():0 -> run
-    319:489:void com.doubao.bleterm.sim.DeviceSim.onTab():0:0 -> run
-    319:489:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    319:489:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    319:489:void run$bridge():0 -> run
-    490:608:void com.doubao.bleterm.sim.DeviceSim.onQuestion():0:0 -> run
-    490:608:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    490:608:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    490:608:void run$bridge():0 -> run
-    609:641:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0:0 -> run
-    609:641:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    609:641:void run$bridge():0 -> run
-    642:667:void com.doubao.bleterm.sim.DeviceSim.abortPage():0:0 -> run
-    642:667:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    642:667:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    642:667:void run$bridge():0 -> run
-    668:671:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0:0 -> run
-    668:671:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    668:671:void run$bridge():0 -> run
-    672:699:void com.doubao.bleterm.sim.DeviceSim.onBackspace():0:0 -> run
-    672:699:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    672:699:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    672:699:void run$bridge():0 -> run
-    700:713:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0:0 -> run
-    700:713:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    700:713:void run$bridge():0 -> run
-    714:802:void com.doubao.bleterm.sim.DeviceSim.onEnter():0:0 -> run
-    714:802:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    714:802:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    714:802:void run$bridge():0 -> run
-    803:901:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
-    803:901:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
-    803:901:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    803:901:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    803:901:void run$bridge():0 -> run
-    902:914:java.lang.String com.doubao.bleterm.sim.DeviceSim.incomplete():0:0 -> run
-    902:914:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0 -> run
-    902:914:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
-    902:914:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    902:914:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    902:914:void run$bridge():0 -> run
-    915:1004:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
-    915:1004:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
-    915:1004:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    915:1004:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    915:1004:void run$bridge():0 -> run
-    1005:1038:boolean com.doubao.bleterm.sim.DeviceSim.matches(java.lang.String[],java.lang.String[]):0:0 -> run
-    1005:1038:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0 -> run
-    1005:1038:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
-    1005:1038:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    1005:1038:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    1005:1038:void run$bridge():0 -> run
-    1039:1065:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
-    1039:1065:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
-    1039:1065:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    1039:1065:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    1039:1065:void run$bridge():0 -> run
-    1066:1110:int com.doubao.bleterm.sim.DeviceSim.firstBad(java.util.Map,java.lang.String[]):0:0 -> run
-    1066:1110:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0 -> run
-    1066:1110:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
-    1066:1110:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    1066:1110:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    1066:1110:void run$bridge():0 -> run
-    1111:1120:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
-    1111:1120:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
-    1111:1120:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    1111:1120:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    1111:1120:void run$bridge():0 -> run
-    1121:1161:int com.doubao.bleterm.sim.DeviceSim.indexOf(java.lang.String,java.lang.String[],int):0:0 -> run
-    1121:1161:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0 -> run
-    1121:1161:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
-    1121:1161:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    1121:1161:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    1121:1161:void run$bridge():0 -> run
-    1162:1175:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
-    1162:1175:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
-    1162:1175:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    1162:1175:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    1162:1175:void run$bridge():0 -> run
-    1176:1179:java.lang.String com.doubao.bleterm.sim.DeviceSim.unrecognized():0:0 -> run
-    1176:1179:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0 -> run
-    1176:1179:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
-    1176:1179:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    1176:1179:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    1176:1179:void run$bridge():0 -> run
-    1180:1238:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
-    1180:1238:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
-    1180:1238:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    1180:1238:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    1180:1238:void run$bridge():0 -> run
-    1239:1408:java.lang.String com.doubao.bleterm.sim.DeviceSim.filterText(java.lang.String,java.lang.String):0:0 -> run
-    1239:1408:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0 -> run
-    1239:1408:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
-    1239:1408:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    1239:1408:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    1239:1408:void run$bridge():0 -> run
-    1409:1414:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
-    1409:1414:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
-    1409:1414:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    1409:1414:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    1409:1414:void run$bridge():0 -> run
-    1415:1517:void com.doubao.bleterm.sim.DeviceSim.stdout(java.lang.String):0:0 -> run
-    1415:1517:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0 -> run
-    1415:1517:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
-    1415:1517:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    1415:1517:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    1415:1517:void run$bridge():0 -> run
-    1518:1535:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
-    1518:1535:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
-    1518:1535:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
-    1518:1535:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
-    1518:1535:void run$bridge():0 -> run
-    1536:1539:void com.doubao.bleterm.ble.BleLink$7.run():0:0 -> run
-    1536:1539:void run$bridge():0 -> run
-    1540:1541:com.doubao.bleterm.core.Link$Listener com.doubao.bleterm.ble.BleLink.access$400(com.doubao.bleterm.ble.BleLink):0:0 -> run
-    1540:1541:void com.doubao.bleterm.ble.BleLink$7.run():0 -> run
-    1540:1541:void run$bridge():0 -> run
-    1542:1551:void com.doubao.bleterm.ble.BleLink$7.run():0:0 -> run
-    1542:1551:void run$bridge():0 -> run
-    1552:1556:void com.doubao.bleterm.TerminalActivity$QcGrid$3.run():0:0 -> run
-    1552:1556:void run$bridge():0 -> run
-    1557:1558:java.lang.Runnable com.doubao.bleterm.TerminalActivity$QcGrid.access$12202(com.doubao.bleterm.TerminalActivity$QcGrid,java.lang.Runnable):0:0 -> run
-    1557:1558:void com.doubao.bleterm.TerminalActivity$QcGrid$3.run():0 -> run
-    1557:1558:void run$bridge():0 -> run
-    1559:1560:android.view.View com.doubao.bleterm.TerminalActivity$QcGrid.access$12302(com.doubao.bleterm.TerminalActivity$QcGrid,android.view.View):0:0 -> run
-    1559:1560:void com.doubao.bleterm.TerminalActivity$QcGrid$3.run():0 -> run
-    1559:1560:void run$bridge():0 -> run
-    1561:1578:void com.doubao.bleterm.TerminalActivity$QcGrid$3.run():0:0 -> run
-    1561:1578:void run$bridge():0 -> run
-    1579:1584:void com.doubao.bleterm.TerminalActivity$76.run():0:0 -> run
-    1579:1584:void run$bridge():0 -> run
-    1585:1588:boolean com.doubao.bleterm.TerminalActivity.access$8600(com.doubao.bleterm.TerminalActivity):0:0 -> run
-    1585:1588:void com.doubao.bleterm.TerminalActivity$76.run():0 -> run
-    1585:1588:void run$bridge():0 -> run
-    1589:1604:void com.doubao.bleterm.TerminalActivity$76.run():0:0 -> run
-    1589:1604:void run$bridge():0 -> run
-    1605:1606:com.doubao.bleterm.core.Palette com.doubao.bleterm.TerminalActivity.access$5600(com.doubao.bleterm.TerminalActivity):0:0 -> run
-    1605:1606:void com.doubao.bleterm.TerminalActivity$76.run():0 -> run
-    1605:1606:void run$bridge():0 -> run
-    1607:1609:void com.doubao.bleterm.TerminalActivity$76.run():0:0 -> run
-    1607:1609:void run$bridge():0 -> run
-    1610:1611:com.doubao.bleterm.core.Palette com.doubao.bleterm.TerminalActivity.access$5600(com.doubao.bleterm.TerminalActivity):0:0 -> run
-    1610:1611:void com.doubao.bleterm.TerminalActivity$76.run():0 -> run
-    1610:1611:void run$bridge():0 -> run
-    1612:1616:void com.doubao.bleterm.TerminalActivity$76.run():0:0 -> run
-    1612:1616:void run$bridge():0 -> run
-    1617:1620:com.doubao.bleterm.core.Palette com.doubao.bleterm.TerminalActivity.access$5600(com.doubao.bleterm.TerminalActivity):0:0 -> run
-    1617:1620:void com.doubao.bleterm.TerminalActivity$76.run():0 -> run
-    1617:1620:void run$bridge():0 -> run
-    1621:1637:void com.doubao.bleterm.TerminalActivity$76.run():0:0 -> run
-    1621:1637:void run$bridge():0 -> run
-    1638:1649:void com.doubao.bleterm.TerminalActivity$67$1.run():0:0 -> run
-    1638:1649:void run$bridge():0 -> run
-    1650:1652:void com.doubao.bleterm.TerminalActivity.access$5500(com.doubao.bleterm.TerminalActivity,java.lang.String):0:0 -> run
-    1650:1652:void com.doubao.bleterm.TerminalActivity$67$1.run():0 -> run
-    1650:1652:void run$bridge():0 -> run
-    1653:1654:void com.doubao.bleterm.TerminalActivity$67$1.run():0:0 -> run
-    1653:1654:void run$bridge():0 -> run
-    1655:1657:void com.doubao.bleterm.TerminalActivity.access$8100(com.doubao.bleterm.TerminalActivity):0:0 -> run
-    1655:1657:void com.doubao.bleterm.TerminalActivity$67$1.run():0 -> run
-    1655:1657:void run$bridge():0 -> run
-    1658:1659:void com.doubao.bleterm.TerminalActivity$67$1.run():0:0 -> run
-    1658:1659:void run$bridge():0 -> run
-    1660:1663:void com.doubao.bleterm.TerminalActivity.access$400(com.doubao.bleterm.TerminalActivity):0:0 -> run
-    1660:1663:void com.doubao.bleterm.TerminalActivity$67$1.run():0 -> run
-    1660:1663:void run$bridge():0 -> run
-    1664:1686:void com.doubao.bleterm.TerminalActivity$131.run():0:0 -> run
-    1664:1686:void run$bridge():0 -> run
-    1687:1690:void com.doubao.bleterm.TerminalActivity$130.run():0:0 -> run
-    1687:1690:void run$bridge():0 -> run
-    1691:1694:android.widget.ScrollView com.doubao.bleterm.TerminalActivity.access$15400(com.doubao.bleterm.TerminalActivity):0:0 -> run
-    1691:1694:void com.doubao.bleterm.TerminalActivity$130.run():0 -> run
-    1691:1694:void run$bridge():0 -> run
-    1695:1699:com.doubao.bleterm.TerminalActivity$CmdBox com.doubao.bleterm.TerminalActivity.access$14200(com.doubao.bleterm.TerminalActivity):0:0 -> run
-    1695:1699:void com.doubao.bleterm.TerminalActivity$130.run():0 -> run
-    1695:1699:void run$bridge():0 -> run
-    1700:1719:void com.doubao.bleterm.TerminalActivity$130.run():0:0 -> run
-    1700:1719:void run$bridge():0 -> run
-    1720:1729:void com.doubao.bleterm.TerminalActivity$124$1.run():0:0 -> run
-    1720:1729:void run$bridge():0 -> run
-    1730:1734:void com.doubao.bleterm.TerminalActivity.fillCmdFields(java.util.List):0:0 -> run
-    1730:1734:void com.doubao.bleterm.TerminalActivity.access$14500(com.doubao.bleterm.TerminalActivity,java.util.List):0 -> run
+    39:96:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0:0 -> run
+    39:96:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    39:96:void run$bridge():0 -> run
+    97:230:void com.doubao.bleterm.sim.DeviceSim.onArrow(java.lang.String):0:0 -> run
+    97:230:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    97:230:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    97:230:void run$bridge():0 -> run
+    231:256:java.lang.String com.doubao.bleterm.sim.DeviceSim.histAt(int):0:0 -> run
+    231:256:void com.doubao.bleterm.sim.DeviceSim.onArrow(java.lang.String):0 -> run
+    231:256:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    231:256:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    231:256:void run$bridge():0 -> run
+    257:294:void com.doubao.bleterm.sim.DeviceSim.redraw(java.lang.String):0:0 -> run
+    257:294:void com.doubao.bleterm.sim.DeviceSim.onArrow(java.lang.String):0 -> run
+    257:294:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    257:294:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    257:294:void run$bridge():0 -> run
+    295:329:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0:0 -> run
+    295:329:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    295:329:void run$bridge():0 -> run
+    330:359:void com.doubao.bleterm.sim.DeviceSim.onCtrlC():0:0 -> run
+    330:359:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    330:359:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    330:359:void run$bridge():0 -> run
+    360:391:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0:0 -> run
+    360:391:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    360:391:void run$bridge():0 -> run
+    392:568:void com.doubao.bleterm.sim.DeviceSim.onTab():0:0 -> run
+    392:568:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    392:568:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    392:568:void run$bridge():0 -> run
+    569:687:void com.doubao.bleterm.sim.DeviceSim.onQuestion():0:0 -> run
+    569:687:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    569:687:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    569:687:void run$bridge():0 -> run
+    688:720:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0:0 -> run
+    688:720:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    688:720:void run$bridge():0 -> run
+    721:746:void com.doubao.bleterm.sim.DeviceSim.abortPage():0:0 -> run
+    721:746:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    721:746:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    721:746:void run$bridge():0 -> run
+    747:750:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0:0 -> run
+    747:750:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    747:750:void run$bridge():0 -> run
+    751:794:void com.doubao.bleterm.sim.DeviceSim.onBackspace():0:0 -> run
+    751:794:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    751:794:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    751:794:void run$bridge():0 -> run
+    795:808:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0:0 -> run
+    795:808:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    795:808:void run$bridge():0 -> run
+    809:899:void com.doubao.bleterm.sim.DeviceSim.onEnter():0:0 -> run
+    809:899:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    809:899:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    809:899:void run$bridge():0 -> run
+    900:999:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
+    900:999:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
+    900:999:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    900:999:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    900:999:void run$bridge():0 -> run
+    1000:1012:java.lang.String com.doubao.bleterm.sim.DeviceSim.incomplete():0:0 -> run
+    1000:1012:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0 -> run
+    1000:1012:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
+    1000:1012:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    1000:1012:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    1000:1012:void run$bridge():0 -> run
+    1013:1102:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
+    1013:1102:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
+    1013:1102:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    1013:1102:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    1013:1102:void run$bridge():0 -> run
+    1103:1136:boolean com.doubao.bleterm.sim.DeviceSim.matches(java.lang.String[],java.lang.String[]):0:0 -> run
+    1103:1136:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0 -> run
+    1103:1136:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
+    1103:1136:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    1103:1136:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    1103:1136:void run$bridge():0 -> run
+    1137:1163:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
+    1137:1163:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
+    1137:1163:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    1137:1163:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    1137:1163:void run$bridge():0 -> run
+    1164:1208:int com.doubao.bleterm.sim.DeviceSim.firstBad(java.util.Map,java.lang.String[]):0:0 -> run
+    1164:1208:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0 -> run
+    1164:1208:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
+    1164:1208:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    1164:1208:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    1164:1208:void run$bridge():0 -> run
+    1209:1218:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
+    1209:1218:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
+    1209:1218:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    1209:1218:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    1209:1218:void run$bridge():0 -> run
+    1219:1259:int com.doubao.bleterm.sim.DeviceSim.indexOf(java.lang.String,java.lang.String[],int):0:0 -> run
+    1219:1259:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0 -> run
+    1219:1259:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
+    1219:1259:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    1219:1259:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    1219:1259:void run$bridge():0 -> run
+    1260:1273:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
+    1260:1273:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
+    1260:1273:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    1260:1273:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    1260:1273:void run$bridge():0 -> run
+    1274:1277:java.lang.String com.doubao.bleterm.sim.DeviceSim.unrecognized():0:0 -> run
+    1274:1277:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0 -> run
+    1274:1277:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
+    1274:1277:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    1274:1277:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    1274:1277:void run$bridge():0 -> run
+    1278:1336:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
+    1278:1336:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
+    1278:1336:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    1278:1336:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    1278:1336:void run$bridge():0 -> run
+    1337:1506:java.lang.String com.doubao.bleterm.sim.DeviceSim.filterText(java.lang.String,java.lang.String):0:0 -> run
+    1337:1506:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0 -> run
+    1337:1506:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
+    1337:1506:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    1337:1506:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    1337:1506:void run$bridge():0 -> run
+    1507:1512:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
+    1507:1512:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
+    1507:1512:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    1507:1512:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    1507:1512:void run$bridge():0 -> run
+    1513:1615:void com.doubao.bleterm.sim.DeviceSim.stdout(java.lang.String):0:0 -> run
+    1513:1615:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0 -> run
+    1513:1615:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
+    1513:1615:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    1513:1615:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    1513:1615:void run$bridge():0 -> run
+    1616:1633:void com.doubao.bleterm.sim.DeviceSim.execute(java.lang.String):0:0 -> run
+    1616:1633:void com.doubao.bleterm.sim.DeviceSim.onEnter():0 -> run
+    1616:1633:void com.doubao.bleterm.sim.DeviceSim.feed(byte[]):0 -> run
+    1616:1633:void com.doubao.bleterm.sim.SimLink$3.run():0 -> run
+    1616:1633:void run$bridge():0 -> run
+    1634:1637:void com.doubao.bleterm.ble.BleLink$7.run():0:0 -> run
+    1634:1637:void run$bridge():0 -> run
+    1638:1639:com.doubao.bleterm.core.Link$Listener com.doubao.bleterm.ble.BleLink.access$400(com.doubao.bleterm.ble.BleLink):0:0 -> run
+    1638:1639:void com.doubao.bleterm.ble.BleLink$7.run():0 -> run
+    1638:1639:void run$bridge():0 -> run
+    1640:1649:void com.doubao.bleterm.ble.BleLink$7.run():0:0 -> run
+    1640:1649:void run$bridge():0 -> run
+    1650:1654:void com.doubao.bleterm.TerminalActivity$QcGrid$3.run():0:0 -> run
+    1650:1654:void run$bridge():0 -> run
+    1655:1656:java.lang.Runnable com.doubao.bleterm.TerminalActivity$QcGrid.access$12202(com.doubao.bleterm.TerminalActivity$QcGrid,java.lang.Runnable):0:0 -> run
+    1655:1656:void com.doubao.bleterm.TerminalActivity$QcGrid$3.run():0 -> run
+    1655:1656:void run$bridge():0 -> run
+    1657:1658:android.view.View com.doubao.bleterm.TerminalActivity$QcGrid.access$12302(com.doubao.bleterm.TerminalActivity$QcGrid,android.view.View):0:0 -> run
+    1657:1658:void com.doubao.bleterm.TerminalActivity$QcGrid$3.run():0 -> run
+    1657:1658:void run$bridge():0 -> run
+    1659:1676:void com.doubao.bleterm.TerminalActivity$QcGrid$3.run():0:0 -> run
+    1659:1676:void run$bridge():0 -> run
+    1677:1682:void com.doubao.bleterm.TerminalActivity$76.run():0:0 -> run
+    1677:1682:void run$bridge():0 -> run
+    1683:1686:boolean com.doubao.bleterm.TerminalActivity.access$8600(com.doubao.bleterm.TerminalActivity):0:0 -> run
+    1683:1686:void com.doubao.bleterm.TerminalActivity$76.run():0 -> run
+    1683:1686:void run$bridge():0 -> run
+    1687:1702:void com.doubao.bleterm.TerminalActivity$76.run():0:0 -> run
+    1687:1702:void run$bridge():0 -> run
+    1703:1704:com.doubao.bleterm.core.Palette com.doubao.bleterm.TerminalActivity.access$5600(com.doubao.bleterm.TerminalActivity):0:0 -> run
+    1703:1704:void com.doubao.bleterm.TerminalActivity$76.run():0 -> run
+    1703:1704:void run$bridge():0 -> run
+    1705:1707:void com.doubao.bleterm.TerminalActivity$76.run():0:0 -> run
+    1705:1707:void run$bridge():0 -> run
+    1708:1709:com.doubao.bleterm.core.Palette com.doubao.bleterm.TerminalActivity.access$5600(com.doubao.bleterm.TerminalActivity):0:0 -> run
+    1708:1709:void com.doubao.bleterm.TerminalActivity$76.run():0 -> run
+    1708:1709:void run$bridge():0 -> run
+    1710:1714:void com.doubao.bleterm.TerminalActivity$76.run():0:0 -> run
+    1710:1714:void run$bridge():0 -> run
+    1715:1718:com.doubao.bleterm.core.Palette com.doubao.bleterm.TerminalActivity.access$5600(com.doubao.bleterm.TerminalActivity):0:0 -> run
+    1715:1718:void com.doubao.bleterm.TerminalActivity$76.run():0 -> run
+    1715:1718:void run$bridge():0 -> run
+    1719:1735:void com.doubao.bleterm.TerminalActivity$76.run():0:0 -> run
+    1719:1735:void run$bridge():0 -> run
+    1736:1747:void com.doubao.bleterm.TerminalActivity$67$1.run():0:0 -> run
+    1736:1747:void run$bridge():0 -> run
+    1748:1750:void com.doubao.bleterm.TerminalActivity.access$5500(com.doubao.bleterm.TerminalActivity,java.lang.String):0:0 -> run
+    1748:1750:void com.doubao.bleterm.TerminalActivity$67$1.run():0 -> run
+    1748:1750:void run$bridge():0 -> run
+    1751:1752:void com.doubao.bleterm.TerminalActivity$67$1.run():0:0 -> run
+    1751:1752:void run$bridge():0 -> run
+    1753:1755:void com.doubao.bleterm.TerminalActivity.access$8100(com.doubao.bleterm.TerminalActivity):0:0 -> run
+    1753:1755:void com.doubao.bleterm.TerminalActivity$67$1.run():0 -> run
+    1753:1755:void run$bridge():0 -> run
+    1756:1757:void com.doubao.bleterm.TerminalActivity$67$1.run():0:0 -> run
+    1756:1757:void run$bridge():0 -> run
+    1758:1761:void com.doubao.bleterm.TerminalActivity.access$400(com.doubao.bleterm.TerminalActivity):0:0 -> run
+    1758:1761:void com.doubao.bleterm.TerminalActivity$67$1.run():0 -> run
+    1758:1761:void run$bridge():0 -> run
+    1762:1784:void com.doubao.bleterm.TerminalActivity$131.run():0:0 -> run
+    1762:1784:void run$bridge():0 -> run
+    1785:1788:void com.doubao.bleterm.TerminalActivity$130.run():0:0 -> run
+    1785:1788:void run$bridge():0 -> run
+    1789:1792:android.widget.ScrollView com.doubao.bleterm.TerminalActivity.access$15400(com.doubao.bleterm.TerminalActivity):0:0 -> run
+    1789:1792:void com.doubao.bleterm.TerminalActivity$130.run():0 -> run
+    1789:1792:void run$bridge():0 -> run
+    1793:1797:com.doubao.bleterm.TerminalActivity$CmdBox com.doubao.bleterm.TerminalActivity.access$14200(com.doubao.bleterm.TerminalActivity):0:0 -> run
+    1793:1797:void com.doubao.bleterm.TerminalActivity$130.run():0 -> run
+    1793:1797:void run$bridge():0 -> run
+    1798:1817:void com.doubao.bleterm.TerminalActivity$130.run():0:0 -> run
+    1798:1817:void run$bridge():0 -> run
+    1818:1827:void com.doubao.bleterm.TerminalActivity$124$1.run():0:0 -> run
+    1818:1827:void run$bridge():0 -> run
+    1828:1832:void com.doubao.bleterm.TerminalActivity.fillCmdFields(java.util.List):0:0 -> run
+    1828:1832:void com.doubao.bleterm.TerminalActivity.access$14500(com.doubao.bleterm.TerminalActivity,java.util.List):0 -> run
       # {"id":"com.android.tools.r8.rewriteFrame","conditions":["throws(Ljava/lang/NullPointerException;)"],"actions":["removeInnerFrames(1)"]}
-    1730:1734:void com.doubao.bleterm.TerminalActivity$124$1.run():0 -> run
-    1730:1734:void run$bridge():0 -> run
-    1735:1775:void com.doubao.bleterm.TerminalActivity.fillCmdFields(java.util.List):0:0 -> run
-    1735:1775:void com.doubao.bleterm.TerminalActivity.access$14500(com.doubao.bleterm.TerminalActivity,java.util.List):0 -> run
-    1735:1775:void com.doubao.bleterm.TerminalActivity$124$1.run():0 -> run
-    1735:1775:void run$bridge():0 -> run
-    1776:1800:void com.doubao.bleterm.TerminalActivity$124$1.run():0:0 -> run
-    1776:1800:void run$bridge():0 -> run
-    1801:1803:void com.doubao.bleterm.TerminalActivity.access$1600(com.doubao.bleterm.TerminalActivity,java.lang.String):0:0 -> run
-    1801:1803:void com.doubao.bleterm.TerminalActivity$124$1.run():0 -> run
-    1801:1803:void run$bridge():0 -> run
-    1804:1805:void com.doubao.bleterm.TerminalActivity$124$1.run():0:0 -> run
-    1804:1805:void run$bridge():0 -> run
-    1806:1807:java.util.List com.doubao.bleterm.TerminalActivity.access$14600(com.doubao.bleterm.TerminalActivity):0:0 -> run
-    1806:1807:void com.doubao.bleterm.TerminalActivity$124$1.run():0 -> run
-    1806:1807:void run$bridge():0 -> run
-    1808:1819:void com.doubao.bleterm.TerminalActivity$124$1.run():0:0 -> run
-    1808:1819:void run$bridge():0 -> run
-    1820:1824:void com.doubao.bleterm.TerminalActivity.access$14700(com.doubao.bleterm.TerminalActivity,android.widget.EditText,boolean):0:0 -> run
-    1820:1824:void com.doubao.bleterm.TerminalActivity$124$1.run():0 -> run
-    1820:1824:void run$bridge():0 -> run
-    1825:1855:void com.doubao.bleterm.MainActivity$16.run():0:0 -> run
-    1825:1855:void run$bridge():0 -> run
-    1856:1858:void com.doubao.bleterm.MainActivity.reopenSettings():0:0 -> run
-    1856:1858:void com.doubao.bleterm.MainActivity.access$2100(com.doubao.bleterm.MainActivity):0 -> run
+    1828:1832:void com.doubao.bleterm.TerminalActivity$124$1.run():0 -> run
+    1828:1832:void run$bridge():0 -> run
+    1833:1873:void com.doubao.bleterm.TerminalActivity.fillCmdFields(java.util.List):0:0 -> run
+    1833:1873:void com.doubao.bleterm.TerminalActivity.access$14500(com.doubao.bleterm.TerminalActivity,java.util.List):0 -> run
+    1833:1873:void com.doubao.bleterm.TerminalActivity$124$1.run():0 -> run
+    1833:1873:void run$bridge():0 -> run
+    1874:1898:void com.doubao.bleterm.TerminalActivity$124$1.run():0:0 -> run
+    1874:1898:void run$bridge():0 -> run
+    1899:1901:void com.doubao.bleterm.TerminalActivity.access$1600(com.doubao.bleterm.TerminalActivity,java.lang.String):0:0 -> run
+    1899:1901:void com.doubao.bleterm.TerminalActivity$124$1.run():0 -> run
+    1899:1901:void run$bridge():0 -> run
+    1902:1903:void com.doubao.bleterm.TerminalActivity$124$1.run():0:0 -> run
+    1902:1903:void run$bridge():0 -> run
+    1904:1905:java.util.List com.doubao.bleterm.TerminalActivity.access$14600(com.doubao.bleterm.TerminalActivity):0:0 -> run
+    1904:1905:void com.doubao.bleterm.TerminalActivity$124$1.run():0 -> run
+    1904:1905:void run$bridge():0 -> run
+    1906:1917:void com.doubao.bleterm.TerminalActivity$124$1.run():0:0 -> run
+    1906:1917:void run$bridge():0 -> run
+    1918:1922:void com.doubao.bleterm.TerminalActivity.access$14700(com.doubao.bleterm.TerminalActivity,android.widget.EditText,boolean):0:0 -> run
+    1918:1922:void com.doubao.bleterm.TerminalActivity$124$1.run():0 -> run
+    1918:1922:void run$bridge():0 -> run
+    1923:1953:void com.doubao.bleterm.MainActivity$16.run():0:0 -> run
+    1923:1953:void run$bridge():0 -> run
+    1954:1956:void com.doubao.bleterm.MainActivity.reopenSettings():0:0 -> run
+    1954:1956:void com.doubao.bleterm.MainActivity.access$2100(com.doubao.bleterm.MainActivity):0 -> run
       # {"id":"com.android.tools.r8.rewriteFrame","conditions":["throws(Ljava/lang/NullPointerException;)"],"actions":["removeInnerFrames(1)"]}
-    1856:1858:void com.doubao.bleterm.MainActivity$16.run():0 -> run
-    1856:1858:void run$bridge():0 -> run
-    1859:1862:void com.doubao.bleterm.MainActivity.reopenSettings():0:0 -> run
-    1859:1862:void com.doubao.bleterm.MainActivity.access$2100(com.doubao.bleterm.MainActivity):0 -> run
-    1859:1862:void com.doubao.bleterm.MainActivity$16.run():0 -> run
-    1859:1862:void run$bridge():0 -> run
-    1863:1866:void com.doubao.bleterm.usb.UsbSerialLink$2.run():0:0 -> run
-    1863:1866:void run$bridge():0 -> run
-    1867:1868:com.doubao.bleterm.core.Link$Listener com.doubao.bleterm.usb.UsbSerialLink.access$300(com.doubao.bleterm.usb.UsbSerialLink):0:0 -> run
-    1867:1868:void com.doubao.bleterm.usb.UsbSerialLink$2.run():0 -> run
-    1867:1868:void run$bridge():0 -> run
-    1869:1878:void com.doubao.bleterm.usb.UsbSerialLink$2.run():0:0 -> run
-    1869:1878:void run$bridge():0 -> run
+    1954:1956:void com.doubao.bleterm.MainActivity$16.run():0 -> run
+    1954:1956:void run$bridge():0 -> run
+    1957:1960:void com.doubao.bleterm.MainActivity.reopenSettings():0:0 -> run
+    1957:1960:void com.doubao.bleterm.MainActivity.access$2100(com.doubao.bleterm.MainActivity):0 -> run
+    1957:1960:void com.doubao.bleterm.MainActivity$16.run():0 -> run
+    1957:1960:void run$bridge():0 -> run
+    1961:1964:void com.doubao.bleterm.usb.UsbSerialLink$2.run():0:0 -> run
+    1961:1964:void run$bridge():0 -> run
+    1965:1966:com.doubao.bleterm.core.Link$Listener com.doubao.bleterm.usb.UsbSerialLink.access$300(com.doubao.bleterm.usb.UsbSerialLink):0:0 -> run
+    1965:1966:void com.doubao.bleterm.usb.UsbSerialLink$2.run():0 -> run
+    1965:1966:void run$bridge():0 -> run
+    1967:1976:void com.doubao.bleterm.usb.UsbSerialLink$2.run():0:0 -> run
+    1967:1976:void run$bridge():0 -> run
 com.doubao.bleterm.MainActivity$18 -> O:
     android.content.SharedPreferences val$sp -> a
     com.doubao.bleterm.MainActivity this$0 -> b
@@ -3212,142 +3212,143 @@ com.doubao.bleterm.MainActivity$DeviceAdapter -> h0:
     63:81:void notifyDataSetChanged():0 -> notifyDataSetChanged
 com.doubao.bleterm.TerminalActivity -> com.doubao.bleterm.TerminalActivity:
     java.lang.StringBuilder screen -> A
-    java.util.List quickCmds -> A0
-    java.lang.String[] KEY_NAME -> A1
+    float lastTouchY -> A0
+    java.lang.String[] KEY_ICON -> A1
     java.lang.StringBuilder raw -> B
-    java.lang.String qcVendor -> B0
-    float[] KEY_WEIGHT -> B1
+    java.util.List quickCmds -> B0
+    java.lang.String[] KEY_NAME -> B1
     java.lang.StringBuilder lineBuf -> C
-    com.doubao.bleterm.TerminalActivity$QcGrid gridRef -> C0
-    java.lang.String[] QC_VENDORS -> C1
+    java.lang.String qcVendor -> C0
+    float[] KEY_WEIGHT -> C1
     java.util.List history -> D
-    java.util.Set qcPick -> D0
-    java.lang.String[][] QC_SEED -> D1
+    com.doubao.bleterm.TerminalActivity$QcGrid gridRef -> D0
+    java.lang.String[] QC_VENDORS -> D1
     java.lang.StringBuilder echoAhead -> E
-    boolean qcPickMode -> E0
-    java.lang.String[][] QC_PAGING -> E1
+    java.util.Set qcPick -> E0
+    java.lang.String[][] QC_SEED -> E1
     java.lang.StringBuilder streamPending -> F
-    android.widget.TextView qcMergeBtn -> F0
-    java.lang.String[] QC_READ_VERBS -> F1
+    boolean qcPickMode -> F0
+    java.lang.String[][] QC_PAGING -> F1
     int caretPos -> G
-    java.util.Set qcSent -> G0
-    java.lang.String[] QC_SAFE_VERBS -> G1
+    android.widget.TextView qcMergeBtn -> G0
+    java.lang.String[] QC_READ_VERBS -> G1
     int ownStart -> H
-    java.lang.String pickImportVendor -> H0
+    java.util.Set qcSent -> H0
+    java.lang.String[] QC_SAFE_VERBS -> H1
     boolean lineLocked -> I
-    boolean quietNoConn -> I0
+    java.lang.String pickImportVendor -> I0
     long echoAheadAt -> J
-    com.doubao.bleterm.core.Link$Listener bleListener -> J0
+    boolean quietNoConn -> J0
     long lineLockedAt -> K
-    com.doubao.bleterm.core.Link$Listener linkListener -> K0
+    com.doubao.bleterm.core.Link$Listener bleListener -> K0
     boolean renderPosted -> L
-    boolean sheetBottom -> L0
-    long swallowUntil -> M
-    int kbH -> M0
-    int pendErase -> N
-    boolean sheetKbHidden -> N0
-    int pendArrowL -> O
-    boolean sheetFixedH -> O0
-    int pendArrowR -> P
-    int sheetCapPx -> P0
-    long pendAt -> Q
-    boolean sheetCenter -> Q0
-    boolean eraseEchoK -> R
-    boolean sheetFit -> R0
-    boolean caretOn -> S
-    java.lang.Runnable sheetDismissTo -> S0
-    java.lang.Runnable caretBlink -> T
-    android.widget.LinearLayout rootView -> T0
-    boolean caretRunning -> U
-    int rootPadBottom -> U0
-    long lastCommitAt -> V
-    float sheetMax -> V0
-    java.lang.String lastCommitText -> W
-    float sheetCur -> W0
-    boolean hexView -> X
-    android.view.View sheetView -> X0
-    boolean localEcho -> Y
-    android.widget.ScrollView sheetScroll -> Y0
-    int fontSize -> Z
-    com.doubao.bleterm.TerminalActivity$CmdBox cmdBox -> Z0
+    com.doubao.bleterm.core.Link$Listener linkListener -> L0
+    boolean eraseSpacePending -> M
+    boolean sheetBottom -> M0
+    long swallowUntil -> N
+    int kbH -> N0
+    int pendErase -> O
+    boolean sheetKbHidden -> O0
+    int pendArrowL -> P
+    boolean sheetFixedH -> P0
+    int pendArrowR -> Q
+    int sheetCapPx -> Q0
+    long pendAt -> R
+    boolean sheetCenter -> R0
+    boolean eraseEchoK -> S
+    boolean sheetFit -> S0
+    boolean caretOn -> T
+    java.lang.Runnable sheetDismissTo -> T0
+    java.lang.Runnable caretBlink -> U
+    android.widget.LinearLayout rootView -> U0
+    boolean caretRunning -> V
+    int rootPadBottom -> V0
+    long lastCommitAt -> W
+    float sheetMax -> W0
+    java.lang.String lastCommitText -> X
+    float sheetCur -> X0
+    boolean hexView -> Y
+    android.view.View sheetView -> Y0
+    boolean localEcho -> Z
+    android.widget.ScrollView sheetScroll -> Z0
     com.doubao.bleterm.core.Palette p -> a
-    int term -> a0
-    android.widget.EditText cmdNameField -> a1
+    int fontSize -> a0
+    com.doubao.bleterm.TerminalActivity$CmdBox cmdBox -> a1
     com.doubao.bleterm.ble.BleLink ble -> b
-    int crcMode -> b0
-    android.widget.TextView cmdAddBtn -> b1
+    int term -> b0
+    android.widget.EditText cmdNameField -> b1
     com.doubao.bleterm.usb.UsbSerialLink usb -> c
-    int encoding -> c0
-    java.util.List cmdFields -> c1
+    int crcMode -> c0
+    android.widget.TextView cmdAddBtn -> c1
     boolean usbMode -> d
-    android.os.Handler ui -> d0
-    java.lang.Runnable cmdAskSync -> d1
+    int encoding -> d0
+    java.util.List cmdFields -> d1
     int usbVid -> e
-    android.widget.FrameLayout host -> e0
-    android.widget.LinearLayout sheetList -> e1
+    android.os.Handler ui -> e0
+    java.lang.Runnable cmdAskSync -> e1
     int usbPid -> f
-    android.view.View topBar -> f0
-    android.widget.LinearLayout sheetPanel -> f1
+    android.widget.FrameLayout host -> f0
+    android.widget.LinearLayout sheetList -> f1
     int usbDevId -> g
-    android.view.View sheetHeadExtra -> g0
-    java.lang.Runnable sheetBack -> g1
+    android.view.View topBar -> g0
+    android.widget.LinearLayout sheetPanel -> g1
     int usbBaud -> h
-    boolean imeShown -> h0
-    android.view.View confirmLayer -> h1
+    android.view.View sheetHeadExtra -> h0
+    java.lang.Runnable sheetBack -> h1
     com.doubao.bleterm.sim.SimLink sim -> i
-    boolean selecting -> i0
-    java.io.File recFile -> i1
+    boolean imeShown -> i0
+    android.view.View confirmLayer -> i1
     boolean simMode -> j
-    float termDownX -> j0
-    java.lang.StringBuilder recBuf -> j1
+    boolean selecting -> j0
+    java.io.File recFile -> j1
     java.lang.String simVendor -> k
-    float termDownY -> k0
-    boolean recArmed -> k1
+    float termDownX -> k0
+    java.lang.StringBuilder recBuf -> k1
     java.lang.String simModel -> l
-    java.lang.Runnable termLongPress -> l0
-    boolean recFlushPosted -> l1
+    float termDownY -> l0
+    boolean recArmed -> l1
     android.hardware.usb.UsbManager usbMgr -> m
-    boolean selHadIme -> m0
-    java.lang.String recPendingName -> m1
+    java.lang.Runnable termLongPress -> m0
+    boolean recFlushPosted -> m1
     com.doubao.bleterm.net.TcpLink bridge -> n
-    java.io.ByteArrayOutputStream holdBytes -> n0
-    java.lang.String recTitle -> n1
+    boolean selHadIme -> n0
+    java.lang.String recPendingName -> n1
     java.lang.String addr -> o
-    android.widget.TextView composeTip -> o0
-    java.io.File autoLogFile -> o1
+    java.io.ByteArrayOutputStream holdBytes -> o0
+    java.lang.String recTitle -> o1
     java.lang.String name -> p
-    com.doubao.bleterm.core.IconView kbIcon -> p0
-    long autoLogTs -> p1
+    android.widget.TextView composeTip -> p0
+    java.io.File autoLogFile -> p1
     com.doubao.bleterm.TerminalActivity$TermOutput output -> q
-    android.widget.FrameLayout jumpBtn -> q0
-    java.lang.String autoLogDev -> q1
+    com.doubao.bleterm.core.IconView kbIcon -> q0
+    long autoLogTs -> q1
     android.widget.ScrollView scroll -> r
-    android.widget.LinearLayout toolRowsBox -> r0
-    java.lang.StringBuilder autoLogBuf -> r1
+    android.widget.FrameLayout jumpBtn -> r0
+    java.lang.String autoLogDev -> r1
     com.doubao.bleterm.TerminalActivity$RawEdit capture -> s
-    android.widget.LinearLayout selBar -> s0
-    boolean autoLogFlushPosted -> s1
+    android.widget.LinearLayout toolRowsBox -> s0
+    java.lang.StringBuilder autoLogBuf -> s1
     boolean ctrlLatch -> t
-    android.widget.LinearLayout selStrip -> t0
-    java.lang.Runnable logReturn -> t1
+    android.widget.LinearLayout selBar -> t0
+    boolean autoLogFlushPosted -> t1
     long ctrlLatchAt -> u
-    int selFixed -> u0
-    int logsListMax -> u1
+    android.widget.LinearLayout selStrip -> u0
+    java.lang.Runnable logReturn -> u1
     android.widget.FrameLayout ctrlKeyView -> v
-    float selDownY -> v0
-    java.util.LinkedHashSet logPicked -> v1
+    int selFixed -> v0
+    int logsListMax -> v1
     android.widget.TextView status -> w
-    boolean selMoved -> w0
-    com.doubao.bleterm.core.LogSheet logSheet -> w1
+    float selDownY -> w0
+    java.util.LinkedHashSet logPicked -> w1
     android.view.View statusDot -> x
-    long autoScrollAt -> x0
-    java.lang.String pendingExport -> x1
+    boolean selMoved -> x0
+    com.doubao.bleterm.core.LogSheet logSheet -> x1
     android.widget.TextView tip -> y
-    float lastTouchX -> y0
-    java.lang.String[] KEY_TEXT -> y1
+    long autoScrollAt -> y0
+    java.lang.String pendingExport -> y1
     android.widget.LinearLayout keysRow -> z
-    float lastTouchY -> z0
-    java.lang.String[] KEY_ICON -> z1
+    float lastTouchX -> z0
+    java.lang.String[] KEY_TEXT -> z1
     1:1:void addKey(int,java.lang.String,java.lang.String,float):0:0 -> A
     1:1:java.lang.String logTitleOf(java.lang.String):0:0 -> A0
     1:1:void tail(android.widget.LinearLayout):0:0 -> A1
@@ -3373,11 +3374,11 @@ com.doubao.bleterm.TerminalActivity -> com.doubao.bleterm.TerminalActivity:
     1:1:int ownFloor(int):0:0 -> F0
     1:1:java.util.List toolOrder():0:0 -> F1
       # {"id":"com.android.tools.r8.residualsignature","signature":"()Ljava/util/ArrayList;"}
-    43:79:void mirrorDel():0:0 -> G
-    43:79:void backspace():0 -> G
-    80:106:void backspace():0:0 -> G
-    107:171:void echoErase(int):0:0 -> G
-    107:171:void backspace():0 -> G
+    56:92:void mirrorDel():0:0 -> G
+    56:92:void backspace():0 -> G
+    93:110:void backspace():0:0 -> G
+    111:175:void echoErase(int):0:0 -> G
+    111:175:void backspace():0 -> G
     1:1:void paintCtrlKey():0:0 -> G0
     25:54:boolean isAutoEntry(java.lang.String[]):0:0 -> G1
     25:54:void trimLogIndex(java.util.List):0 -> G1
@@ -3891,30 +3892,30 @@ com.doubao.bleterm.TerminalActivity -> com.doubao.bleterm.TerminalActivity:
     179:298:java.lang.String com.doubao.bleterm.core.Hex.dump(byte[]):0:0 -> Y
     179:298:void feed(byte[]):0 -> Y
     299:332:void feed(byte[]):0:0 -> Y
-    333:458:int processStream(java.lang.String):0:0 -> Y
-    333:458:void feed(byte[]):0 -> Y
-    459:550:int skipEscapeAt(java.lang.String,int):0:0 -> Y
-    459:550:int processStream(java.lang.String):0 -> Y
-    459:550:void feed(byte[]):0 -> Y
-    551:643:void applyEscape(java.lang.String,int,int):0:0 -> Y
-    551:643:int processStream(java.lang.String):0 -> Y
-    551:643:void feed(byte[]):0 -> Y
-    644:712:void eraseLine(int):0:0 -> Y
-    644:712:void applyEscape(java.lang.String,int,int):0 -> Y
-    644:712:int processStream(java.lang.String):0 -> Y
-    644:712:void feed(byte[]):0 -> Y
-    713:768:void eraseDisplay(int):0:0 -> Y
-    713:768:void applyEscape(java.lang.String,int,int):0 -> Y
-    713:768:int processStream(java.lang.String):0 -> Y
-    713:768:void feed(byte[]):0 -> Y
-    769:895:void applyEscape(java.lang.String,int,int):0:0 -> Y
-    769:895:int processStream(java.lang.String):0 -> Y
-    769:895:void feed(byte[]):0 -> Y
-    896:1067:int processStream(java.lang.String):0:0 -> Y
-    896:1067:void feed(byte[]):0 -> Y
-    1068:1080:void feed(byte[]):0:0 -> Y
-    1081:1098:void scheduleRender():0:0 -> Y
-    1081:1098:void feed(byte[]):0 -> Y
+    333:477:int processStream(java.lang.String):0:0 -> Y
+    333:477:void feed(byte[]):0 -> Y
+    478:571:int skipEscapeAt(java.lang.String,int):0:0 -> Y
+    478:571:int processStream(java.lang.String):0 -> Y
+    478:571:void feed(byte[]):0 -> Y
+    572:666:void applyEscape(java.lang.String,int,int):0:0 -> Y
+    572:666:int processStream(java.lang.String):0 -> Y
+    572:666:void feed(byte[]):0 -> Y
+    667:738:void eraseLine(int):0:0 -> Y
+    667:738:void applyEscape(java.lang.String,int,int):0 -> Y
+    667:738:int processStream(java.lang.String):0 -> Y
+    667:738:void feed(byte[]):0 -> Y
+    739:793:void eraseDisplay(int):0:0 -> Y
+    739:793:void applyEscape(java.lang.String,int,int):0 -> Y
+    739:793:int processStream(java.lang.String):0 -> Y
+    739:793:void feed(byte[]):0 -> Y
+    794:922:void applyEscape(java.lang.String,int,int):0:0 -> Y
+    794:922:int processStream(java.lang.String):0 -> Y
+    794:922:void feed(byte[]):0 -> Y
+    923:1093:int processStream(java.lang.String):0:0 -> Y
+    923:1093:void feed(byte[]):0 -> Y
+    1094:1106:void feed(byte[]):0:0 -> Y
+    1107:1126:void scheduleRender():0:0 -> Y
+    1107:1126:void feed(byte[]):0 -> Y
     1:1:void saveQuick():0:0 -> Y0
     1:1:android.widget.EditText field(java.lang.String,java.lang.String):0:0 -> Z
     1:1:void scrollToBottom():0:0 -> Z0
@@ -9355,54 +9356,55 @@ com.doubao.bleterm.net.TcpLink -> t0:
     1:1:void close():0:0 -> c
     1:1:java.lang.String localIps():0:0 -> d
 com.doubao.bleterm.sim.DeviceSim -> m:
-    java.lang.String snmpLocation -> A
-    java.lang.String engineId -> B
-    boolean trapOn -> C
-    java.util.List usm -> D
-    java.lang.String trapSource -> E
-    boolean ntpOn -> F
-    java.lang.String ntpServer -> G
-    boolean telnetOn -> H
-    boolean sshOn -> I
-    boolean stpOn -> J
-    boolean lldpOn -> K
-    boolean infoCenterOn -> L
-    boolean dhcpOn -> M
-    java.util.Map userTbl -> N
-    java.util.Map sysTbl -> O
-    java.util.Map ifTbl -> P
-    java.util.Map vlanTbl -> Q
-    java.util.Map aclTbl -> R
-    java.util.Map aaaTbl -> S
-    java.util.Map uiTbl -> T
-    java.util.Map dispTbl -> U
-    java.nio.charset.Charset UTF8 -> V
+    java.lang.String snmpContact -> A
+    java.lang.String snmpLocation -> B
+    java.lang.String engineId -> C
+    boolean trapOn -> D
+    java.util.List usm -> E
+    java.lang.String trapSource -> F
+    boolean ntpOn -> G
+    java.lang.String ntpServer -> H
+    boolean telnetOn -> I
+    boolean sshOn -> J
+    boolean stpOn -> K
+    boolean lldpOn -> L
+    boolean infoCenterOn -> M
+    boolean dhcpOn -> N
+    java.util.Map userTbl -> O
+    java.util.Map sysTbl -> P
+    java.util.Map ifTbl -> Q
+    java.util.Map vlanTbl -> R
+    java.util.Map aclTbl -> S
+    java.util.Map aaaTbl -> T
+    java.util.Map uiTbl -> U
+    java.util.Map dispTbl -> V
+    java.nio.charset.Charset UTF8 -> W
     boolean huawei -> a
     java.lang.String host -> b
     java.util.List stack -> c
     java.lang.StringBuilder line -> d
-    java.util.ArrayDeque history -> e
-    int histIdx -> f
-    int screenLen -> g
-    com.doubao.bleterm.sim.DeviceSim$Sink sink -> h
-    boolean paging -> i
-    java.util.List pending -> j
-    int pendingAt -> k
-    int confirm -> l
-    boolean ateEnter -> m
-    boolean lastWasCr -> n
-    int escState -> o
-    java.lang.StringBuilder escBuf -> p
-    java.util.Map ifs -> q
-    java.util.Map vlans -> r
-    java.util.Map comms -> s
-    java.util.List traps -> t
-    java.util.Map users -> u
-    java.util.Map acls -> v
-    java.util.List staticRoutes -> w
-    boolean snmpOn -> x
-    java.lang.String snmpVer -> y
-    java.lang.String snmpContact -> z
+    int cursor -> e
+    java.util.ArrayDeque history -> f
+    int histIdx -> g
+    int screenLen -> h
+    com.doubao.bleterm.sim.DeviceSim$Sink sink -> i
+    boolean paging -> j
+    java.util.List pending -> k
+    int pendingAt -> l
+    int confirm -> m
+    boolean ateEnter -> n
+    boolean lastWasCr -> o
+    int escState -> p
+    java.lang.StringBuilder escBuf -> q
+    java.util.Map ifs -> r
+    java.util.Map vlans -> s
+    java.util.Map comms -> t
+    java.util.List traps -> u
+    java.util.Map users -> v
+    java.util.Map acls -> w
+    java.util.List staticRoutes -> x
+    boolean snmpOn -> y
+    java.lang.String snmpVer -> z
     1:1:void <clinit>():0:0 -> <clinit>
     1:1:void com.doubao.bleterm.sim.DeviceSim.seed():0:0 -> <init>
     1:1:void <init>(java.lang.String,java.lang.String):0 -> <init>
@@ -9457,7 +9459,7 @@ com.doubao.bleterm.sim.DeviceSim -> m:
     1:1:java.lang.String normIf(java.lang.String):0:0 -> g
     39:51:java.lang.String com.doubao.bleterm.sim.DeviceSim.errWrongParam():0:0 -> h
     39:51:void onChar(char):0 -> h
-    52:98:void onChar(char):0:0 -> h
+    52:126:void onChar(char):0:0 -> h
     11:12:void com.doubao.bleterm.sim.SimLink$1.write(byte[]):0:0 -> i
     11:12:void out(java.lang.String):0 -> i
       # {"id":"com.android.tools.r8.rewriteFrame","conditions":["throws(Ljava/lang/NullPointerException;)"],"actions":["removeInnerFrames(1)"]}
@@ -10971,12 +10973,13 @@ com.doubao.bleterm.sim.DeviceSim -> m:
     1:1:void push(java.lang.String,java.lang.String):0:0 -> o
     1:1:void reg(java.util.Map,java.lang.String,com.doubao.bleterm.sim.DeviceSim$H):0:0 -> p
       # {"id":"com.android.tools.r8.residualsignature","signature":"(Ljava/util/Map;Ljava/lang/String;Lh;)V"}
-    1:1:java.lang.String shortIf(java.lang.String):0:0 -> q
-    1:1:java.util.Map tableForView():0:0 -> r
+    1:1:void repaintLine():0:0 -> q
+    1:1:java.lang.String shortIf(java.lang.String):0:0 -> r
+    1:1:java.util.Map tableForView():0:0 -> s
       # {"id":"com.android.tools.r8.residualsignature","signature":"()Ljava/util/LinkedHashMap;"}
-    1:1:com.doubao.bleterm.sim.DeviceSim$Ctx top():0:0 -> s
+    1:1:com.doubao.bleterm.sim.DeviceSim$Ctx top():0:0 -> t
       # {"id":"com.android.tools.r8.residualsignature","signature":"()Lg;"}
-    1:1:void undo(java.util.Map,java.lang.String,com.doubao.bleterm.sim.DeviceSim$H):0:0 -> t
+    1:1:void undo(java.util.Map,java.lang.String,com.doubao.bleterm.sim.DeviceSim$H):0:0 -> u
       # {"id":"com.android.tools.r8.residualsignature","signature":"(Ljava/util/Map;Ljava/lang/String;Lh;)V"}
 com.doubao.bleterm.sim.DeviceSim$Acl -> d:
     int id -> a

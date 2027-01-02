@@ -94,6 +94,8 @@ public final class DeviceSim {
     private String host;
     private final List<Ctx> stack = new ArrayList<Ctx>();
     private final StringBuilder line = new StringBuilder();
+    /** 光标在本行里的位置（行尾 = line.length()），←/→/退格都按它来，跟真机的行编辑一样 */
+    private int cursor;
     private final ArrayDeque<String> history = new ArrayDeque<String>();
     private int histIdx;
     int screenLen = 24;
@@ -373,6 +375,7 @@ public final class DeviceSim {
         stack.add(new Ctx("user", ""));
         host = huawei ? "HUAWEI" : "H3C";
         line.setLength(0);
+        cursor = 0;
         paging = false;
         confirm = 0;
         pending.clear();
@@ -455,8 +458,23 @@ public final class DeviceSim {
             }
             return;
         }
-        line.append(c);
-        out(String.valueOf(c));
+        if (cursor >= line.length()) {
+            line.append(c);
+            cursor = line.length();
+            out(String.valueOf(c));
+        } else {
+            line.insert(cursor, c);      // 光标在中间：插进去，后半行重画一遍
+            cursor++;
+            repaintLine();
+        }
+    }
+
+    /** 从提示符开始整行重画，再把终端光标退回 cursor 那一格（真机打中间也是这么干的） */
+    private void repaintLine() {
+        StringBuilder b = new StringBuilder("\r");
+        b.append(ESC).append("[K").append(prompt()).append(line);
+        for (int i = line.length(); i > cursor; i--) b.append(ESC).append("[D");
+        out(b.toString());
     }
 
     private String errWrongParam() {
@@ -465,9 +483,14 @@ public final class DeviceSim {
     }
 
     private void onBackspace() {
-        if (confirm > 0 || line.length() == 0) return;
-        line.setLength(line.length() - 1);
-        out("\b \b");
+        if (confirm > 0 || line.length() == 0 || cursor <= 0) return;
+        line.deleteCharAt(cursor - 1);
+        cursor--;
+        if (cursor == line.length()) {
+            out("\b \b");          // 删的是行尾：三字节擦掉，跟真机一样
+        } else {
+            repaintLine();           // 删的是中间：整行重画，后面的字跟着收回来
+        }
     }
 
     private void onCtrlC() {
@@ -475,6 +498,7 @@ public final class DeviceSim {
         paging = false;
         pending.clear();
         line.setLength(0);
+        cursor = 0;
         out("^C" + RN);
         out(prompt());
     }
@@ -487,6 +511,16 @@ public final class DeviceSim {
         } else if ("[B".equals(seq) || "OB".equals(seq)) {
             histIdx = Math.max(0, histIdx - 1);
             redraw(histIdx == 0 ? "" : histAt(histIdx));
+        } else if ("[C".equals(seq) || "OC".equals(seq)) {
+            if (cursor < line.length()) {
+                cursor++;
+                out(ESC + "[C");         // 真机也是回一个光标右移，屏幕光标本机已经挪过
+            }
+        } else if ("[D".equals(seq) || "OD".equals(seq)) {
+            if (cursor > 0) {
+                cursor--;
+                out(ESC + "[D");
+            }
         }
     }
 
@@ -502,6 +536,7 @@ public final class DeviceSim {
     private void redraw(String cmd) {
         line.setLength(0);
         line.append(cmd);
+        cursor = line.length();
         out("\r" + ESC + "[K" + prompt() + cmd);
     }
 
@@ -518,6 +553,7 @@ public final class DeviceSim {
             String add = full.substring(Math.min(full.length(), frag.length()));
             line.setLength(0);
             line.append(head).append(full).append(' ');
+            cursor = line.length();
             out(add + " ");
             return;
         }
@@ -596,6 +632,7 @@ public final class DeviceSim {
         }
         String cmd = line.toString().trim();
         line.setLength(0);
+        cursor = 0;
         out(RN);
         if (!cmd.isEmpty() && (history.isEmpty() || !history.peekFirst().equals(cmd))) {
             history.addFirst(cmd);

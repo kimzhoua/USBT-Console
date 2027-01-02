@@ -139,6 +139,7 @@ public class TerminalActivity extends Activity {
     private long echoAheadAt;      // 记下待抵消字符的时刻：设备不及时回声就作废，别拿去吃真输出
     private long lineLockedAt;     // 锁上的时刻：万一设备没回换行，超时自己解开，别把真输出吃掉
     private boolean renderPosted;  // 已经排队重绘：一帧最多刷一次，速度快时不跟设备抢主线程
+    private boolean eraseSpacePending;   // 刚吞掉一条退格回声，它后面那个空格也要一起吞
     private long swallowUntil;     // 这段时间内设备回的「退格/空格」不算数，本地已经删过了
     /** 设备用 ESC[D + ESC[K 这种 ANSI 方式回的擦除回声，数量要单独记账，
      *  否则本地删一格、回声又删一格，屏幕一次退两格（设备只退一格） */
@@ -5963,11 +5964,16 @@ public class TerminalActivity extends Activity {
         }
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (SystemClock.uptimeMillis() < swallowUntil
-                    && (c == '\b' || c == 0x7F || c == ' ')) {
-                if ((c == '\b' || c == 0x7F) && pendErase > 0) pendErase--;   // 这条就是那格的擦除回声
-                continue;          // 我们自己已经删过，设备回的这个 \b / 空格 / \b 三连别再画
+            if (SystemClock.uptimeMillis() < swallowUntil && (c == '\b' || c == 0x7F)) {
+                if (pendErase > 0) pendErase--;   // 这条就是那格的擦除回声
+                eraseSpacePending = true;         // 紧跟的那个空格一起吞：\b 空格 \b 是个三连
+                continue;                         // 我们已经删过，别再让屏幕删第二次
             }
+            if (SystemClock.uptimeMillis() < swallowUntil && c == ' ' && eraseSpacePending) {
+                eraseSpacePending = false;
+                continue;
+            }
+            eraseSpacePending = false;
             if (c == 0x1B) {
                 int k = skipEscapeAt(s, i);
                 if (k < 0) return i;                       // 转义序列被拆包，等下一包补全
@@ -6502,12 +6508,15 @@ public class TerminalActivity extends Activity {
         // 用 0x08（BS）而不是 0x7F（DEL）：H3C/华为这类命令行认退格键是 BS，
         // Mac 版一直发 BS 在用同一台交换机上是好的，安卓这边跟着一致
         if (!sendRaw(new byte[]{0x08})) return;
-        pendErase++;                              // 设备会用 \b 或 ESC[D 回这条擦除，别让它在屏幕上再删一次
-        pendAt = SystemClock.uptimeMillis();
+        // 只有本地已经画了这一行，才需要把设备的擦除回声吞掉；
+        // 关了「打字立刻上屏」时这一行是设备画的，它的 \b 必须照单全收，否则屏幕删不掉
+        if (localEcho) {
+            pendErase++;
+            pendAt = SystemClock.uptimeMillis();
+            swallowUntil = SystemClock.uptimeMillis() + 700;
+        }
         if (lineBuf.length() > 0) lineBuf.deleteCharAt(lineBuf.length() - 1);
         mirrorDel();
-        // 屏幕立刻删，不等设备；设备接着回的 \b / 空格 / \b 在 320ms 内一律吞掉，免得删两次
-        swallowUntil = SystemClock.uptimeMillis() + 700;
         if (!localEcho) return;                 // 没接管本行：设备自己回显、自己处理退格，本地不动
         if (ownStart < 0) return;              // 本行还没打过字：提示符是设备画的，退格不能删它
         if (caretPos <= ownStart) return;       // 光标已经压在提示符边上了
