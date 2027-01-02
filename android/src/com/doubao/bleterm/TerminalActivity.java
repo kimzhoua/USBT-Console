@@ -4862,28 +4862,50 @@ public class TerminalActivity extends Activity {
                 showQuickList(vendor);
             }
         });
-        // 保存（和删除）钉在面板底部：命令再多也不用往下翻才点得到
+        // 底部一行钉住：左边删除、右边保存，命令再多也不用往下翻才点得到
         LinearLayout foot = new LinearLayout(this);
-        foot.setOrientation(LinearLayout.VERTICAL);
-        foot.addView(save, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
+        foot.setOrientation(LinearLayout.HORIZONTAL);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
 
         if (!isNew) {
-            TextView del = label("删除这条命令", 12, p.danger, true);
+            TextView del = new TextView(this);
+            del.setText("删除");
+            del.setTextSize(13.5f);
+            del.setTextColor(p.danger);
+            del.setTypeface(Typeface.DEFAULT_BOLD);
             del.setGravity(Gravity.CENTER);
-            del.setPadding(0, dp(10), 0, dp(2));
+            del.setBackground(Ui.tap(this, p, p.card, 13, p.line));
             del.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    quickCmds.remove(idx);
-                    saveQuick();
-                    toast("已删除");
-                    dismissSheet();
-                    showQuickList(vendor);
+                    String nm2 = name.getText().toString().trim();
+                    if (nm2.length() == 0) {
+                        String body = joinQuickLines(cmdFieldsText());
+                        int nl = body.indexOf(QC_MULTI);
+                        nm2 = nl > 0 ? body.substring(0, nl) : body;
+                        if (nm2.length() == 0) nm2 = "这条命令";
+                    }
+                    final String titleDel = nm2;
+                    sheetConfirm("删除「" + titleDel + "」这条命令？删掉以后只能靠导入备份找回来。",
+                            "删除", new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (idx >= 0 && idx < quickCmds.size()) quickCmds.remove(idx);
+                                    saveQuick();
+                                    toast("已删除");
+                                    dismissSheet();
+                                    showQuickList(vendor);
+                                }
+                            });
                 }
             });
-            foot.addView(del, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+            dlp.rightMargin = dp(8);
+            foot.addView(del, dlp);
+            foot.addView(save, new LinearLayout.LayoutParams(0, dp(46), 1.7f));
+        } else {
+            foot.addView(save, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
         }
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
