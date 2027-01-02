@@ -1073,16 +1073,20 @@ public class TerminalActivity extends Activity {
                 sendRaw(new byte[]{0x1B, '[', 'B'});
                 break;
             case 5:
-                if (sendRaw(new byte[]{0x1B, '[', 'D'})) {   // 没发出去就别挪本地光标
+                if (sendRaw(new byte[]{0x1B, '[', 'D'})) {   // 发得出去：等设备回声
                     pendArrowL++;
                     pendAt = SystemClock.uptimeMillis();
                     caretLeft();
+                } else {
+                    caretLeft();                            // 没连设备：本地挪光标
                 }
                 break;
             case 6:
                 if (sendRaw(new byte[]{0x1B, '[', 'C'})) {
                     pendArrowR++;
                     pendAt = SystemClock.uptimeMillis();
+                    caretRight();
+                } else {
                     caretRight();
                 }
                 break;
@@ -5629,7 +5633,21 @@ public class TerminalActivity extends Activity {
             recLine("‹ " + cmdNow);                // 记录中：把后面每条命令也标出来
         }
         byte[] t = termBytes();
-        if (!sendRaw(Crc16.append(t, crcMode))) return;      // 回车没送出去，行里内容留着
+        if (!sendRaw(Crc16.append(t, crcMode))) {
+            // 没连设备：回车照样要有反应——把这一行断开、记进历史、清掉行里内容。
+            // 行里没字时也空一行，跟连着设备时按回车的观感一样。
+            String cmdOff = lineBuf.toString().trim();
+            if (!cmdOff.isEmpty()) {
+                history.add(0, cmdOff);
+                if (history.size() > 40) history.remove(history.size() - 1);
+            }
+            lineBuf.setLength(0);
+            echoAhead.setLength(0);
+            caretToEnd();
+            mirrorClear();
+            localNewline();
+            return;
+        }
         if (lineBuf.length() > 0) {
             String cmd = lineBuf.toString().trim();
             if (!cmd.isEmpty()) {
