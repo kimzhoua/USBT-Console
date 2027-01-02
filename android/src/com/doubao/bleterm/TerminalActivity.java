@@ -3457,7 +3457,7 @@ public class TerminalActivity extends Activity {
         if (qcMergeBtn == null) return;
         int n = qcPick.size();
         qcMergeBtn.setText(n > 0 ? "合并（" + n + "）" : "合并");
-        qcMergeBtn.setTextColor(n >= 2 ? p.onAccent : p.accent);
+        qcMergeBtn.setTextColor(n >= 2 ? p.accent : p.hint);   // 选够两条才是可以点的样子
     }
 
     /**
@@ -3466,12 +3466,9 @@ public class TerminalActivity extends Activity {
      */
     private void mergePicked(final String vendor) {
         final List<String[]> picked = new ArrayList<String[]>();
-        int firstIdx = -1;
         for (int i = 0; i < quickCmds.size(); i++) {
             String[] e = quickCmds.get(i);
-            if (!qcPicked(e)) continue;
-            picked.add(e);
-            if (firstIdx < 0) firstIdx = i;
+            if (qcPicked(e)) picked.add(e);
         }
         if (picked.size() < 2) {
             toast("至少选两条再合并");
@@ -3482,12 +3479,19 @@ public class TerminalActivity extends Activity {
                 "合并", new Runnable() {
                     @Override
                     public void run() {
-                        doMerge(picked, firstIdx, vendor);
+                        doMerge(picked, vendor);
                     }
                 });
     }
 
-    private void doMerge(List<String[]> picked, int firstIdx, String vendor) {
+    private void doMerge(List<String[]> picked, String vendor) {
+        int firstIdx = -1;
+        for (int i = 0; i < quickCmds.size(); i++) {
+            if (qcPicked(quickCmds.get(i))) {
+                firstIdx = i;
+                break;
+            }
+        }
         StringBuilder body = new StringBuilder();
         String last = "";
         boolean anyAsk = false;
@@ -3559,7 +3563,8 @@ public class TerminalActivity extends Activity {
             cell.setBackground(Ui.box(this, p.accentSoft, 12, p.accent));
             titleText = "\u2713 " + titleText;
         }
-        final TextView name = label(titleText, 10.5f,
+        final String shownText = titleText;
+        final TextView name = label(shownText, 10.5f,
                 (picked || sent) ? p.accent : p.text, true);
         name.setGravity(Gravity.CENTER);
         name.setSingleLine(true);
@@ -3577,7 +3582,7 @@ public class TerminalActivity extends Activity {
                 float chosen = sizes[sizes.length - 1];
                 for (float sz : sizes) {
                     pt.setTextSize(sz * getResources().getDisplayMetrics().scaledDensity);
-                    if (pt.measureText(titleText) <= avail) { chosen = sz; break; }
+                    if (pt.measureText(shownText) <= avail) { chosen = sz; break; }
                 }
                 name.setTextSize(chosen);
                 name.setEllipsize(TextUtils.TruncateAt.END);
