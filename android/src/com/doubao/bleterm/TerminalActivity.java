@@ -4421,7 +4421,8 @@ public class TerminalActivity extends Activity {
         askBtn.setTextSize(10.5f);
         askBtn.setTypeface(Typeface.DEFAULT_BOLD);
         askBtn.setGravity(Gravity.CENTER);
-        askBtn.setPadding(dp(10), 0, dp(10), 0);
+        askBtn.setPadding(dp(6), 0, dp(6), 0);
+        askBtn.setSingleLine(true);
         askBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -4433,16 +4434,19 @@ public class TerminalActivity extends Activity {
 
         TextView tag = label("厂商 · " + vendor, 10.5f, p.accent, true);
         tag.setBackground(Ui.box(this, p.accentSoft, 9));
-        tag.setPadding(dp(8), dp(4), dp(8), dp(4));
+        tag.setPadding(dp(6), 0, dp(6), 0);
+        tag.setGravity(Gravity.CENTER);
+        tag.setSingleLine(true);
 
         LinearLayout tagRow = new LinearLayout(this);
         tagRow.setOrientation(LinearLayout.HORIZONTAL);
         tagRow.setGravity(Gravity.CENTER_VERTICAL);
-        tagRow.addView(tag, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // 两个胶囊对齐成一样大：同高 30dp、同宽（短文本统一撑到 104dp，长文本自然变宽）
+        int pillW = Math.max(dp(104), Math.min(dp(168),
+                Math.max(pillWidth(tag), pillWidth(askBtn))));
+        tagRow.addView(tag, new LinearLayout.LayoutParams(pillW, dp(30)));
         tagRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        tagRow.addView(askBtn, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
+        tagRow.addView(askBtn, new LinearLayout.LayoutParams(pillW, dp(30)));
         LinearLayout.LayoutParams taglp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         taglp.leftMargin = dp(14);
@@ -4886,6 +4890,13 @@ public class TerminalActivity extends Activity {
 
     /** 快捷命令批量发送时：没连上只提示一次，别一条弹一次 */
     private boolean quietNoConn;
+
+    /** 量一个胶囊按钮要占多宽（文本宽 + 左右内边距），用来把两个胶囊对齐 */
+    private int pillWidth(TextView t) {
+        t.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        return t.getMeasuredWidth();
+    }
 
     /** 这条命令要不要先确认一下 */
     private boolean quickNeedsConfirm(String[] e) {
