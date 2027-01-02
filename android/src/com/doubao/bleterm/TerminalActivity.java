@@ -5114,6 +5114,8 @@ public class TerminalActivity extends Activity {
 
         final EditText e = field("一条命令，例如 display version", text);
         e.setSingleLine(true);
+        e.setTextSize(12.5f);
+        e.setPadding(dp(10), dp(5), dp(10), dp(5));   // 行高收紧：上下内边距 11dp → 5dp
         e.setLongClickable(false);   // 长按交给外面做拖动排序
         e.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -5124,7 +5126,7 @@ public class TerminalActivity extends Activity {
                 if (cmdAskSync != null) cmdAskSync.run();
             }
         });
-        row.addView(e, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        row.addView(e, new LinearLayout.LayoutParams(0, dp(38), 1f));
 
         final TextView del = label("×", 16, p.hint, false);
         del.setGravity(Gravity.CENTER);
@@ -5140,13 +5142,13 @@ public class TerminalActivity extends Activity {
                 cmdFields.remove(e);
             }
         });
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(34), dp(44));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(34), dp(38));
         dlp.leftMargin = dp(8);
         row.addView(del, dlp);
 
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.topMargin = dp(8);
+        rlp.topMargin = dp(6);
         cmdBox.addView(row, rlp);
         cmdFields.add(e);
         return e;
@@ -5173,21 +5175,21 @@ public class TerminalActivity extends Activity {
         }
 
         private int gapPx() {
-            return dp(8);
+            return dp(6);
         }
 
         /** 一行占的高度（行高 + 行距） */
         private int span() {
             if (spanH > 0) return spanH;
             View f = getChildAt(0);
-            int h = (f != null && f.getHeight() > 0) ? f.getHeight() : dp(44);
+            int h = (f != null && f.getHeight() > 0) ? f.getHeight() : dp(38);
             spanH = h + gapPx();
             return spanH;
         }
 
         private float rowH() {
             View f = getChildAt(0);
-            int h = (f != null && f.getHeight() > 0) ? f.getHeight() : dp(44);
+            int h = (f != null && f.getHeight() > 0) ? f.getHeight() : dp(38);
             return h;
         }
 
