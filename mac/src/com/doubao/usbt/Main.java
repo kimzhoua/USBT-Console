@@ -1187,13 +1187,16 @@ public class Main extends JFrame {
 
     public void sendRaw(byte[] data) {
         if (link == null || !link.isConnected()) {
-            warnNoConn();
+            if (!quietNoConn) warnNoConn();
             return;
         }
         link.send(data);
         if (termView != null) termView.txBytes += data.length;
         SwingUtilities.invokeLater(this::updateByteChip);
     }
+
+    /** 批量下发时静音「未连接」提示（一批只弹一次） */
+    private volatile boolean quietNoConn;
 
     public boolean connected() {
         return link != null && link.isConnected();
@@ -1375,7 +1378,20 @@ public class Main extends JFrame {
     public void sendCommand(String body, boolean enter) {
         if (body == null || body.trim().isEmpty()) return;
         String[] parts = QuickCommands.splitMulti(body);
+        // 一批命令只提醒一次「还没连上」，别每条都弹一张
+        if (!connected()) SwingUtilities.invokeLater(this::warnNoConn);
         new Thread(() -> {
+            quietNoConn = true;
+            try {
+                sendCmdLines(parts, enter);
+            } finally {
+                quietNoConn = false;
+            }
+        }, "send-cmd").start();
+    }
+
+    private void sendCmdLines(String[] parts, boolean enter) {
+        {
             for (int i = 0; i < parts.length; i++) {
                 String line = parts[i];
                 byte[] data = termBytes(line, enter);
@@ -1395,7 +1411,7 @@ public class Main extends JFrame {
                     }
                 }
             }
-        }, "send-cmd").start();
+        }
     }
 
     private byte[] termBytes(String text, boolean enter) {

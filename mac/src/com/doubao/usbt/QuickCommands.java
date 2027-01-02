@@ -228,8 +228,12 @@ public final class QuickCommands {
                     rest = line.substring(v + 1);
                 }
                 int k = rest.indexOf(SEP);
-                if (k < 0) wantCmds.add(new String[]{vendor, "", rest});
-                else wantCmds.add(new String[]{vendor, rest.substring(0, k), rest.substring(k + 1)});
+                if (k < 0) {
+                    wantCmds.add(new String[]{vendor, "", rest, "0"});
+                } else {
+                    wantCmds.add(new String[]{vendor, rest.substring(0, k),
+                            rest.substring(k + 1), "0"});
+                }
                 continue;
             }
             if (vendorSection) {
@@ -241,10 +245,10 @@ public final class QuickCommands {
             if (parts.length == 3) {
                 String body = parts[2].replace("\\n", String.valueOf(MULTI));
                 if (!body.trim().isEmpty()) {
-                    wantCmds.add(new String[]{parts[0].trim(), parts[1].trim(), body});
+                    wantCmds.add(new String[]{parts[0].trim(), parts[1].trim(), body, "0"});
                 }
             } else if (parts.length == 2) {
-                wantCmds.add(new String[]{parts[0].trim(), parts[1].trim(), parts[1].trim()});
+                wantCmds.add(new String[]{parts[0].trim(), parts[1].trim(), parts[1].trim(), "0"});
             }
         }
 
@@ -279,8 +283,22 @@ public final class QuickCommands {
                 rest = line.substring(v + 1);
             }
             int k = rest.indexOf(SEP);
-            if (k < 0) cmds.add(new String[]{vendor, "", rest});
-            else cmds.add(new String[]{vendor, rest.substring(0, k), rest.substring(k + 1)});
+            if (k < 0) {
+                cmds.add(new String[]{vendor, "", rest, "0"});
+            } else {
+                String nm = rest.substring(0, k);
+                String body = rest.substring(k + 1);
+                String ask = "0";
+                int k2 = body.lastIndexOf(SEP);
+                if (k2 >= 0) {
+                    String tail = body.substring(k2 + 1).trim();
+                    if ("0".equals(tail) || "1".equals(tail)) {
+                        ask = tail;
+                        body = body.substring(0, k2);
+                    }
+                }
+                cmds.add(new String[]{vendor, nm, body, ask});
+            }
         }
     }
 
@@ -302,7 +320,7 @@ public final class QuickCommands {
                 }
             }
             if (!hit) {
-                cmds.add(0, new String[]{d[0], "关闭回显分屏", d[1]});
+                cmds.add(0, new String[]{d[0], "关闭回显分屏", d[1], "0"});
                 added = true;
             }
         }
@@ -316,7 +334,7 @@ public final class QuickCommands {
                 }
             }
             if (!has) {
-                cmds.add(new String[]{d[0], d[1], d[2]});
+                cmds.add(new String[]{d[0], d[1], d[2], "0"});
                 added = true;
             }
         }
@@ -328,7 +346,8 @@ public final class QuickCommands {
         StringBuilder b = new StringBuilder();
         for (String[] e : cmds) {
             if (b.length() > 0) b.append('\n');
-            b.append(e[0]).append(VER).append(e[1]).append(SEP).append(e[2]);
+            b.append(e[0]).append(VER).append(e[1]).append(SEP).append(e[2])
+                    .append(SEP).append(isConfirm(e) ? "1" : "0");
         }
         Prefs.set("qc", b.toString());
     }
@@ -342,13 +361,34 @@ public final class QuickCommands {
     }
 
     public void add(String vendor, String name, String body) {
-        cmds.add(new String[]{vendor, name, body});
+        add(vendor, name, body, false);
+    }
+
+    public void add(String vendor, String name, String body, boolean confirm) {
+        cmds.add(new String[]{vendor, name, body, confirm ? "1" : "0"});
         save();
     }
 
     public void update(int idx, String vendor, String name, String body) {
+        update(idx, vendor, name, body, idx >= 0 && idx < cmds.size() && isConfirm(cmds.get(idx)));
+    }
+
+    public void update(int idx, String vendor, String name, String body, boolean confirm) {
         if (idx < 0 || idx >= cmds.size()) return;
-        cmds.set(idx, new String[]{vendor, name, body});
+        cmds.set(idx, new String[]{vendor, name, body, confirm ? "1" : "0"});
+        save();
+    }
+
+    /** 这条命令发出去之前要不要先确认 */
+    public static boolean isConfirm(String[] e) {
+        return e != null && e.length > 3 && "1".equals(e[3]);
+    }
+
+    public void setConfirm(int idx, boolean on) {
+        if (idx < 0 || idx >= cmds.size()) return;
+        String[] e = cmds.get(idx);
+        if (e.length > 3) e[3] = on ? "1" : "0";
+        else cmds.set(idx, new String[]{e[0], e[1], e[2], on ? "1" : "0"});
         save();
     }
 
@@ -365,6 +405,208 @@ public final class QuickCommands {
         String[] e = cmds.remove(idx);
         cmds.add(to, e);
         save();
+    }
+
+    // ================= JSON 导出 / 导入（和安卓版同一份格式） =================
+
+    public String exportJson(String[] only) {
+        StringBuilder b = new StringBuilder();
+        b.append("{\n  \"app\": \"USBT Console\",\n  \"type\": \"quick-commands\",\n");
+        b.append("  \"version\": 1,\n  \"commands\": [");
+        boolean first = true;
+        for (String[] e : cmds) {
+            if (only != null && e != only) continue;
+            if (!first) b.append(",");
+            first = false;
+            b.append("\n    {");
+            b.append("\n      \"vendor\": \"").append(jsonEsc(e[0])).append("\",");
+            b.append("\n      \"name\": \"").append(jsonEsc(e[1])).append("\",");
+            b.append("\n      \"lines\": [");
+            String[] ls = splitMulti(e[2]);
+            for (int i = 0; i < ls.length; i++) {
+                if (i > 0) b.append(", ");
+                b.append('"').append(jsonEsc(ls[i])).append('"');
+            }
+            b.append("]");
+            if (isConfirm(e)) b.append(",\n      \"confirm\": true");
+            b.append("\n    }");
+        }
+        b.append("\n  ]\n}\n");
+        return b.toString();
+    }
+
+    private static String jsonEsc(String s) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"': b.append("\\\""); break;
+                case '\\': b.append("\\\\"); break;
+                case '\n': b.append("\\n"); break;
+                case '\r': b.append("\\r"); break;
+                case '\t': b.append("\\t"); break;
+                default:
+                    if (c < 0x20) b.append(String.format("\\u%04x", (int) c));
+                    else b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    /** 导入 JSON（安卓/桌面导出的都认），返回 {新增厂商数, 新增命令数}；-1 表示格式不对。 */
+    @SuppressWarnings("unchecked")
+    public int[] importJson(String text) {
+        Object root;
+        try {
+            root = new MiniJson(text).parse();
+        } catch (Throwable t) {
+            return new int[]{0, -1};
+        }
+        if (!(root instanceof java.util.Map)) return new int[]{0, -1};
+        Object arr = ((java.util.Map<String, Object>) root).get("commands");
+        List<Object> items = new ArrayList<Object>();
+        if (arr instanceof List) items.addAll((List<Object>) arr);
+        else items.add(root);
+
+        int addedV = 0, addedC = 0;
+        for (Object it : items) {
+            if (!(it instanceof java.util.Map)) continue;
+            java.util.Map<String, Object> c = (java.util.Map<String, Object>) it;
+            String vendor = str(c.get("vendor"));
+            if (vendor.isEmpty()) vendor = "通用";
+            String name = str(c.get("name")).replace("\n", " ").trim();
+            StringBuilder body = new StringBuilder();
+            Object lines = c.get("lines");
+            if (lines instanceof List) {
+                for (Object o : (List<Object>) lines) {
+                    String l = str(o).trim();
+                    if (l.isEmpty()) continue;
+                    if (body.length() > 0) body.append(MULTI);
+                    body.append(l);
+                }
+            } else {
+                for (String l : str(c.get("cmd")).split("[\\r\\n]+")) {
+                    String w = l.trim();
+                    if (w.isEmpty()) continue;
+                    if (body.length() > 0) body.append(MULTI);
+                    body.append(w);
+                }
+            }
+            String b = body.toString();
+            if (b.isEmpty()) continue;
+            boolean dup = false;
+            for (String[] old : cmds) {
+                if (old[0].equals(vendor) && old[2].equals(b)) { dup = true; break; }
+            }
+            if (dup) continue;
+            boolean confirm = Boolean.TRUE.equals(c.get("confirm"));
+            if (addVendor(vendor)) addedV++;
+            cmds.add(new String[]{vendor, name, b, confirm ? "1" : "0"});
+            addedC++;
+        }
+        if (addedC > 0) save();
+        return new int[]{addedV, addedC};
+    }
+
+    private static String str(Object o) {
+        return o == null ? "" : String.valueOf(o);
+    }
+
+    /** 只够解析导出格式的小 JSON 解析器（对象 / 数组 / 字符串 / 数字 / true false null）。 */
+    private static final class MiniJson {
+        private final String s;
+        private int i;
+
+        MiniJson(String s) { this.s = s == null ? "" : s; }
+
+        Object parse() {
+            skip();
+            Object v = value();
+            skip();
+            return v;
+        }
+
+        private void skip() {
+            while (i < s.length() && Character.isWhitespace(s.charAt(i))) i++;
+        }
+
+        private Object value() {
+            skip();
+            if (i >= s.length()) throw new IllegalArgumentException("eof");
+            char c = s.charAt(i);
+            if (c == '{') return obj();
+            if (c == '[') return arr();
+            if (c == '"') return string();
+            if (s.startsWith("true", i)) { i += 4; return Boolean.TRUE; }
+            if (s.startsWith("false", i)) { i += 5; return Boolean.FALSE; }
+            if (s.startsWith("null", i)) { i += 4; return null; }
+            int st = i;
+            while (i < s.length() && "-+.0123456789eE".indexOf(s.charAt(i)) >= 0) i++;
+            if (st == i) throw new IllegalArgumentException("bad value");
+            return Double.valueOf(s.substring(st, i));
+        }
+
+        private java.util.Map<String, Object> obj() {
+            java.util.Map<String, Object> m = new java.util.LinkedHashMap<String, Object>();
+            i++;                       // {
+            skip();
+            if (i < s.length() && s.charAt(i) == '}') { i++; return m; }
+            while (i < s.length()) {
+                skip();
+                String k = string();
+                skip();
+                if (i < s.length() && s.charAt(i) == ':') i++;
+                m.put(k, value());
+                skip();
+                if (i < s.length() && s.charAt(i) == ',') { i++; continue; }
+                if (i < s.length() && s.charAt(i) == '}') { i++; break; }
+                break;
+            }
+            return m;
+        }
+
+        private List<Object> arr() {
+            List<Object> l = new ArrayList<Object>();
+            i++;                       // [
+            skip();
+            if (i < s.length() && s.charAt(i) == ']') { i++; return l; }
+            while (i < s.length()) {
+                l.add(value());
+                skip();
+                if (i < s.length() && s.charAt(i) == ',') { i++; continue; }
+                if (i < s.length() && s.charAt(i) == ']') { i++; break; }
+                break;
+            }
+            return l;
+        }
+
+        private String string() {
+            if (i >= s.length() || s.charAt(i) != '"') throw new IllegalArgumentException("not string");
+            i++;
+            StringBuilder b = new StringBuilder();
+            while (i < s.length()) {
+                char c = s.charAt(i++);
+                if (c == '"') break;
+                if (c != '\\') { b.append(c); continue; }
+                if (i >= s.length()) break;
+                char n = s.charAt(i++);
+                switch (n) {
+                    case 'n': b.append('\n'); break;
+                    case 'r': b.append('\r'); break;
+                    case 't': b.append('\t'); break;
+                    case 'b': b.append('\b'); break;
+                    case 'f': b.append('\f'); break;
+                    case 'u':
+                        if (i + 4 <= s.length()) {
+                            b.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
+                            i += 4;
+                        }
+                        break;
+                    default: b.append(n);
+                }
+            }
+            return b.toString();
+        }
     }
 
     public static String[] splitMulti(String body) {

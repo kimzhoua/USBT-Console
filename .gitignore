@@ -11,3 +11,5 @@ __pycache__/
 .gradle/
 .DS_Store
 local.properties
+**/build/USBT-Console.jar
+**/build/USBT Console.app/
