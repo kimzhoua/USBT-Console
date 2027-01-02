@@ -5144,13 +5144,6 @@ public class TerminalActivity extends Activity {
         e.setLongClickable(false);   // 长按交给外面做拖动排序
         e.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        e.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (cmdBox != null && cmdBox.dragOn) return;   // 整理开着是在改内容，别折叠
-                toggleCmdExpand(e);
-            }
-        });
         e.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
@@ -5177,6 +5170,16 @@ public class TerminalActivity extends Activity {
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(34), dp(38));
         dlp.leftMargin = dp(8);
         row.addView(del, dlp);
+
+        // 只读时输入框是禁用的，触摸落到整行上：点一下把超长命令展开看全，再点收回
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (cmdBox != null && cmdBox.dragOn) return;   // 整理开着是在改内容，别折叠
+                toggleCmdExpand(e);
+            }
+        });
+        row.setClickable(false);
 
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -6521,10 +6524,11 @@ public class TerminalActivity extends Activity {
     private void toggleCmdExpand(EditText e) {
         boolean expanded = !e.isSingleLine();
         if (!expanded) {
-            android.text.Layout lay = e.getLayout();
-            boolean cut = lay != null && lay.getLineCount() > 0
-                    && lay.getEllipsisCount(lay.getLineCount() - 1) > 0;
-            if (!cut) return;             // 本来就没被截断，点一下不用变化
+            CharSequence txt = e.getText();
+            if (txt == null || txt.length() == 0) return;
+            float need = android.text.Layout.getDesiredWidth(txt, e.getPaint());
+            int avail = e.getWidth() - e.getPaddingLeft() - e.getPaddingRight();
+            if (avail <= 0 || need <= avail) return;   // 本来就放得下，点一下不用变化
         }
         ViewGroup.LayoutParams lp = e.getLayoutParams();
         if (expanded) {
@@ -6544,9 +6548,10 @@ public class TerminalActivity extends Activity {
 
     /** 整理关：命令只读，只能上下滑动看；整理开：能改内容、能拖顺序 */
     private void setEditable(EditText e, boolean on) {
+        e.setEnabled(on);                // 只读时禁用：触摸不再被输入框吃掉，交给整行
         e.setFocusable(on);
         e.setFocusableInTouchMode(on);
-        e.setClickable(true);            // 只读时也要能点一下展开长命令
+        e.setClickable(on);
         e.setLongClickable(false);
         e.setCursorVisible(on);
         if (on) {
@@ -6573,6 +6578,7 @@ public class TerminalActivity extends Activity {
                 View row = cmdBox.getChildAt(i);
                 if (!(row instanceof LinearLayout)) continue;
                 LinearLayout r = (LinearLayout) row;
+                r.setClickable(!on);
                 for (int j = 0; j < r.getChildCount(); j++) {
                     View c = r.getChildAt(j);
                     if (c instanceof EditText) {
