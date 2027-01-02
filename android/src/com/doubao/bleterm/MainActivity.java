@@ -916,7 +916,7 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         box.addView(t);
 
-        TextView h = label("点上面「开始扫描」，把适配器贴近手机\n扫到后点设备名就能直接进终端", 11.5f, p.hint, false);
+        TextView h = label("点上面「开始扫描」，扫到的设备会单独弹窗列出来，\n点设备名就能直接进终端", 11.5f, p.hint, false);
         h.setGravity(Gravity.CENTER);
         h.setLineSpacing(dp(3), 1f);
         h.setPadding(0, dp(7), 0, 0);
@@ -1121,6 +1121,11 @@ public class MainActivity extends Activity {
     }
 
     /** 日志页的滚动容器：删一条时原地重填，不再关掉整页重开（那样会闪一下） */
+    /** 扫描结果弹窗：列表容器 + 顶部状态 + 底部按钮 */
+    private LinearLayout scanRows;
+    private TextView scanHead;
+    private TextView scanFootBtn;
+    private boolean scanSheetOpen;
     private LinearLayout logsList;
     /** 日志列表的字号倍数（双指缩放调，默认 1 倍） */
     private float logScale = 1f;
@@ -2465,6 +2470,10 @@ public class MainActivity extends Activity {
 
     private void dismissSettings() {
         logsList = null;
+        scanSheetOpen = false;
+        scanRows = null;
+        scanHead = null;
+        scanFootBtn = null;
         if (settingsView != null && host != null) {
             host.removeView(settingsView);
             settingsView = null;
@@ -2490,9 +2499,9 @@ public class MainActivity extends Activity {
 
     private void refreshEmpty() {
         if (emptyBox == null || adapter == null) return;
-        boolean none = adapter.getCount() == 0;
-        emptyBox.setVisibility(none ? View.VISIBLE : View.GONE);
-        if (listView != null) listView.setVisibility(none ? View.GONE : View.VISIBLE);
+        // 扫描结果一律进弹窗看，首页这块只留一句提示
+        emptyBox.setVisibility(View.VISIBLE);
+        if (listView != null) listView.setVisibility(View.GONE);
     }
 
     private void askPermissions() {
@@ -2559,6 +2568,7 @@ public class MainActivity extends Activity {
         scanBtn.setBackground(Ui.tap(this, p, p.warn, 13));
         stat("正在扫描附近的 BLE 设备…", p.accent);
         startPulse();
+        if (!scanSheetOpen) openScanSheet();
         ui.postDelayed(new Runnable() {
             @Override
             public void run() {
@@ -2609,6 +2619,7 @@ public class MainActivity extends Activity {
         } else {
             stat("共 " + found.size() + " 台，疑似串口 " + serial + " 台，已排在最上", p.ok);
         }
+        fillScanSheet();
     }
 
     private final ScanCallback cb = new ScanCallback() {
@@ -2640,6 +2651,7 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             adapter.notifyDataSetChanged();
+            fillScanSheet();
             if (scanning) {
                 int serial = 0;
                 for (ScanResult r : found.values()) if (serialScore(r) >= 40) serial++;
@@ -2647,6 +2659,215 @@ public class MainActivity extends Activity {
             }
         }
     };
+
+    /** 扫描结果弹窗：设备一台一台列在里面，实时刷新 */
+    private void openScanSheet() {
+        LinearLayout panel = sheet("附近的设备", true, new Runnable() {
+            @Override
+            public void run() {
+                dismissSettings();   // 首页走 recreate，这里只管把面板关掉
+            }
+        });
+        scanSheetOpen = true;
+
+        scanHead = label("正在扫描…", 10.5f, p.hint, false);
+        scanHead.setPadding(dp(14), dp(2), dp(14), dp(8));
+        panel.addView(scanHead);
+
+        // 「只看疑似串口」的小胶囊，跟首页那颗联动
+        LinearLayout tools = new LinearLayout(this);
+        tools.setOrientation(LinearLayout.HORIZONTAL);
+        tools.setPadding(dp(12), 0, dp(12), dp(6));
+        final LinearLayout chip = new LinearLayout(this);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER);
+        chip.setPadding(dp(10), 0, dp(12), 0);
+        chip.setClickable(true);
+        final IconView ci = new IconView(this, "check", onlySerial ? p.accent : p.hint);
+        LinearLayout.LayoutParams cilp = new LinearLayout.LayoutParams(dp(12), dp(12));
+        cilp.rightMargin = dp(5);
+        chip.addView(ci, cilp);
+        final TextView cl = label("只看疑似串口", 11, onlySerial ? p.accent : p.sub, true);
+        chip.addView(cl);
+        chip.setBackground(onlySerial ? Ui.tap(this, p, p.accentSoft, 15) : Ui.tap(this, p, p.field, 15));
+        chip.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                onlySerial = !onlySerial;
+                refreshFilterChip();
+                ci.color(onlySerial ? p.accent : p.hint);
+                cl.setTextColor(onlySerial ? p.accent : p.sub);
+                chip.setBackground(onlySerial ? Ui.tap(MainActivity.this, p, p.accentSoft, 15)
+                        : Ui.tap(MainActivity.this, p, p.field, 15));
+                adapter.notifyDataSetChanged();
+                fillScanSheet();
+            }
+        });
+        tools.addView(chip, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
+        panel.addView(tools);
+
+        scanRows = new LinearLayout(this);
+        scanRows.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(scanRows);
+
+        TextView foot = flatBtn("停止扫描", 0xFFFFFFFF, p.warn, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (scanning) {
+                    stopScan();
+                } else {
+                    startScan();
+                }
+            }
+        });
+        scanFootBtn = foot;
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        flp.leftMargin = dp(12);
+        flp.rightMargin = dp(12);
+        flp.topMargin = dp(8);
+        if (sheetPanel != null) sheetPanel.addView(foot, flp);
+        else panel.addView(foot, flp);
+
+        fillScanSheet();
+    }
+
+    /** 把 found 里的设备铺进弹窗 */
+    private void fillScanSheet() {
+        if (!scanSheetOpen || scanRows == null) return;
+        int serial = 0;
+        for (ScanResult r : found.values()) if (serialScore(r) >= 40) serial++;
+        if (scanHead != null) {
+            scanHead.setText(scanning
+                    ? "正在扫描附近… 已发现 " + found.size() + " 台 · 疑似串口 " + serial + " 台（20 秒后自动停）"
+                    : "扫描结束：共 " + found.size() + " 台 · 疑似串口 " + serial + " 台");
+        }
+        if (scanFootBtn != null) {
+            scanFootBtn.setText(scanning ? "停止扫描" : "再扫一次");
+            scanFootBtn.setBackground(Ui.tap(this, p, scanning ? p.warn : p.accent, 13));
+        }
+
+        scanRows.removeAllViews();
+        List<ScanResult> items = new ArrayList<ScanResult>();
+        for (ScanResult r : found.values()) {
+            if (onlySerial && serialScore(r) < 40) continue;
+            items.add(r);
+        }
+        java.util.Collections.sort(items, new java.util.Comparator<ScanResult>() {
+            @Override
+            public int compare(ScanResult a, ScanResult b) {
+                int sa = serialScore(a), sb = serialScore(b);
+                if (sa != sb) return sb - sa;
+                return b.getRssi() - a.getRssi();
+            }
+        });
+        if (items.isEmpty()) {
+            TextView none = label(scanning ? "还没扫到设备，把适配器贴近手机试试"
+                    : (onlySerial ? "没扫到疑似串口的设备，可以关掉「只看疑似串口」再看看" : "没扫到任何设备"), 
+                    11f, p.hint, false);
+            none.setGravity(Gravity.CENTER);
+            none.setPadding(dp(16), dp(18), dp(16), dp(18));
+            scanRows.addView(none);
+            return;
+        }
+        for (final ScanResult r : items) {
+            scanRows.addView(scanRow(r), scanRowLp());
+        }
+    }
+
+    private LinearLayout.LayoutParams scanRowLp() {
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(58));
+        rl.leftMargin = dp(10);
+        rl.rightMargin = dp(10);
+        rl.topMargin = dp(6);
+        return rl;
+    }
+
+    private LinearLayout scanRow(final ScanResult r) {
+        final boolean serial = serialScore(r) >= 40;
+        final String name = nameOf(r);
+        int db = r.getRssi();
+        int strength = db >= -60 ? p.ok : (db >= -80 ? p.warn : p.sub);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), 0, dp(12), 0);
+        row.setBackground(Ui.tap(this, p, p.field, 15));
+
+        FrameLayout av = new FrameLayout(this);
+        av.setBackground(Ui.box(this, serial ? p.accentSoft : p.field, 12));
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(dp(18), dp(18));
+        ip.gravity = Gravity.CENTER;
+        av.addView(new IconView(this, "signal", strength), ip);
+        row.addView(av, new LinearLayout.LayoutParams(dp(34), dp(34)));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.leftMargin = dp(10);
+        tlp.rightMargin = dp(6);
+        TextView nm = label(name.length() == 0 ? "未命名设备" : name, 13.5f,
+                serial ? p.accent : p.text, true);
+        nm.setSingleLine(true);
+        nm.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(nm);
+        String mac = r.getDevice().getAddress();
+        TextView d = label(mac + (randomAddr(mac) ? "  随机地址" : ""), 10, p.sub, false);
+        d.setTypeface(Typeface.MONOSPACE);
+        d.setPadding(0, dp(2), 0, 0);
+        texts.addView(d);
+        List<String> us = uuidsOf(r);
+        String svc;
+        if (us.isEmpty()) svc = serial ? "服务：广播里没带，连上再试" : "没有服务广播";
+        else {
+            StringBuilder b = new StringBuilder("服务 ");
+            for (int i = 0; i < us.size() && i < 3; i++) {
+                String u = us.get(i);
+                if (i > 0) b.append(" · ");
+                b.append(u.startsWith("0000") && u.length() > 8 ? u.substring(4, 8)
+                        : u.substring(0, Math.min(8, u.length())));
+            }
+            svc = b.toString();
+        }
+        TextView t = label(svc, 10, p.hint, false);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setPadding(0, dp(2), 0, 0);
+        texts.addView(t);
+        row.addView(texts, tlp);
+
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.setGravity(Gravity.END);
+        TextView rssi = label(Math.abs(db) + " dBm", 11, strength, true);
+        right.addView(rssi);
+        if (serial) {
+            TextView tag = label("串口", 9, p.accent, true);
+            tag.setGravity(Gravity.CENTER);
+            tag.setBackground(Ui.box(this, p.accentSoft, 8));
+            tag.setPadding(dp(6), dp(2), dp(6), dp(2));
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tp.topMargin = dp(4);
+            right.addView(tag, tp);
+        }
+        row.addView(right);
+
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (scanning) stopScan();
+                dismissSettings();
+                open(r.getDevice().getAddress(),
+                        name.length() == 0 ? r.getDevice().getAddress() : name);
+            }
+        });
+        return row;
+    }
 
     private void open(String addr, String name) {
         if (addr != null && addr.startsWith("usb:")) {
