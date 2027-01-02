@@ -4685,10 +4685,39 @@ public class TerminalActivity extends Activity {
 
         final EditText e = field("一条命令，例如 display version", text);
         e.setSingleLine(true);
-        e.setLongClickable(false);          // 长按交给外面做拖动排序
+        e.setLongClickable(false);   // 长按交给外面做拖动排序
         e.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         row.addView(e, new LinearLayout.LayoutParams(0, dp(44), 1f));
+
+        // 三条横杠的手柄：按住它就能上下拖，不必长按
+        final View handle = new IconView(this, "list", p.hint);
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                int[] box = new int[2];
+                if (cmdBox == null) return false;
+                cmdBox.getLocationInWindow(box);
+                float y = ev.getRawY() - box[1];
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        cmdBox.cancelArm();
+                        cmdBox.beginDrag(row, y, ev.getRawY());
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        cmdBox.moveDrag(y);
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        cmdBox.endDragAt();
+                        return true;
+                }
+                return false;
+            }
+        });
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(dp(28), dp(44));
+        hlp.leftMargin = dp(4);
+        row.addView(handle, hlp);
 
         final TextView del = label("×", 16, p.hint, false);
         del.setGravity(Gravity.CENTER);
@@ -4718,14 +4747,51 @@ public class TerminalActivity extends Activity {
 
     /** 命令框容器：长按某一行后上下拖动换顺序 */
     private class CmdBox extends LinearLayout {
-        private int dragIndex = -1;
+        /** 正在拖的那一行下标；-1 表示没在拖 */
+        private int dragIdx = -1;
+        /** 拖动过程中“将来会落到的位置” */
+        private int curIdx = -1;
+        private View dragRow;
         private float downY;
         private float downX;
-        private View pressed;
+        private float downRawY;
+        private float center0;
+        private int spanH;
         private Runnable arm;
 
         CmdBox(Context c) {
             super(c);
+        }
+
+        private int gapPx() {
+            return dp(8);
+        }
+
+        /** 一行占的高度（行高 + 行距） */
+        private int span() {
+            if (spanH > 0) return spanH;
+            View f = getChildAt(0);
+            int h = (f != null && f.getHeight() > 0) ? f.getHeight() : dp(44);
+            spanH = h + gapPx();
+            return spanH;
+        }
+
+        private float rowH() {
+            View f = getChildAt(0);
+            int h = (f != null && f.getHeight() > 0) ? f.getHeight() : dp(44);
+            return h;
+        }
+
+        /** 行中心落在第几个位置 */
+        private int indexForCenter(float center) {
+            int n = getChildCount();
+            if (n <= 1) return 0;
+            View f = getChildAt(0);
+            if (f == null) return 0;
+            int idx = Math.round((center - f.getTop() - rowH() / 2f) / (float) span());
+            if (idx < 0) idx = 0;
+            if (idx > n - 1) idx = n - 1;
+            return idx;
         }
 
         /** 落点在哪个行（把行间距也算进去，别在缝里就摸不到） */
@@ -4741,12 +4807,6 @@ public class TerminalActivity extends Activity {
             return n - 1;
         }
 
-        /** 落点在 × 按钮上就别抢拖动 */
-        private boolean onDeleteZone(View row, float x) {
-            if (row == null) return false;
-            return x >= row.getWidth() - dp(44);
-        }
-
         private void cancelArm() {
             if (arm != null) {
                 removeCallbacks(arm);
@@ -4754,41 +4814,126 @@ public class TerminalActivity extends Activity {
             }
         }
 
-        private void endDrag() {
-            if (pressed != null) pressed.setAlpha(1f);
-            pressed = null;
-            dragIndex = -1;
+        /** 从手柄（或者长按）开始拖：记下起点，不再动布局，只算位移 */
+        private void beginDrag(View row, float y, float rawY) {
+            cancelArm();
+            if (row == null) return;
+            spanH = 0;
+            dragRow = row;
+            dragIdx = indexOfChild(row);
+            curIdx = dragIdx;
+            downY = y;
+            downRawY = rawY;
+            center0 = row.getTop() + row.getHeight() / 2f;
+            row.setAlpha(0.94f);
+            if (Build.VERSION.SDK_INT >= 21) {
+                row.setElevation(dp(8));
+                row.setScaleX(1.01f);
+                row.setScaleY(1.01f);
+            }
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             ViewParent par = getParent();
-            if (par != null) par.requestDisallowInterceptTouchEvent(false);
+            while (par != null) {
+                par.requestDisallowInterceptTouchEvent(true);
+                par = par.getParent();
+            }
+        }
+
+        /** 手指移动：被拖的行跟着手走，被挤开的行平滑让位 */
+        private void moveDrag(float y) {
+            if (dragRow == null) return;
+            int n = getChildCount();
+            float dy = y - downY;
+            float lo = -dragIdx * span();
+            float hi = (n - 1 - dragIdx) * span();
+            if (dy < lo) dy = lo;
+            if (dy > hi) dy = hi;
+            dragRow.setTranslationY(dy);
+            int to = indexForCenter(center0 + dy);
+            if (to != curIdx) {
+                curIdx = to;
+                applyShifts();
+            }
+        }
+
+        /** 其他行按“插到哪”往相反方向平移一格 */
+        private void applyShifts() {
+            int n = getChildCount();
+            float step = span();
+            for (int i = 0; i < n; i++) {
+                View v = getChildAt(i);
+                if (v == dragRow) continue;
+                float ty = 0f;
+                if (dragIdx < curIdx && i > dragIdx && i <= curIdx) ty = -step;
+                else if (curIdx < dragIdx && i >= curIdx && i < dragIdx) ty = step;
+                if (v.getTranslationY() != ty) {
+                    v.animate().translationY(ty).setDuration(130).start();
+                }
+            }
+        }
+
+        /** 松手：按拖动结果真正换顺序，再把所有位移清零 */
+        private void endDragAt() {
+            if (dragRow == null) return;
+            final View row = dragRow;
+            int from = dragIdx;
+            int to = curIdx < 0 ? from : curIdx;
+            dragRow = null;
+            dragIdx = -1;
+            curIdx = -1;
+            if (from != to && to >= 0 && to < getChildCount()) {
+                EditText e = cmdFields.remove(from);
+                removeViewAt(from);
+                addView(row, to);
+                cmdFields.add(to, e);
+            }
+            row.setAlpha(1f);
+            row.setTranslationY(0f);
+            row.setScaleX(1f);
+            row.setScaleY(1f);
+            if (Build.VERSION.SDK_INT >= 21) row.setElevation(0f);
+            int n = getChildCount();
+            for (int i = 0; i < n; i++) {
+                View v = getChildAt(i);
+                v.animate().cancel();
+                v.setTranslationY(0f);
+            }
+            ViewParent par = getParent();
+            while (par != null) {
+                par.requestDisallowInterceptTouchEvent(false);
+                par = par.getParent();
+            }
         }
 
         @Override
         public boolean onInterceptTouchEvent(MotionEvent ev) {
             switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
+                case MotionEvent.ACTION_DOWN: {
                     downY = ev.getY();
                     downX = ev.getX();
+                    downRawY = ev.getRawY();
                     cancelArm();
+                    if (dragRow != null) return true;
                     final int idx = rowAt(downY);
                     if (idx < 0) return false;
                     final View row = getChildAt(idx);
-                    if (onDeleteZone(row, downX)) return false;
+                    if (row == null) return false;
+                    // 右侧手柄 + × 那一段交给各自的点击处理，不抢长按
+                    if (downX >= row.getWidth() - dp(74)) return false;
+                    final float y0 = downY;
+                    final float ry0 = downRawY;
                     arm = new Runnable() {
                         @Override
                         public void run() {
                             arm = null;
-                            pressed = row;
-                            dragIndex = indexOfChild(row);
-                            row.setAlpha(0.6f);
-                            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                            ViewParent par = getParent();
-                            if (par != null) par.requestDisallowInterceptTouchEvent(true);
+                            beginDrag(row, y0, ry0);
                         }
                     };
                     postDelayed(arm, 380);
                     return false;
+                }
                 case MotionEvent.ACTION_MOVE:
-                    if (dragIndex >= 0) return true;         // 已经开始拖，事件归我
+                    if (dragRow != null) return true;         // 已经开始拖，事件归我
                     if (arm != null && (Math.abs(ev.getY() - downY) > dp(10)
                             || Math.abs(ev.getX() - downX) > dp(10))) {
                         cancelArm();                          // 手动了，当成滑动不是长按
@@ -4797,8 +4942,8 @@ public class TerminalActivity extends Activity {
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     cancelArm();
-                    if (dragIndex >= 0) {
-                        endDrag();
+                    if (dragRow != null) {
+                        endDragAt();
                         return true;
                     }
                     return false;
@@ -4808,22 +4953,14 @@ public class TerminalActivity extends Activity {
 
         @Override
         public boolean onTouchEvent(MotionEvent ev) {
-            if (dragIndex < 0) return super.onTouchEvent(ev);
+            if (dragRow == null) return super.onTouchEvent(ev);
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_MOVE:
-                    int to = rowAt(ev.getY());
-                    if (to >= 0 && to != dragIndex) {
-                        View v = getChildAt(dragIndex);
-                        EditText e = cmdFields.remove(dragIndex);
-                        removeViewAt(dragIndex);
-                        addView(v, to);
-                        cmdFields.add(to, e);
-                        dragIndex = to;
-                    }
+                    moveDrag(ev.getY());
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    endDrag();
+                    endDragAt();
                     return true;
             }
             return true;
@@ -5859,7 +5996,7 @@ public class TerminalActivity extends Activity {
     private ScrollView sheetScroll;
 
     // 命令编辑：一条命令一个输入框
-    private LinearLayout cmdBox;
+    private CmdBox cmdBox;
     private final List<EditText> cmdFields = new ArrayList<EditText>();
     private LinearLayout sheetList;
     /** 面板本身（竖向 LinearLayout）：加在它末尾的东西固定在底部，不跟内容滚 */
