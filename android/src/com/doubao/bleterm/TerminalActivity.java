@@ -8871,6 +8871,7 @@ public class TerminalActivity extends Activity {
     /** 一行日志：自动记录用时钟图标、副标题前面标「自动记录」 */
     private LinearLayout logRow(final String ts, String title, final String fn, boolean auto) {
         if (logPickMode) return logPickRow(ts, title, fn, auto);
+        final String ttl = title;
         File f = new File(logDir(), fn);
         long size = f.exists() ? f.length() : 0;
 
@@ -8919,18 +8920,24 @@ public class TerminalActivity extends Activity {
         del.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                File f2 = new File(logDir(), logFileName(ts));
-                if (f2.exists()) f2.delete();
-                List<String[]> cur = logIndex();
-                for (int k = 0; k < cur.size(); k++) {
-                    if (cur.get(k)[0].equals(ts)) {
-                        cur.remove(k);
-                        break;
-                    }
-                }
-                writeLogIndex(cur);
-                toast("已删除");
-                refreshLogSheet();
+                sheetConfirm("删除这条日志「" + ttl + "」？日志文件会一起从本机删掉，删了找不回来。",
+                        "删除", new Runnable() {
+                            @Override
+                            public void run() {
+                                File f2 = new File(logDir(), logFileName(ts));
+                                if (f2.exists()) f2.delete();
+                                List<String[]> cur = logIndex();
+                                for (int k = 0; k < cur.size(); k++) {
+                                    if (cur.get(k)[0].equals(ts)) {
+                                        cur.remove(k);
+                                        break;
+                                    }
+                                }
+                                writeLogIndex(cur);
+                                toast("已删除");
+                                refreshLogSheet();
+                            }
+                        });
             }
         });
         row.addView(del, new LinearLayout.LayoutParams(dp(32), dp(32)));
