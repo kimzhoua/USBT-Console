@@ -8007,13 +8007,22 @@ public class TerminalActivity extends Activity {
         }, true, new Runnable() {
             @Override
             public void run() {
-                boolean on = !autoLogEnabled();
-                getSharedPreferences("bleterm", MODE_PRIVATE).edit()
-                        .putBoolean(PREF_AUTOLOG, on).apply();
-                if (!on) stopAutoLog();
-                else if (curLink() != null && curLink().isConnected()) startAutoLog();
-                toast(on ? "已开启自动记录" : "已关闭自动记录");
-                showLogMenu();
+                final boolean on = !autoLogEnabled();
+                // 动手前先问一句：自动化的事别一键就切
+                sheetConfirm(on
+                                ? "打开后，每次连上设备都会自动开始记录终端输出，断开时收进「日志记录」。确定打开？"
+                                : "关闭后不再自动记录；已经保存下来的日志不受影响。确定关闭？",
+                        on ? "打开" : "关闭", new Runnable() {
+                            @Override
+                            public void run() {
+                                getSharedPreferences("bleterm", MODE_PRIVATE).edit()
+                                        .putBoolean(PREF_AUTOLOG, on).apply();
+                                if (!on) stopAutoLog();
+                                else if (curLink() != null && curLink().isConnected()) startAutoLog();
+                                toast(on ? "已开启自动记录" : "已关闭自动记录");
+                                showLogMenu();
+                            }
+                        });
             }
         });
         sheetRow(list, "list", "查看日志记录", new Str() {
