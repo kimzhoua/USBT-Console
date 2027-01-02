@@ -2378,6 +2378,8 @@ public class TerminalActivity extends Activity {
     }
 
     private void openQuick() {
+        // 从工具栏进来（不是面板内部跳转）：清掉上一轮「已发送」的蓝色标记
+        qcSent.clear();
         String last = getSharedPreferences("bleterm", MODE_PRIVATE).getString("qcLast", "");
         if (last != null && last.length() > 0 && qcVendorsAll().contains(last)) {
             showQuickList(last);
