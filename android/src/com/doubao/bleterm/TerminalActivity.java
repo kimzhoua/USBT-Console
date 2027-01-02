@@ -74,6 +74,7 @@ import com.doubao.bleterm.core.Crc16;
 import com.doubao.bleterm.core.Hex;
 import com.doubao.bleterm.core.IconView;
 import com.doubao.bleterm.core.Link;
+import com.doubao.bleterm.core.LogSheet;
 import com.doubao.bleterm.core.LogView;
 import com.doubao.bleterm.core.Palette;
 import com.doubao.bleterm.core.SwitchView;
@@ -8134,6 +8135,40 @@ public class TerminalActivity extends Activity {
     }
 
     /** 顶栏的日志入口：存当前屏幕，或翻以前的记录 */
+    private void showLogsSheet() {
+        sheetGlass = false;
+        adoptOrphanAutoLogs();
+        logScope = "";
+        logOlderOpen = false;
+        logPickMode = false;
+        logPicked.clear();
+        openSheet("日志记录", new Runnable() {
+            @Override
+            public void run() {
+                showSheet();
+            }
+        });
+        logsListMax = sheetScroll != null ? sheetScroll.getLayoutParams().height : 0;
+        logScale = logListScale();
+        logSheet = new LogSheet(this, p, sheetList,
+                sheetView instanceof FrameLayout ? (FrameLayout) sheetView : null,
+                sheetScroll, new LogSheet.Host() {
+            @Override
+            public void preview(String ts, String fn, String title) {
+                showLogPreview(ts);
+            }
+
+            @Override
+            public void afterRender() {
+                if (sheetList == null) return;
+                tail(sheetList);
+                clampLogSheet();
+            }
+        });
+        logSheet.reset();
+        logSheet.render();
+    }
+
     private void showLogMenu() {
         sheetGlass = false;
         final int n = logIndex().size();
@@ -8309,6 +8344,8 @@ public class TerminalActivity extends Activity {
 
     /** 自动记录里“今天之前的”是否已经点开 */
     private boolean logOlderOpen;
+    /** 日志面板的共用实现（与首页那个日志页是同一个类） */
+    private LogSheet logSheet;
 
     /** 今天零点的时间戳，用来把日志分成“今天 / 更早” */
     private long dayStartTs() {
@@ -8326,25 +8363,6 @@ public class TerminalActivity extends Activity {
         } catch (Throwable e) {
             return 0L;
         }
-    }
-
-    private void showLogsSheet() {
-        sheetGlass = false;
-        adoptOrphanAutoLogs();
-        logScope = "";
-        logPickMode = false;
-        logOlderOpen = false;
-        logPicked.clear();
-        openSheet("日志记录", new Runnable() {
-            @Override
-            public void run() {
-                showSheet();
-            }
-        });
-        logsListMax = sheetScroll != null ? sheetScroll.getLayoutParams().height : 0;
-        logScale = logListScale();
-        fillLogSheet();
-        if (sheetScroll != null) attachLogPinch(sheetScroll);
     }
 
     private float logListScale() {
@@ -8391,6 +8409,11 @@ public class TerminalActivity extends Activity {
     }
 
     private void fillLogSheet() {
+        // 具体渲染全在 core/LogSheet.java 里，终端和首页两个日志页共用一份实现
+        if (logSheet != null) logSheet.render();
+    }
+
+    private void fillLogSheetUnused() {
         if (sheetList == null) return;
         sheetList.removeAllViews();
         List<String[]> idx = logIndex();

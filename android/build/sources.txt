@@ -7,6 +7,7 @@ src/com/doubao/bleterm/core/Hex.java
 src/com/doubao/bleterm/core/IconView.java
 src/com/doubao/bleterm/core/Icons.java
 src/com/doubao/bleterm/core/Link.java
+src/com/doubao/bleterm/core/LogSheet.java
 src/com/doubao/bleterm/core/LogView.java
 src/com/doubao/bleterm/core/Palette.java
 src/com/doubao/bleterm/core/SwitchView.java

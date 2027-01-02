@@ -41,6 +41,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.doubao.bleterm.core.IconView;
+import com.doubao.bleterm.core.LogSheet;
 import com.doubao.bleterm.core.LogView;
 import com.doubao.bleterm.core.Palette;
 import com.doubao.bleterm.core.SwitchView;
@@ -1127,6 +1128,8 @@ public class MainActivity extends Activity {
     private String logScope = "";
     /** 今天之前的日志是否已经点开（终端里和首页两个入口共用同一套规则） */
     private boolean logOlderOpen;
+    /** 日志面板的共用实现（与终端里的日志页是同一个类） */
+    private LogSheet logSheet;
     /** 多选模式 + 已选条目（存时间戳） */
     private boolean logPickMode;
     private final java.util.LinkedHashSet<String> logPicked = new java.util.LinkedHashSet<String>();
@@ -1146,9 +1149,33 @@ public class MainActivity extends Activity {
         });
         logsList = panel;
         logScale = logListScale();
-        fillLogs();
-        View pinchHost = (View) panel.getParent();
-        if (pinchHost != null) attachLogPinch(pinchHost);
+        View par = (View) panel.getParent();
+        logSheet = new LogSheet(this, p, panel,
+                settingsView instanceof FrameLayout ? (FrameLayout) settingsView : null,
+                par instanceof ScrollView ? (ScrollView) par : null,
+                new LogSheet.Host() {
+            @Override
+            public void preview(String ts, String fileName, String title) {
+                showLogPreview(fileName, title);
+            }
+
+            @Override
+            public void afterRender() {
+                if (logsList == null) return;
+                tail(logsList);
+                clampLogs();
+            }
+        });
+        logSheet.reset();
+        logSheet.render();
+    }
+
+    private void fillLogs() {
+        if (logSheet != null) logSheet.render();
+    }
+
+    private void fillLogsUnused() {
+        if (logsList == null) return;
     }
 
     private float logListScale() {
@@ -1192,37 +1219,6 @@ public class MainActivity extends Activity {
                 return false;   // 不吞事件，正常滚动照旧
             }
         });
-    }
-
-    private void fillLogs() {
-        if (logsList == null) return;
-        logsList.removeAllViews();
-        List<String[]> idx = logIndex();
-
-        if (idx.isEmpty()) {
-            logsList.addView(emptyState("doc", "还没有日志",
-                    "连上设备后这里会自动记一份；\n也可以在设置里点「保存日志」存当前屏幕"));
-            tail(logsList);
-            clampLogs();
-            return;
-        }
-
-        ArrayList<String[]> autos = new ArrayList<String[]>();
-        ArrayList<String[]> mans = new ArrayList<String[]>();
-        for (String[] e : idx) {
-            if (e.length > 3 && "a".equals(e[3])) autos.add(e);
-            else mans.add(e);
-        }
-
-        if (logScope.length() == 0) {
-            logPickMode = false;
-            logPicked.clear();
-            buildLogGroups(autos, mans);
-        } else {
-            buildLogList("a".equals(logScope) ? autos : mans);
-        }
-        tail(logsList);
-        clampLogs();
     }
 
     /** 第一层：只摆两个分组入口，点进去才看具体日志 */
