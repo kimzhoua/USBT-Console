@@ -2395,6 +2395,8 @@ public class TerminalActivity extends Activity {
     private void showQuickSheet() {
         // 面板本来没开着，说明是这次重新打开：清掉上一轮「已发送」的标记
         if (sheetView == null) qcSent.clear();
+        qcPickMode = false;      // 回到首页就别再挂着多选
+        qcPick.clear();
         sheetGlass = false;
         sheetBottom = true;
         loadQuick();
@@ -3235,7 +3237,11 @@ public class TerminalActivity extends Activity {
         });
 
         // 搜索栏去掉，新建按钮挪到网格最后一个格子
-        if (qcCount(vendor) >= 2) {
+        if (qcPickMode) {
+            TextView tip = label("多选合并：点命令选中 / 再点取消，选两条以上点下面「合并」", 10, p.accent, false);
+            tip.setPadding(dp(16), dp(8), dp(16), 0);
+            list.addView(tip);
+        } else if (qcCount(vendor) >= 2) {
             TextView tip = label("点一下发送 · 长按拖动排序 · 双击改名", 10, p.hint, false);
             tip.setPadding(dp(16), dp(8), dp(16), 0);
             list.addView(tip);
@@ -3246,6 +3252,39 @@ public class TerminalActivity extends Activity {
         list.addView(rowsHost);
 
         renderQuickRows(rowsHost, vendor, "");
+
+        if (qcPickMode) {
+            LinearLayout bar = new LinearLayout(this);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            TextView cancel = qcPill("取消", false);
+            cancel.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    exitPickMode(vendor);
+                }
+            });
+            qcMergeBtn = qcPill("合并", true);
+            qcMergeBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    mergePicked(vendor);
+                }
+            });
+            bar.addView(cancel, new LinearLayout.LayoutParams(0, dp(40), 1f));
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+            mlp.leftMargin = dp(8);
+            bar.addView(qcMergeBtn, mlp);
+            LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp2.leftMargin = dp(12);
+            blp2.rightMargin = dp(12);
+            blp2.topMargin = dp(10);
+            if (sheetPanel != null) sheetPanel.addView(bar, blp2);
+            else list.addView(bar, blp2);
+            updatePickBar();
+            tail(list);
+            return;
+        }
 
         LinearLayout ops = new LinearLayout(this);
         ops.setOrientation(LinearLayout.HORIZONTAL);
@@ -3264,10 +3303,26 @@ public class TerminalActivity extends Activity {
                 showQuickImport(vendor);
             }
         });
+        TextView pick = qcPill("多选合并", false);
+        pick.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (qcCount(vendor) < 2) {
+                    toast("这个厂商下至少要有两条命令才能合并");
+                    return;
+                }
+                qcPickMode = true;
+                qcPick.clear();
+                showQuickList(vendor);
+            }
+        });
+        LinearLayout.LayoutParams plp2 = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        plp2.rightMargin = dp(8);
+        ops.addView(pick, plp2);
         LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        olp.rightMargin = dp(8);
         ops.addView(expAll, olp);
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(0, dp(38), 1f);
-        ilp.leftMargin = dp(8);
         ops.addView(imp, ilp);
         LinearLayout.LayoutParams opslp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -3323,9 +3378,21 @@ public class TerminalActivity extends Activity {
         addCell.setTag(null);
         grid.addView(addCell);
 
+        grid.pickMode = qcPickMode;
         grid.cb = new QcGridListener() {
             @Override
             public void onTap(String[] e) {
+                if (qcPickMode) {
+                    if (e == null) {
+                        toast("「新建」这格不参与合并");
+                        return;
+                    }
+                    if (qcPicked(e)) qcPick.remove(e);
+                    else qcPick.add(e);
+                    renderQuickRows(host, vendor, "");
+                    updatePickBar();
+                    return;
+                }
                 if (e == null) {
                     qcVendor = vendor;
                     editQuick(-1);
@@ -3343,6 +3410,7 @@ public class TerminalActivity extends Activity {
 
             @Override
             public void onDouble(String[] e) {
+                if (qcPickMode) return;
                 if (e == null) {
                     qcVendor = vendor;
                     editQuick(-1);
@@ -3367,6 +3435,94 @@ public class TerminalActivity extends Activity {
     }
 
     private QcGrid gridRef;
+
+    /** 厂商页的「多选合并」：选中了哪几条（按对象记，重画也不会丢） */
+    private final java.util.List<String[]> qcPick = new ArrayList<String[]>();
+    private boolean qcPickMode;
+    private TextView qcMergeBtn;
+
+    private boolean qcPicked(String[] e) {
+        for (String[] x : qcPick) if (x == e) return true;
+        return false;
+    }
+
+    private void exitPickMode(String vendor) {
+        qcPickMode = false;
+        qcPick.clear();
+        showQuickList(vendor);
+    }
+
+    /** 底部「合并（N）」按钮上的数字跟着选中数走 */
+    private void updatePickBar() {
+        if (qcMergeBtn == null) return;
+        int n = qcPick.size();
+        qcMergeBtn.setText(n > 0 ? "合并（" + n + "）" : "合并");
+        qcMergeBtn.setTextColor(n >= 2 ? p.onAccent : p.accent);
+    }
+
+    /**
+     * 把选中的几条并成一条：命令按列表顺序一条条接起来（相邻重复的行只留一次），
+     * 名称取第一条加上「＋N条」，原来那几条就没用了。
+     */
+    private void mergePicked(final String vendor) {
+        final List<String[]> picked = new ArrayList<String[]>();
+        int firstIdx = -1;
+        for (int i = 0; i < quickCmds.size(); i++) {
+            String[] e = quickCmds.get(i);
+            if (!qcPicked(e)) continue;
+            picked.add(e);
+            if (firstIdx < 0) firstIdx = i;
+        }
+        if (picked.size() < 2) {
+            toast("至少选两条再合并");
+            return;
+        }
+        sheetConfirm("把选中的 " + picked.size() + " 条合并成一条命令？命令内容按顺序接起来，"
+                + "原来那 " + picked.size() + " 条会被删掉（随时可以再拆开编辑）。",
+                "合并", new Runnable() {
+                    @Override
+                    public void run() {
+                        doMerge(picked, firstIdx, vendor);
+                    }
+                });
+    }
+
+    private void doMerge(List<String[]> picked, int firstIdx, String vendor) {
+        StringBuilder body = new StringBuilder();
+        String last = "";
+        boolean anyAsk = false;
+        for (String[] e : picked) {
+            if (e.length > 3 && "1".equals(e[3])) anyAsk = true;
+            for (String line : e[2].split(String.valueOf(QC_MULTI))) {
+                String t = line.trim();
+                if (t.length() == 0) continue;
+                if (t.equals(last)) continue;      // 相邻重复的行（比如都先 system-view）只留一次
+                if (body.length() > 0) body.append(QC_MULTI);
+                body.append(t);
+                last = t;
+            }
+        }
+        if (body.length() == 0) {
+            toast("选中的命令都是空的");
+            return;
+        }
+        String bodyText = body.toString();
+        String name = picked.get(0)[1].trim();
+        if (name.length() > 0) {
+            String head = name.length() > 8 ? name.substring(0, 8) : name;
+            name = head + "＋" + (picked.size() - 1) + "条";
+        }
+        // 有一条要确认就整体要确认；都不要的话再按内容猜一遍
+        String flag = anyAsk ? "1" : qcSuggestConfirm(bodyText);
+        for (String[] e : picked) quickCmds.remove(e);
+        int at = Math.max(0, Math.min(firstIdx, quickCmds.size()));
+        quickCmds.add(at, new String[]{vendor, name, bodyText, flag});
+        saveQuick();
+        qcPickMode = false;
+        qcPick.clear();
+        showQuickList(vendor);
+        toast("已合并 " + picked.size() + " 条为一条，双击可改名");
+    }
 
     /** 本次打开面板里发过的命令（按 厂商+命令内容 记），关掉面板就清空 */
     private final java.util.Set<String> qcSent = new java.util.HashSet<String>();
@@ -3398,7 +3554,13 @@ public class TerminalActivity extends Activity {
         cell.setTag(e);
 
         boolean sent = qcSent.contains(qcKey(e));
-        final TextView name = label(titleText, 10.5f, sent ? p.accent : p.text, true);
+        boolean picked = qcPickMode && qcPicked(e);
+        if (picked) {
+            cell.setBackground(Ui.box(this, p.accentSoft, 12, p.accent));
+            titleText = "\u2713 " + titleText;
+        }
+        final TextView name = label(titleText, 10.5f,
+                (picked || sent) ? p.accent : p.text, true);
         name.setGravity(Gravity.CENTER);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
@@ -3473,6 +3635,8 @@ public class TerminalActivity extends Activity {
         private static final int COLS = 4;   // 一行 4 个方框，名字放得下不缩字
 
         QcGridListener cb;
+        /** 多选合并模式：长按不拖、双击不弹菜单，点一下就是选中 / 取消 */
+        boolean pickMode;
         private final int gap = dp(6);
         private final int cellH = dp(52);
         private final Handler hd = new Handler(Looper.getMainLooper());
@@ -3497,6 +3661,7 @@ public class TerminalActivity extends Activity {
         private final Runnable longPress = new Runnable() {
             @Override
             public void run() {
+                if (pickMode) return;   // 多选时别把方框拖走
                 beginDrag();
             }
         };
@@ -3624,6 +3789,10 @@ public class TerminalActivity extends Activity {
         }
 
         private void tap(View v) {
+            if (pickMode) {          // 多选：一下就是选中，不用等双击判定
+                if (cb != null) cb.onTap((String[]) v.getTag());
+                return;
+            }
             long now = SystemClock.uptimeMillis();
             if (pendingTap != null && lastTapView == v && now - lastTapTime < 320) {
                 hd.removeCallbacks(pendingTap);
