@@ -4753,15 +4753,39 @@ public class TerminalActivity extends Activity {
         tag.setGravity(Gravity.CENTER);
         tag.setSingleLine(true);
 
+        // 「整理」开关：默认关，滑动绝不会挪命令；打开了才允许长按拖动换顺序
+        final boolean[] tidy = {false};
+        final TextView tidyBtn = new TextView(this);
+        tidyBtn.setTextSize(10.5f);
+        tidyBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        tidyBtn.setGravity(Gravity.CENTER);
+        tidyBtn.setPadding(dp(6), 0, dp(6), 0);
+        tidyBtn.setSingleLine(true);
+        tidyBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                tidy[0] = !tidy[0];
+                styleTidyBtn(tidyBtn, tidy[0]);
+                if (cmdBox != null) cmdBox.dragOn = tidy[0];
+                toast(tidy[0] ? "整理已开：长按某条可上下拖动换顺序"
+                        : "整理已关：滑动不会再把命令挪位");
+            }
+        });
+        styleTidyBtn(tidyBtn, tidy[0]);
+
         LinearLayout tagRow = new LinearLayout(this);
         tagRow.setOrientation(LinearLayout.HORIZONTAL);
         tagRow.setGravity(Gravity.CENTER_VERTICAL);
-        // 两个胶囊对齐成一样大：同高 30dp、同宽（短文本统一撑到 104dp，长文本自然变宽）
-        int pillW = Math.max(dp(104), Math.min(dp(168),
-                Math.max(pillWidth(tag), pillWidth(askBtn))));
-        tagRow.addView(tag, new LinearLayout.LayoutParams(pillW, dp(30)));
+        // 右边「整理」「发送前确认」两个胶囊对齐成一样大；厂商胶囊按文字自然宽度
+        int pairW = Math.max(dp(78), Math.min(dp(150),
+                Math.max(pillWidth(tidyBtn), pillWidth(askBtn))));
+        int tagW = Math.max(dp(92), Math.min(dp(140), pillWidth(tag)));
+        tagRow.addView(tag, new LinearLayout.LayoutParams(tagW, dp(30)));
         tagRow.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        tagRow.addView(askBtn, new LinearLayout.LayoutParams(pillW, dp(30)));
+        LinearLayout.LayoutParams tlp2 = new LinearLayout.LayoutParams(pairW, dp(30));
+        tlp2.rightMargin = dp(6);
+        tagRow.addView(tidyBtn, tlp2);
+        tagRow.addView(askBtn, new LinearLayout.LayoutParams(pairW, dp(30)));
         LinearLayout.LayoutParams taglp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         taglp.leftMargin = dp(14);
@@ -4785,7 +4809,7 @@ public class TerminalActivity extends Activity {
         buildCmdFields(list, isNew ? "" : quickCmds.get(idx)[2].replace(QC_MULTI, '\n'), 8);
 
         TextView note = label("一条命令一个框，按顺序一条条发（间隔约 0.45 秒）；结尾符（"
-                + termName() + "）每条后面自动补；长按某条可上下拖动换顺序\n"
+                + termName() + "）每条后面自动补；要上下拖动换顺序，先打开上面的「整理」\n"
                 + "「display / show / get」这类只看不改的命令默认不用确认，会改配置的默认要确认，点右上角随时可改", 10, p.hint, false);
         note.setLineSpacing(dp(3), 1f);
         note.setPadding(dp(16), dp(8), dp(16), 0);
@@ -5130,6 +5154,8 @@ public class TerminalActivity extends Activity {
 
     /** 命令框容器：长按某一行后上下拖动换顺序 */
     private class CmdBox extends LinearLayout {
+        /** 只有顶栏「整理」打开时才允许长按拖动换顺序；平时滑动绝不挪动命令 */
+        boolean dragOn;
         /** 正在拖的那一行下标；-1 表示没在拖 */
         private int dragIdx = -1;
         /** 拖动过程中“将来会落到的位置” */
@@ -5300,6 +5326,7 @@ public class TerminalActivity extends Activity {
         public boolean onInterceptTouchEvent(MotionEvent ev) {
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN: {
+                    if (!dragOn) return false;      // 整理没开：整个不管，交给列表正常滑动
                     downY = ev.getY();
                     downX = ev.getX();
                     downRawY = ev.getRawY();
@@ -5471,6 +5498,13 @@ public class TerminalActivity extends Activity {
     /** 这条命令要不要先确认一下 */
     private boolean quickNeedsConfirm(String[] e) {
         return e != null && e.length > 3 && "1".equals(e[3]);
+    }
+
+    /** 顶栏的「整理」开关：开了才允许长按拖动换顺序 */
+    private void styleTidyBtn(TextView t, boolean on) {
+        t.setText(on ? "整理 开" : "整理 关");
+        t.setBackground(Ui.tap(this, p, on ? p.accent : p.field, 11));
+        t.setTextColor(on ? p.onAccent : p.sub);
     }
 
     private void styleAskBtn(TextView t, String state) {
