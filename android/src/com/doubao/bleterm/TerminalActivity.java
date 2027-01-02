@@ -2396,6 +2396,16 @@ public class TerminalActivity extends Activity {
         sheetGlass = false;
         sheetBottom = true;
         loadQuick();
+        // 标题右边：这里导出的才是「全部厂商的所有命令」
+        TextView headExport = qcPill("导出全部命令", true);
+        headExport.setPadding(dp(10), 0, dp(10), 0);
+        headExport.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showQuickExport(null, null, null);
+            }
+        });
+        sheetHeadExtra = headExport;
         LinearLayout list = openSheet("快捷命令");
 
         LinearLayout acts = new LinearLayout(this);
@@ -3218,11 +3228,12 @@ public class TerminalActivity extends Activity {
 
         LinearLayout ops = new LinearLayout(this);
         ops.setOrientation(LinearLayout.HORIZONTAL);
-        TextView expAll = qcPill("导出全部命令", true);
+        // 这里是「本厂商」的范围，全部命令要去上一层的快捷命令首页导出
+        TextView expAll = qcPill("导出本厂商", true);
         expAll.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showQuickExport(null, vendor);
+                showQuickExport(null, vendor, vendor);
             }
         });
         TextView imp = qcPill("导入命令", false);
@@ -3806,7 +3817,7 @@ public class TerminalActivity extends Activity {
         sheetRow(g, "share", "导出这条命令", null, true, new Runnable() {
             @Override
             public void run() {
-                showQuickExport(e, vendor);
+                showQuickExport(e, null, vendor);
             }
         });
         sheetRow(g, "trash", "删除这条命令", null, false, new Runnable() {
@@ -3823,8 +3834,8 @@ public class TerminalActivity extends Activity {
 
     // ================= 快捷命令导出 / 导入 =================
 
-    /** 把快捷命令导成 JSON：only 为空表示全部 */
-    private String exportQuickJson(String[] only) {
+    /** 把快捷命令导成 JSON：only 指定单条（null=不限），scopeVendor 限定厂商（null=全部厂商） */
+    private String exportQuickJson(String[] only, String scopeVendor) {
         try {
             org.json.JSONObject root = new org.json.JSONObject();
             root.put("app", "USBT Console");
@@ -3833,6 +3844,7 @@ public class TerminalActivity extends Activity {
             org.json.JSONArray arr = new org.json.JSONArray();
             for (String[] e : quickCmds) {
                 if (only != null && e != only) continue;
+                if (scopeVendor != null && !e[0].equals(scopeVendor)) continue;
                 org.json.JSONObject c = new org.json.JSONObject();
                 c.put("vendor", e[0]);
                 c.put("name", e[1]);
@@ -3912,27 +3924,29 @@ public class TerminalActivity extends Activity {
         }
     }
 
-    private void showQuickExport(final String[] only, final String vendor) {
+    private void showQuickExport(final String[] only, final String scopeVendor, final String backVendor) {
         sheetGlass = false;
         sheetCenter = true;
-        final String json = exportQuickJson(only);
-        if (json.length() == 0) {
-            toast("没有可导出的命令");
+        final String json = exportQuickJson(only, scopeVendor);
+        final int count = json.length() == 0 ? 0 : json.split("\"vendor\"").length - 1;
+        if (json.length() == 0 || (only == null && count == 0)) {
+            toast(only != null ? "没有可导出的命令"
+                    : (scopeVendor == null ? "还没有任何快捷命令"
+                    : "「" + scopeVendor + "」下还没有命令"));
             return;
         }
-        LinearLayout list = openSheet(only == null ? "导出全部命令" : "导出这条命令", new Runnable() {
+        final String title = only != null ? "导出这条命令"
+                : (scopeVendor == null ? "导出全部命令" : "导出「" + scopeVendor + "」的命令");
+        Runnable back = new Runnable() {
             @Override
             public void run() {
-                showQuickList(vendor);
-            }
-        });
-        sheetDismissTo = new Runnable() {
-            @Override
-            public void run() {
-                showQuickList(vendor);
+                if (backVendor == null) showQuickSheet();
+                else showQuickList(backVendor);
             }
         };
-        sheetHint(list, "下面就是 JSON 文本；复制或导出文件后，在另一台手机上「导入命令」即可");
+        LinearLayout list = openSheet(title, back);
+        sheetDismissTo = back;
+        sheetHint(list, "JSON 文本，共 " + count + " 条；复制或导出文件后，在另一台手机 / Mac 上「导入命令」即可");
 
         TextView body = new TextView(this);
         body.setText(json);
@@ -3967,7 +3981,8 @@ public class TerminalActivity extends Activity {
         file.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                shareQuickJson(json, only == null ? "快捷命令" : "快捷命令-单条");
+                shareQuickJson(json, only != null ? "快捷命令-单条"
+                        : (scopeVendor == null ? "快捷命令-全部" : "快捷命令-" + scopeVendor));
             }
         });
         ops.addView(copy, new LinearLayout.LayoutParams(0, dp(38), 1f));
