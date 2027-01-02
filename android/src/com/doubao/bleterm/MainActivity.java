@@ -779,9 +779,9 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(11), 0, 0);
-        row.addView(simBtn("华为 S5720", "huawei", "S5720-28X-SI",
+        row.addView(simBtn("华为", "huawei", "S5720-28X-SI",
                 new LinearLayout.LayoutParams(0, dp(38), 1f), 0));
-        row.addView(simBtn("华三 S5130", "h3c", "S5130S-28P-EI",
+        row.addView(simBtn("华三", "h3c", "S5130S-28P-EI",
                 new LinearLayout.LayoutParams(0, dp(38), 1f), dp(8)));
         box.addView(row);
 
