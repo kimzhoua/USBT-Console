@@ -4754,7 +4754,7 @@ public class TerminalActivity extends Activity {
         tag.setSingleLine(true);
 
         // 「整理」开关：默认关，滑动绝不会挪命令；打开了才允许长按拖动换顺序
-        final boolean[] tidy = {false};
+        final boolean[] tidy = {isNew};          // 新建命令默认就要能打字/加框
         final TextView tidyBtn = new TextView(this);
         tidyBtn.setTextSize(10.5f);
         tidyBtn.setTypeface(Typeface.DEFAULT_BOLD);
@@ -4767,8 +4767,9 @@ public class TerminalActivity extends Activity {
                 tidy[0] = !tidy[0];
                 styleTidyBtn(tidyBtn, tidy[0]);
                 if (cmdBox != null) cmdBox.dragOn = tidy[0];
-                toast(tidy[0] ? "整理已开：长按某条可上下拖动换顺序"
-                        : "整理已关：滑动不会再把命令挪位");
+                applyTidyEnabled(tidy[0]);
+                toast(tidy[0] ? "整理已开：可以改命令、长按拖动换顺序"
+                        : "整理已关：命令只读，只能上下滑动查看");
             }
         });
         styleTidyBtn(tidyBtn, tidy[0]);
@@ -4796,6 +4797,7 @@ public class TerminalActivity extends Activity {
 
         final EditText name = field("名称，可空（不填就用命令本身）",
                 isNew ? "" : quickCmds.get(idx)[1]);
+        cmdNameField = name;
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nlp.leftMargin = dp(12);
@@ -4807,9 +4809,12 @@ public class TerminalActivity extends Activity {
 
         // 一条命令一个框，按下「＋ 再加一条命令」可以继续加框
         buildCmdFields(list, isNew ? "" : quickCmds.get(idx)[2].replace(QC_MULTI, '\n'), 8);
+        // 编辑已有的命令：一进来是「整理 关」，只读，只能滑着看；新建命令则直接可写
+        applyTidyEnabled(isNew);
+        if (cmdBox != null) cmdBox.dragOn = isNew;
 
         TextView note = label("一条命令一个框，按顺序一条条发（间隔约 0.45 秒）；结尾符（"
-                + termName() + "）每条后面自动补；要上下拖动换顺序，先打开上面的「整理」\n"
+                + termName() + "）每条后面自动补；「整理 关」时命令只读，只能上下滑动看，要改内容或拖顺序点开「整理」\n"
                 + "「display / show / get」这类只看不改的命令默认不用确认，会改配置的默认要确认，点右上角随时可改", 10, p.hint, false);
         note.setLineSpacing(dp(3), 1f);
         note.setPadding(dp(16), dp(8), dp(16), 0);
@@ -5067,6 +5072,7 @@ public class TerminalActivity extends Activity {
 
     /** 建一列「一条命令一个框」的编辑器，末尾带「＋ 再加一条命令」 */
     private void buildCmdFields(LinearLayout list, String initial, int topMargin) {
+        cmdAddBtn = null;
         cmdFields.clear();
         cmdBox = new CmdBox(this);
         cmdBox.setOrientation(LinearLayout.VERTICAL);
@@ -5089,6 +5095,7 @@ public class TerminalActivity extends Activity {
         if (n == 0) addCmdField("");
 
         TextView add = label("＋ 再加一条命令", 12, p.accent, true);
+        cmdAddBtn = add;
         add.setGravity(Gravity.CENTER);
         add.setBackground(Ui.tap(this, p, p.accentSoft, 11));
         add.setPadding(0, dp(10), 0, dp(10));
@@ -6482,6 +6489,46 @@ public class TerminalActivity extends Activity {
 
     // 命令编辑：一条命令一个输入框
     private CmdBox cmdBox;
+    private EditText cmdNameField;
+    private TextView cmdAddBtn;
+
+    /** 整理关：命令只读，只能上下滑动看；整理开：能改内容、能拖顺序 */
+    private void setEditable(EditText e, boolean on) {
+        e.setFocusable(on);
+        e.setFocusableInTouchMode(on);
+        e.setClickable(on);
+        e.setLongClickable(false);
+        e.setCursorVisible(on);
+    }
+
+    private void applyTidyEnabled(boolean on) {
+        if (cmdNameField != null) setEditable(cmdNameField, on);
+        if (cmdAddBtn != null) {
+            cmdAddBtn.setEnabled(on);
+            cmdAddBtn.setAlpha(on ? 1f : 0.4f);
+        }
+        if (cmdBox != null) {
+            for (int i = 0; i < cmdBox.getChildCount(); i++) {
+                View row = cmdBox.getChildAt(i);
+                if (!(row instanceof LinearLayout)) continue;
+                LinearLayout r = (LinearLayout) row;
+                for (int j = 0; j < r.getChildCount(); j++) {
+                    View c = r.getChildAt(j);
+                    if (c instanceof EditText) {
+                        setEditable((EditText) c, on);
+                    } else {
+                        c.setEnabled(on);                 // × 也一起关掉
+                        c.setAlpha(on ? 1f : 0.4f);
+                    }
+                }
+            }
+        }
+        if (!on) {
+            hideKeyboard();
+            if (cmdBox != null) cmdBox.clearFocus();
+            if (cmdNameField != null) cmdNameField.clearFocus();
+        }
+    }
     private final List<EditText> cmdFields = new ArrayList<EditText>();
     /** 命令框内容变了要回调（编辑弹窗里用来重算「发送前确认」默认值）；别处为 null */
     private Runnable cmdAskSync;
