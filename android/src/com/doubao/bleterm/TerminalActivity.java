@@ -83,6 +83,8 @@ import com.doubao.bleterm.sim.SimLink;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -2396,8 +2398,23 @@ public class TerminalActivity extends Activity {
         sheetGlass = false;
         sheetBottom = true;
         loadQuick();
-        // 标题右边：这里导出的才是「全部厂商的所有命令」
-        TextView headExport = qcPill("导出全部命令", true);
+        // 标题右边：这两个才是全局的——导出的包含全部厂商，导入的也落到各自厂商下面
+        LinearLayout headOps = new LinearLayout(this);
+        headOps.setOrientation(LinearLayout.HORIZONTAL);
+        headOps.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView headImport = qcPill("导入", false);
+        headImport.setPadding(dp(10), 0, dp(10), 0);
+        headImport.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showQuickImport(null);
+            }
+        });
+        headOps.addView(headImport, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
+
+        TextView headExport = qcPill("导出全部", true);
         headExport.setPadding(dp(10), 0, dp(10), 0);
         headExport.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -2405,7 +2422,11 @@ public class TerminalActivity extends Activity {
                 showQuickExport(null, null, null);
             }
         });
-        sheetHeadExtra = headExport;
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(30));
+        hlp.leftMargin = dp(6);
+        headOps.addView(headExport, hlp);
+        sheetHeadExtra = headOps;
         LinearLayout list = openSheet("快捷命令");
 
         LinearLayout acts = new LinearLayout(this);
@@ -4022,19 +4043,18 @@ public class TerminalActivity extends Activity {
     private void showQuickImport(final String vendor) {
         sheetGlass = false;
         sheetCenter = true;
-        LinearLayout list = openSheet("导入命令", new Runnable() {
+        Runnable back = new Runnable() {
             @Override
             public void run() {
-                showQuickList(vendor);
-            }
-        });
-        sheetDismissTo = new Runnable() {
-            @Override
-            public void run() {
-                showQuickList(vendor);
+                if (vendor == null) showQuickSheet();
+                else showQuickList(vendor);
             }
         };
-        sheetHint(list, "把导出的 JSON 粘进来；同厂商同命令会自动跳过，不会重复");
+        LinearLayout list = openSheet("导入命令", back);
+        sheetDismissTo = back;
+        sheetHint(list, vendor == null
+                ? "把别的手机 / Mac 导出的 JSON 粘进来，或直接选那个 .json 文件；按厂商字段归位，重复的自动跳过"
+                : "把导出的 JSON 粘进来；同厂商同命令会自动跳过，不会重复");
 
         String clip = clipText();
         String seed = clip.indexOf("commands") >= 0 || clip.indexOf("\"lines\"") >= 0 ? clip : "";
@@ -4085,17 +4105,73 @@ public class TerminalActivity extends Activity {
                 showQuickList(vendor);
             }
         });
+        TextView fromFile = qcPill("选文件导入", false);
+        fromFile.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickQuickJsonFile(vendor);
+            }
+        });
         ops.addView(fromClip, new LinearLayout.LayoutParams(0, dp(38), 1f));
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(0, dp(38), 1f);
-        glp.leftMargin = dp(8);
-        ops.addView(go, glp);
+        LinearLayout.LayoutParams flp2 = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        flp2.leftMargin = dp(8);
+        ops.addView(fromFile, flp2);
         LinearLayout.LayoutParams opslp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         opslp.leftMargin = dp(12);
         opslp.rightMargin = dp(12);
         opslp.topMargin = dp(10);
         list.addView(ops, opslp);
+
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        glp.leftMargin = dp(12);
+        glp.rightMargin = dp(12);
+        glp.topMargin = dp(8);
+        list.addView(go, glp);
         tail(list);
+    }
+
+    /** 从文件管理器里挑一个 .json（也能挑 .txt，是老格式的导出）导进来 */
+    /** 记一下这次是从哪个厂商页进去选文件的，导完回原处 */
+    private String pickImportVendor;
+
+    private void pickQuickJsonFile(String vendor) {
+        pickImportVendor = vendor;
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            startActivityForResult(i, 1002);
+        } catch (Throwable e) {
+            toast("这台机器没有文件选择器：" + e.getMessage());
+        }
+    }
+
+    /** 读一个 content:// 的文本（UTF-8，失败再试 GBK，个别电脑导出的文件是 GBK） */
+    private String readUriText(android.net.Uri uri) {
+        InputStream in = null;
+        try {
+            in = getContentResolver().openInputStream(uri);
+            if (in == null) return "";
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            byte[] raw = bo.toByteArray();
+            String s = new String(raw, "UTF-8");
+            if (s.indexOf('\uFFFD') >= 0) {
+                try {
+                    String gbk = new String(raw, "GBK");
+                    if (gbk.indexOf('\uFFFD') < 0) return gbk;
+                } catch (Throwable ignored) { }
+            }
+            return s;
+        } catch (Throwable e) {
+            return "";
+        } finally {
+            try { if (in != null) in.close(); } catch (Throwable ignored) { }
+        }
     }
 
     /** 临时改参数发送：改一份副本立刻发出去，不写回已保存的命令 */
@@ -8613,6 +8689,27 @@ public class TerminalActivity extends Activity {
             }
         }
         if (req == 1001) pendingExport = null;
+        if (req == 1002 && res == RESULT_OK && data != null && data.getData() != null) {
+            String text = readUriText(data.getData());
+            if (text.trim().length() == 0) {
+                toast("这个文件读不出内容");
+                return;
+            }
+            int n = importQuickJson(text);
+            if (n < 0) {
+                toast("这个文件不是导出的快捷命令 JSON");
+                return;
+            }
+            if (n == 0) {
+                toast("没有新增（内容重复或为空）");
+                return;
+            }
+            saveQuick();
+            dismissSheet();
+            if (pickImportVendor == null) showQuickSheet();
+            else showQuickList(pickImportVendor);
+            toast("已导入 " + n + " 条");
+        }
     }
 
     private void shareLogText(String ts) {
