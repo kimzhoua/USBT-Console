@@ -6834,7 +6834,9 @@ public class TerminalActivity extends Activity {
                 }
             });
         }
-        sheetSwitch(g, "enter", "接管本行", localEcho, false, new SwitchView.OnChange() {
+        sheetSwitch(g, "enter", "打字立刻上屏",
+                "本机先把字画在屏幕上，不等设备回显。打字要等一会儿才冒出来、或者字符老是漏一个的时候打开；开着要是提示符重复出现，就关掉。",
+                localEcho, false, new SwitchView.OnChange() {
             @Override
             public void onChange(boolean on) {
                 localEcho = on;
@@ -7136,6 +7138,12 @@ public class TerminalActivity extends Activity {
     /** 开关行：右侧是滑动的开关 */
     private void sheetSwitch(LinearLayout card, String icon, String title, boolean on,
                              boolean next, final SwitchView.OnChange cb) {
+        sheetSwitch(card, icon, title, null, on, next, cb);
+    }
+
+    /** 带副标题的开关行：一行说不清的时候，下面补一句人话 */
+    private void sheetSwitch(LinearLayout card, String icon, String title, String sub, boolean on,
+                             boolean next, final SwitchView.OnChange cb) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -7145,10 +7153,20 @@ public class TerminalActivity extends Activity {
 
         row.addView(new IconView(this, icon, p.accent),
                 new LinearLayout.LayoutParams(dp(18), dp(18)));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = dp(10);
-        row.addView(label(title, 13, p.text, false), tlp);
+        tlp.rightMargin = dp(6);
+        texts.addView(label(title, 13, p.text, false));
+        if (sub != null && sub.length() > 0) {
+            TextView st = label(sub, 10.5f, p.hint, false);
+            st.setLineSpacing(dp(2), 1f);
+            st.setPadding(0, dp(3), 0, 0);
+            texts.addView(st);
+        }
+        row.addView(texts, tlp);
 
         final SwitchView sw = new SwitchView(this, p);
         sw.setOn(on, false);
