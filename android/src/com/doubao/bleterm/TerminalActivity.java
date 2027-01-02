@@ -4715,8 +4715,16 @@ public class TerminalActivity extends Activity {
         return k < 0 ? cmd : cmd.substring(0, k);
     }
 
+    /** 快捷命令批量发送时：没连上只提示一次，别一条弹一次 */
+    private boolean quietNoConn;
+
     private void sendQuick(String text) {
         caretToEnd();
+        Link pre = curLink();
+        if ((pre == null || !pre.isConnected()) && promptNoConn()) {
+            toast("还没连上：命令先按行回显在屏幕上，方便核对");
+        }
+        quietNoConn = true;
         // 分隔符可能是 QC_MULTI，也可能是存盘时漏掉的换行，两种都按「一条一条」发
         final List<String> parts = new ArrayList<String>();
         for (String p : String.valueOf(text).split("[\\r\\n\u0003]+")) {
@@ -4725,6 +4733,7 @@ public class TerminalActivity extends Activity {
         }
         if (parts.size() <= 1) {
             if (!parts.isEmpty()) sendQuickOne(parts.get(0));
+            quietNoConn = false;
             return;
         }
         ui.postDelayed(new Runnable() {
@@ -4732,10 +4741,14 @@ public class TerminalActivity extends Activity {
 
             @Override
             public void run() {
-                if (i >= parts.size()) return;
+                if (i >= parts.size()) {
+                    quietNoConn = false;
+                    return;
+                }
                 sendQuickOne(parts.get(i));
                 i++;
                 if (i < parts.size()) ui.postDelayed(this, 450);
+                else quietNoConn = false;
             }
         }, 0);
     }
@@ -4756,6 +4769,8 @@ public class TerminalActivity extends Activity {
             history.add(0, cmd);
             if (history.size() > 40) history.remove(history.size() - 1);
         }
+        Link live = curLink();
+        if (enter && (live == null || !live.isConnected())) localNewline();
     }
 
     private byte[] termBytes() {
@@ -5342,6 +5357,20 @@ public class TerminalActivity extends Activity {
         scrollToBottom();
     }
 
+    /** 没连设备时也要把行断开：不然一串快捷命令全堆在一行，看不出哪条敲错了 */
+    private void localNewline() {
+        if (caretPos < 0) caretPos = 0;
+        if (caretPos > screen.length()) caretPos = screen.length();
+        screen.insert(caretPos, "\n");
+        caretPos += 1;
+        lineLocked = false;
+        Link l = curLink();
+        if (l == null || !l.isConnected()) echoAhead.setLength(0);
+        trimScreen();
+        renderScreen();
+        scrollToBottom();
+    }
+
     /** 本地回显打字：自己画一份，并记下来等设备回声时抵消 */
     private void echoText(String s) {
         lineLocked = true;                    // 这一行由我们画，设备的回声整个丢掉
@@ -5499,7 +5528,7 @@ public class TerminalActivity extends Activity {
         if (data == null || data.length == 0) return false;
         final Link l = curLink();
         if (l == null || !l.isConnected()) {
-            if (promptNoConn()) toast("还没连上，等状态变成「通道就绪」再输入");
+            if (promptNoConn() && !quietNoConn) toast("还没连上，等状态变成「通道就绪」再输入");
             return false;
         }
         boolean ok = l.send(data);
