@@ -4560,6 +4560,73 @@ public class TerminalActivity extends Activity {
         if (cmdFields.isEmpty()) addCmdField("");
     }
 
+    /** 下方已有的命令和这次识别出来的完全一样吗（一样就不用弹覆盖提醒） */
+    private boolean cmdFieldsSame(List<String> lines) {
+        List<String> now = new ArrayList<String>();
+        for (EditText e : cmdFields) {
+            String t = e.getText().toString().trim();
+            if (t.length() > 0) now.add(t);
+        }
+        return now.equals(lines);
+    }
+
+    /** 在现有弹层上盖一张小确认卡，不把原来的弹层换掉 */
+    private void sheetConfirm(String message, String okText, final Runnable onOk) {
+        if (!(sheetView instanceof FrameLayout)) {
+            onOk.run();
+            return;
+        }
+        final FrameLayout wrap = (FrameLayout) sheetView;
+        final FrameLayout layer = new FrameLayout(this);
+        layer.setBackgroundColor(p.scrim);
+        layer.setClickable(true);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.box(this, p.card, 18, p.line));
+        card.setPadding(dp(16), dp(16), dp(16), dp(12));
+
+        TextView msg = label(message, 12.5f, p.text, false);
+        msg.setLineSpacing(dp(3), 1f);
+        card.addView(msg, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout ops = new LinearLayout(this);
+        ops.setOrientation(LinearLayout.HORIZONTAL);
+        TextView cancel = qcPill("取消", false);
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                wrap.removeView(layer);
+            }
+        });
+        TextView ok = qcPill(okText, true);
+        ok.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                wrap.removeView(layer);
+                onOk.run();
+            }
+        });
+        ops.addView(cancel, new LinearLayout.LayoutParams(0, dp(38), 1f));
+        LinearLayout.LayoutParams okp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        okp.leftMargin = dp(8);
+        ops.addView(ok, okp);
+        LinearLayout.LayoutParams opslp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        opslp.topMargin = dp(12);
+        card.addView(ops, opslp);
+
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.gravity = Gravity.CENTER;
+        clp.leftMargin = dp(24);
+        clp.rightMargin = dp(24);
+        layer.addView(card, clp);
+        wrap.addView(layer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
     /** 编辑弹窗里的「批量粘贴」：展开后粘一段，点识别即拆成一行一条 */
     private void addBulkPaste(LinearLayout list) {
         final TextView toggle = label("批量粘贴多条命令 · 展开", 11.5f, p.accent, true);
@@ -4594,14 +4661,30 @@ public class TerminalActivity extends Activity {
         go.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                List<String> lines = splitCmdLines(bulk.getText().toString());
+                final List<String> lines = splitCmdLines(bulk.getText().toString());
                 if (lines.isEmpty()) {
                     toast("没识别到命令内容");
                     return;
                 }
-                fillCmdFields(lines);
-                toast("识别到 " + lines.size() + " 条，已按行排好");
-                focusCmdField(cmdFields.get(cmdFields.size() - 1), true);
+                Runnable apply = new Runnable() {
+                    @Override
+                    public void run() {
+                        fillCmdFields(lines);
+                        toast("识别到 " + lines.size() + " 条，已按行排好");
+                        focusCmdField(cmdFields.get(cmdFields.size() - 1), true);
+                    }
+                };
+                int had = 0;
+                for (EditText e : cmdFields) {
+                    if (e.getText().toString().trim().length() > 0) had++;
+                }
+                if (had > 0 && !cmdFieldsSame(lines)) {
+                    sheetConfirm("识别会拆成 " + lines.size() + " 条命令，把下方已有的 "
+                            + had + " 条全部替换掉（没保存的修改也会丢）。继续吗？",
+                            "覆盖并识别", apply);
+                    return;
+                }
+                apply.run();
             }
         });
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
