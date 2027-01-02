@@ -4,17 +4,18 @@
 # compiler_hash: facedf41bbd28b563d1e9e09c5f72d7c5ca598d5
 # common_typos_disable
 # {"id":"com.android.tools.r8.mapping","version":"2.2"}
-# pg_map_id: e4f2e38
-# pg_map_hash: SHA-256 e4f2e38891794250db37b6aca52de65fd6abb98e57ce3454aaad990ac1cdbac2
+# pg_map_id: f66d5e1
+# pg_map_hash: SHA-256 f66d5e1f45cce580103765af22e5895a100ea5ff32a376e484dd50d8a79a212b
 com.doubao.bleterm.MainActivity -> com.doubao.bleterm.MainActivity:
     boolean scanSheetOpen -> A
     android.widget.LinearLayout logsList -> B
     android.widget.LinearLayout sheetPanel -> C
     com.doubao.bleterm.core.LogSheet logSheet -> D
     java.util.LinkedHashSet logPicked -> E
-    android.bluetooth.le.ScanCallback cb -> F
-    java.lang.Runnable refresh -> G
-    int $r8$clinit -> H
+    java.lang.Runnable sheetBack -> F
+    android.bluetooth.le.ScanCallback cb -> G
+    java.lang.Runnable refresh -> H
+    int $r8$clinit -> I
     com.doubao.bleterm.core.Palette p -> a
     java.util.Map found -> b
     com.doubao.bleterm.MainActivity$DeviceAdapter adapter -> c
@@ -613,6 +614,15 @@ com.doubao.bleterm.MainActivity -> com.doubao.bleterm.MainActivity:
     28:35:int dp(int):0:0 -> o
     28:35:android.widget.FrameLayout miniIcon(java.lang.String,int):0 -> o
     36:50:android.widget.FrameLayout miniIcon(java.lang.String,int):0:0 -> o
+    9:22:boolean com.doubao.bleterm.core.LogSheet.atRoot():0:0 -> onBackPressed
+    9:22:void onBackPressed():0 -> onBackPressed
+    23:26:void onBackPressed():0:0 -> onBackPressed
+    27:28:void com.doubao.bleterm.core.LogSheet.back():0:0 -> onBackPressed
+    27:28:void onBackPressed():0 -> onBackPressed
+      # {"id":"com.android.tools.r8.rewriteFrame","conditions":["throws(Ljava/lang/NullPointerException;)"],"actions":["removeInnerFrames(1)"]}
+    29:39:void com.doubao.bleterm.core.LogSheet.back():0:0 -> onBackPressed
+    29:39:void onBackPressed():0 -> onBackPressed
+    40:55:void onBackPressed():0:0 -> onBackPressed
     1:1:void paintSystemBars():0:0 -> onCreate
     1:1:void onCreate(android.os.Bundle):0 -> onCreate
     2:2:void onCreate(android.os.Bundle):0:0 -> onCreate
@@ -3205,20 +3215,22 @@ com.doubao.bleterm.MainActivity$DeviceAdapter -> h0:
 com.doubao.bleterm.TerminalActivity -> com.doubao.bleterm.TerminalActivity:
     java.lang.StringBuilder screen -> A
     java.util.List quickCmds -> A0
-    java.lang.String[][] QC_SEED -> A1
+    float[] KEY_WEIGHT -> A1
     java.lang.StringBuilder raw -> B
     java.lang.String qcVendor -> B0
-    java.lang.String[][] QC_PAGING -> B1
+    java.lang.String[] QC_VENDORS -> B1
     java.lang.StringBuilder lineBuf -> C
     com.doubao.bleterm.TerminalActivity$QcGrid gridRef -> C0
-    java.lang.String[] QC_READ_VERBS -> C1
+    java.lang.String[][] QC_SEED -> C1
     java.util.List history -> D
     java.util.Set qcPick -> D0
-    java.lang.String[] QC_SAFE_VERBS -> D1
+    java.lang.String[][] QC_PAGING -> D1
     java.lang.StringBuilder echoAhead -> E
     boolean qcPickMode -> E0
+    java.lang.String[] QC_READ_VERBS -> E1
     java.lang.StringBuilder streamPending -> F
     android.widget.TextView qcMergeBtn -> F0
+    java.lang.String[] QC_SAFE_VERBS -> F1
     int caretPos -> G
     java.util.Set qcSent -> G0
     int ownStart -> H
@@ -3279,64 +3291,64 @@ com.doubao.bleterm.TerminalActivity -> com.doubao.bleterm.TerminalActivity:
     android.widget.LinearLayout sheetPanel -> f1
     int usbDevId -> g
     android.view.View sheetHeadExtra -> g0
-    java.io.File recFile -> g1
+    java.lang.Runnable sheetBack -> g1
     int usbBaud -> h
     boolean imeShown -> h0
-    java.lang.StringBuilder recBuf -> h1
+    android.view.View confirmLayer -> h1
     com.doubao.bleterm.sim.SimLink sim -> i
     boolean selecting -> i0
-    boolean recArmed -> i1
+    java.io.File recFile -> i1
     boolean simMode -> j
     float termDownX -> j0
-    boolean recFlushPosted -> j1
+    java.lang.StringBuilder recBuf -> j1
     java.lang.String simVendor -> k
     float termDownY -> k0
-    java.lang.String recPendingName -> k1
+    boolean recArmed -> k1
     java.lang.String simModel -> l
     java.lang.Runnable termLongPress -> l0
-    java.lang.String recTitle -> l1
+    boolean recFlushPosted -> l1
     android.hardware.usb.UsbManager usbMgr -> m
     boolean selHadIme -> m0
-    java.io.File autoLogFile -> m1
+    java.lang.String recPendingName -> m1
     com.doubao.bleterm.net.TcpLink bridge -> n
     java.io.ByteArrayOutputStream holdBytes -> n0
-    long autoLogTs -> n1
+    java.lang.String recTitle -> n1
     java.lang.String addr -> o
     android.widget.TextView composeTip -> o0
-    java.lang.String autoLogDev -> o1
+    java.io.File autoLogFile -> o1
     java.lang.String name -> p
     com.doubao.bleterm.core.IconView kbIcon -> p0
-    java.lang.StringBuilder autoLogBuf -> p1
+    long autoLogTs -> p1
     com.doubao.bleterm.TerminalActivity$TermOutput output -> q
     android.widget.FrameLayout jumpBtn -> q0
-    boolean autoLogFlushPosted -> q1
+    java.lang.String autoLogDev -> q1
     android.widget.ScrollView scroll -> r
     android.widget.LinearLayout toolRowsBox -> r0
-    int logsListMax -> r1
+    java.lang.StringBuilder autoLogBuf -> r1
     com.doubao.bleterm.TerminalActivity$RawEdit capture -> s
     android.widget.LinearLayout selBar -> s0
-    java.util.LinkedHashSet logPicked -> s1
+    boolean autoLogFlushPosted -> s1
     boolean ctrlLatch -> t
     android.widget.LinearLayout selStrip -> t0
-    com.doubao.bleterm.core.LogSheet logSheet -> t1
+    int logsListMax -> t1
     long ctrlLatchAt -> u
     int selFixed -> u0
-    java.lang.String pendingExport -> u1
+    java.util.LinkedHashSet logPicked -> u1
     android.widget.FrameLayout ctrlKeyView -> v
     float selDownY -> v0
-    java.lang.String[] KEY_TEXT -> v1
+    com.doubao.bleterm.core.LogSheet logSheet -> v1
     android.widget.TextView status -> w
     boolean selMoved -> w0
-    java.lang.String[] KEY_ICON -> w1
+    java.lang.String pendingExport -> w1
     android.view.View statusDot -> x
     long autoScrollAt -> x0
-    java.lang.String[] KEY_NAME -> x1
+    java.lang.String[] KEY_TEXT -> x1
     android.widget.TextView tip -> y
     float lastTouchX -> y0
-    float[] KEY_WEIGHT -> y1
+    java.lang.String[] KEY_ICON -> y1
     android.widget.LinearLayout keysRow -> z
     float lastTouchY -> z0
-    java.lang.String[] QC_VENDORS -> z1
+    java.lang.String[] KEY_NAME -> z1
     108:111:android.graphics.drawable.Drawable com.doubao.bleterm.core.Ui.tap(android.content.Context,com.doubao.bleterm.core.Palette,int,float):0:0 -> A
     108:111:android.widget.EditText addCmdField(java.lang.String):0 -> A
     112:186:android.widget.EditText addCmdField(java.lang.String):0:0 -> A
@@ -3359,9 +3371,9 @@ com.doubao.bleterm.TerminalActivity -> com.doubao.bleterm.TerminalActivity:
     1:1:java.util.Set toolOff():0:0 -> E1
       # {"id":"com.android.tools.r8.residualsignature","signature":"()Ljava/util/HashSet;"}
     1:1:java.lang.String autoLogClean(java.lang.String):0:0 -> F
-    528:599:void freezeForSheet():0:0 -> F0
-    528:599:android.widget.LinearLayout openSheet(java.lang.String,java.lang.Runnable):0 -> F0
-    600:900:android.widget.LinearLayout openSheet(java.lang.String,java.lang.Runnable):0:0 -> F0
+    530:601:void freezeForSheet():0:0 -> F0
+    530:601:android.widget.LinearLayout openSheet(java.lang.String,java.lang.Runnable):0 -> F0
+    602:902:android.widget.LinearLayout openSheet(java.lang.String,java.lang.Runnable):0:0 -> F0
     1:1:java.util.List toolOrder():0:0 -> F1
       # {"id":"com.android.tools.r8.residualsignature","signature":"()Ljava/util/ArrayList;"}
     1:1:boolean autoLogEnabled():0:0 -> G
@@ -4135,8 +4147,17 @@ com.doubao.bleterm.TerminalActivity -> com.doubao.bleterm.TerminalActivity:
     104:179:java.lang.String readUriText(android.net.Uri):0:0 -> onActivityResult
     104:179:void onActivityResult(int,int,android.content.Intent):0 -> onActivityResult
     180:249:void onActivityResult(int,int,android.content.Intent):0:0 -> onActivityResult
-    17:28:void closeSelf():0:0 -> onBackPressed
-    17:28:void onBackPressed():0 -> onBackPressed
+    35:48:boolean com.doubao.bleterm.core.LogSheet.atRoot():0:0 -> onBackPressed
+    35:48:void onBackPressed():0 -> onBackPressed
+    49:52:void onBackPressed():0:0 -> onBackPressed
+    53:54:void com.doubao.bleterm.core.LogSheet.back():0:0 -> onBackPressed
+    53:54:void onBackPressed():0 -> onBackPressed
+      # {"id":"com.android.tools.r8.rewriteFrame","conditions":["throws(Ljava/lang/NullPointerException;)"],"actions":["removeInnerFrames(1)"]}
+    55:65:void com.doubao.bleterm.core.LogSheet.back():0:0 -> onBackPressed
+    55:65:void onBackPressed():0 -> onBackPressed
+    66:85:void onBackPressed():0:0 -> onBackPressed
+    86:97:void closeSelf():0:0 -> onBackPressed
+    86:97:void onBackPressed():0 -> onBackPressed
     227:227:void onCreate(android.os.Bundle):0:0 -> onCreate
       # {"id":"com.android.tools.r8.outlineCallsite","positions":{"1":1777,"4":1778,"7":1779},"outline":"LK;a(Ljava/lang/StringBuilder;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"}
     1777:1777:void onCreate(android.os.Bundle):0:0 -> onCreate
@@ -8981,8 +9002,8 @@ com.doubao.bleterm.core.LogSheet$1 -> v:
     19:27:void onClick$bridge(android.view.View):0 -> onClick
     28:29:void com.doubao.bleterm.core.LogSheet.back():0:0 -> onClick
     28:29:void com.doubao.bleterm.core.LogSheet$3.onClick(android.view.View):0 -> onClick
-      # {"id":"com.android.tools.r8.rewriteFrame","conditions":["throws(Ljava/lang/NullPointerException;)"],"actions":["removeInnerFrames(1)"]}
     28:29:void onClick$bridge(android.view.View):0 -> onClick
+      # {"id":"com.android.tools.r8.rewriteFrame","conditions":["throws(Ljava/lang/NullPointerException;)"],"actions":["removeInnerFrames(2)"]}
     30:40:void com.doubao.bleterm.core.LogSheet.back():0:0 -> onClick
     30:40:void com.doubao.bleterm.core.LogSheet$3.onClick(android.view.View):0 -> onClick
     30:40:void onClick$bridge(android.view.View):0 -> onClick

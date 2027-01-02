@@ -613,6 +613,21 @@ public class TerminalActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (sheetView != null) {
+            // 有确认卡先撤确认卡
+            if (confirmLayer != null && confirmLayer.getParent() instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) confirmLayer.getParent()).removeView(confirmLayer);
+                return;
+            }
+            // 日志钻进了某一类，先退回日志分组首页
+            if (logSheet != null && !logSheet.atRoot()) {
+                logSheet.back();
+                return;
+            }
+            // 面板是从上一层开进来的，返回键当它的 ‹ 用，逐级往回收
+            if (sheetBack != null) {
+                sheetBack.run();
+                return;
+            }
             dismissSheet();
             return;
         }
@@ -1123,6 +1138,7 @@ public class TerminalActivity extends Activity {
         sheetDismissTo = null;   // 主动开新面板时不继承上一个的“关闭去向”
         dismissSheet();
         sheetCapPx = capIn;
+        sheetBack = back;        // 返回键 = 标题栏 ‹
 
         final FrameLayout wrap = new FrameLayout(this);
         wrap.setLayoutParams(new FrameLayout.LayoutParams(
@@ -5072,6 +5088,7 @@ public class TerminalActivity extends Activity {
         clp.leftMargin = dp(24);
         clp.rightMargin = dp(24);
         layer.addView(card, clp);
+        confirmLayer = layer;
         wrap.addView(layer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
@@ -6725,9 +6742,16 @@ public class TerminalActivity extends Activity {
                 : android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE));
     }
 
+    /** 面板标题栏那颗 ‹ 的动作，系统返回键跟它走（能逐级退回，不是一刀关掉） */
+    private Runnable sheetBack;
+    /** 当前盖在面板上的确认卡，返回键先把它撤掉 */
+    private View confirmLayer;
+
     private void dismissSheet() {
         Runnable back = sheetDismissTo;
         sheetDismissTo = null;
+        sheetBack = null;
+        logSheet = null;
         boolean onlyRemove = back != null;
         if (sheetView != null && host != null) {
             host.removeView(sheetView);

@@ -1535,8 +1535,32 @@ public class MainActivity extends Activity {
             }
         }), okp);
 
+        confirmLayer = layer;
         wrap.addView(layer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /** 系统返回键：先收确认卡 → 再退日志子页 → 再关面板，都没有才回桌面 */
+    @Override
+    public void onBackPressed() {
+        if (settingsView != null) {
+            if (confirmLayer != null && confirmLayer.getParent() instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) confirmLayer.getParent()).removeView(confirmLayer);
+                confirmLayer = null;
+                return;
+            }
+            if (logSheet != null && !logSheet.atRoot()) {
+                logSheet.back();
+                return;
+            }
+            if (sheetBack != null) {
+                sheetBack.run();
+                return;
+            }
+            dismissSettings();
+            return;
+        }
+        super.onBackPressed();
     }
 
     /** 选中的日志：一条直接分享 txt，多条打包成一个 zip 再分享 */
@@ -2191,6 +2215,7 @@ public class MainActivity extends Activity {
     /** fixedH > 0 时列表区高度写死（不按内容收窄），用于"设备列表"这种要一次看很多条的弹窗 */
     private LinearLayout sheet(String title, boolean back, final Runnable onBack, final int fixedH) {
         dismissSettings();
+        sheetBack = back ? onBack : null;
         final FrameLayout wrap = new FrameLayout(this);
         wrap.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -2473,7 +2498,15 @@ public class MainActivity extends Activity {
         return empty;
     }
 
+    /** 面板标题栏那颗 ‹ 的动作，系统返回键跟它走 */
+    private Runnable sheetBack;
+    /** 当前盖在面板上的确认卡，返回键先把它撤掉 */
+    private View confirmLayer;
+
     private void dismissSettings() {
+        sheetBack = null;
+        logSheet = null;
+        confirmLayer = null;
         logsList = null;
         scanSheetOpen = false;
         scanRows = null;
