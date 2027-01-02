@@ -741,8 +741,9 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** 波特率就照实写 9600 / 115200，不压成 9k 这种猜不准的写法 */
     private String baudText(int b) {
-        return b >= 1000000 ? (b / 1000000f) + "M" : (b / 1000) + "k";
+        return String.valueOf(b);
     }
 
     /** 调试模式卡：不接硬件，直接进内置的华为 / 华三虚拟设备 */
