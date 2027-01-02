@@ -2262,8 +2262,22 @@ public class TerminalActivity extends Activity {
                 rest = line.substring(v + 1);
             }
             int k = rest.indexOf(QC_SEP);
-            if (k < 0) quickCmds.add(new String[]{vendor, "", rest});
-            else quickCmds.add(new String[]{vendor, rest.substring(0, k), rest.substring(k + 1)});
+            if (k < 0) {
+                quickCmds.add(new String[]{vendor, "", rest, "0"});
+            } else {
+                String nm = rest.substring(0, k);
+                String body = rest.substring(k + 1);
+                String ask = "0";
+                int k2 = body.lastIndexOf(QC_SEP);
+                if (k2 >= 0) {
+                    String tailFlag = body.substring(k2 + 1).trim();
+                    if ("0".equals(tailFlag) || "1".equals(tailFlag)) {
+                        ask = tailFlag;
+                        body = body.substring(0, k2);
+                    }
+                }
+                quickCmds.add(new String[]{vendor, nm, body, ask});
+            }
         }
     }
 
@@ -2289,7 +2303,7 @@ public class TerminalActivity extends Activity {
                 }
             }
             if (!hit) {
-                quickCmds.add(0, new String[]{d[0], "关闭回显分屏", d[1]});
+                quickCmds.add(0, new String[]{d[0], "关闭回显分屏", d[1], "0"});
                 added = true;
             }
         }
@@ -2303,7 +2317,7 @@ public class TerminalActivity extends Activity {
                 }
             }
             if (!has) {
-                quickCmds.add(new String[]{d[0], d[1], d[2]});
+                quickCmds.add(new String[]{d[0], d[1], d[2], "0"});
                 added = true;
             }
         }
@@ -2317,7 +2331,8 @@ public class TerminalActivity extends Activity {
             if (b.length() > 0) b.append("\n");
             e[2] = joinQuickLines(e[2]);   // 记录是按行存的，命令里不能留裸换行
             e[1] = e[1] == null ? "" : e[1].replace("\n", " ").replace("\r", " ");
-            b.append(e[0]).append(QC_VER).append(e[1]).append(QC_SEP).append(e[2]);
+            b.append(e[0]).append(QC_VER).append(e[1]).append(QC_SEP).append(e[2])
+                    .append(QC_SEP).append(e.length > 3 && "1".equals(e[3]) ? "1" : "0");
         }
         getSharedPreferences("bleterm", MODE_PRIVATE).edit().putString("qc", b.toString()).apply();
     }
@@ -3273,6 +3288,10 @@ public class TerminalActivity extends Activity {
                     editQuick(-1);
                     return;
                 }
+                if (quickNeedsConfirm(e)) {
+                    qcConfirmSend(e, vendor);
+                    return;
+                }
                 sendQuick(e[2]);
                 toast("已发送：" + (e[1].length() == 0 ? qcFirstLine(e[2]) : e[1]));
             }
@@ -3738,7 +3757,11 @@ public class TerminalActivity extends Activity {
             public void run() {
                 sheetDismissTo = null;
                 dismissSheet();
-                sendQuick(e[2]);
+                if (quickNeedsConfirm(e)) {
+                    qcConfirmSend(e, vendor);
+                } else {
+                    sendQuick(e[2]);
+                }
             }
         });
         sheetRow(g, "pencil", "编辑名称与命令", null, true, new Runnable() {
@@ -3798,6 +3821,7 @@ public class TerminalActivity extends Activity {
                     if (t.length() > 0) lines.put(t);
                 }
                 c.put("lines", lines);
+                if (e.length > 3 && "1".equals(e[3])) c.put("confirm", true);
                 arr.put(c);
             }
             root.put("commands", arr);
@@ -3857,7 +3881,8 @@ public class TerminalActivity extends Activity {
                     }
                 }
                 if (dup) continue;
-                quickCmds.add(new String[]{vendor, name, body});
+                String askImp = c.optBoolean("confirm", false) ? "1" : "0";
+                quickCmds.add(new String[]{vendor, name, body, askImp});
                 added++;
             }
             return added;
@@ -4333,7 +4358,7 @@ public class TerminalActivity extends Activity {
                         showQuickList(v);
                         return;
                     }
-                    quickCmds.set(idx, new String[]{v, e[1], e[2]});
+                    quickCmds.set(idx, new String[]{v, e[1], e[2], e.length > 3 ? e[3] : "0"});
                     saveQuick();
                     dismissSheet();
                     toast("已移到「" + v + "」");
@@ -4401,6 +4426,27 @@ public class TerminalActivity extends Activity {
         nlp.rightMargin = dp(12);
         list.addView(name, nlp);
 
+        // 发送前确认：默认关，开了以后点这条命令要先弹窗点「确认发送」
+        final String[] ask = {isNew ? "0" : (quickCmds.get(idx).length > 3 ? quickCmds.get(idx)[3] : "0")};
+        final TextView askBtn = new TextView(this);
+        askBtn.setTextSize(11.5f);
+        askBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        askBtn.setGravity(Gravity.CENTER);
+        askBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ask[0] = "1".equals(ask[0]) ? "0" : "1";
+                styleAskBtn(askBtn, ask[0]);
+            }
+        });
+        styleAskBtn(askBtn, ask[0]);
+        LinearLayout.LayoutParams asklp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+        asklp.leftMargin = dp(12);
+        asklp.rightMargin = dp(12);
+        asklp.topMargin = dp(8);
+        list.addView(askBtn, asklp);
+
         // 粘一大段进来，点一下自动拆成一行一条
         addBulkPaste(list);
 
@@ -4429,8 +4475,8 @@ public class TerminalActivity extends Activity {
                     return;
                 }
                 String n = name.getText().toString().trim();
-                if (isNew) quickCmds.add(new String[]{vendor, n, t});
-                else quickCmds.set(idx, new String[]{vendor, n, t});
+                if (isNew) quickCmds.add(new String[]{vendor, n, t, ask[0]});
+                else quickCmds.set(idx, new String[]{vendor, n, t, ask[0]});
                 saveQuick();
                 dismissSheet();
                 showQuickList(vendor);
@@ -4821,6 +4867,85 @@ public class TerminalActivity extends Activity {
 
     /** 快捷命令批量发送时：没连上只提示一次，别一条弹一次 */
     private boolean quietNoConn;
+
+    /** 这条命令要不要先确认一下 */
+    private boolean quickNeedsConfirm(String[] e) {
+        return e != null && e.length > 3 && "1".equals(e[3]);
+    }
+
+    private void styleAskBtn(TextView t, String state) {
+        boolean on = "1".equals(state);
+        t.setText(on ? "发送前确认 · 已开（点一下关闭）" : "发送前确认 · 已关（点一下打开）");
+        t.setBackground(Ui.tap(this, p, on ? p.accent : p.accentSoft, 11));
+        t.setTextColor(on ? p.onAccent : p.accent);
+    }
+
+    /** 开了「发送前确认」的命令：点下去先弹一层，确认才真正发 */
+    private void qcConfirmSend(final String[] e, final String vendor) {
+        sheetGlass = false;
+        sheetCenter = true;
+        LinearLayout list = openSheet("发送前确认", new Runnable() {
+            @Override
+            public void run() {
+                showQuickList(vendor);
+            }
+        });
+        sheetDismissTo = new Runnable() {
+            @Override
+            public void run() {
+                showQuickList(vendor);
+            }
+        };
+        String title = e[1] == null || e[1].length() == 0 ? qcFirstLine(e[2]) : e[1];
+        sheetHint(list, "即将发送「" + title + "」，共 " + e[2].split(String.valueOf(QC_MULTI)).length + " 条命令");
+
+        TextView body = new TextView(this);
+        body.setText(e[2].replace(QC_MULTI, '\n'));
+        body.setTextSize(10);
+        body.setTypeface(Typeface.MONOSPACE);
+        body.setTextColor(p.text);
+        body.setBackground(Ui.box(this, p.field, 12, p.stroke));
+        body.setPadding(dp(12), dp(10), dp(12), dp(10));
+        ScrollView box = new ScrollView(this);
+        box.setVerticalScrollBarEnabled(false);
+        box.addView(body, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(160));
+        blp.leftMargin = dp(12);
+        blp.rightMargin = dp(12);
+        blp.topMargin = dp(4);
+        list.addView(box, blp);
+
+        LinearLayout ops = new LinearLayout(this);
+        ops.setOrientation(LinearLayout.HORIZONTAL);
+        TextView cancel = qcPill("取消", false);
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showQuickList(vendor);
+            }
+        });
+        TextView go = qcPill("确认发送", true);
+        go.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                sendQuick(e[2]);
+                toast("已发送：" + (e[1] == null || e[1].length() == 0 ? qcFirstLine(e[2]) : e[1]));
+            }
+        });
+        ops.addView(cancel, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        glp.leftMargin = dp(8);
+        ops.addView(go, glp);
+        LinearLayout.LayoutParams opslp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        opslp.leftMargin = dp(12);
+        opslp.rightMargin = dp(12);
+        opslp.topMargin = dp(12);
+        list.addView(ops, opslp);
+        tail(list);
+    }
 
     private void sendQuick(String text) {
         caretToEnd();
