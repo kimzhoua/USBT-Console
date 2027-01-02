@@ -1125,6 +1125,8 @@ public class MainActivity extends Activity {
     private LinearLayout sheetPanel;
     /** 当前层级："" = 分组首页（自动 / 手动），"a" / "m" = 对应列表 */
     private String logScope = "";
+    /** 今天之前的日志是否已经点开（终端里和首页两个入口共用同一套规则） */
+    private boolean logOlderOpen;
     /** 多选模式 + 已选条目（存时间戳） */
     private boolean logPickMode;
     private final java.util.LinkedHashSet<String> logPicked = new java.util.LinkedHashSet<String>();
@@ -1132,6 +1134,7 @@ public class MainActivity extends Activity {
     private void showLogs() {
         adoptOrphanAutoLogs();
         logScope = "";
+        logOlderOpen = false;
         logPickMode = false;
         logPicked.clear();
         LinearLayout panel = sheet("日志记录", true, new Runnable() {
@@ -1294,6 +1297,7 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 logScope = scope;
+                logOlderOpen = false;   // 每次进来只先看今天的
                 logPickMode = false;
                 logPicked.clear();
                 fillLogs();
@@ -1408,7 +1412,127 @@ public class MainActivity extends Activity {
             logsList.addView(none);
             return;
         }
-        for (String[] e : rows) logsList.addView(logRow(e, "a".equals(logScope)), logRowLp());
+        boolean auto = "a".equals(logScope);
+        // 自动记录和手动保存都按天折叠：默认只铺今天的，今天之前的收在一颗胶囊下面
+        List<String[]> today = new ArrayList<String[]>();
+        List<String[]> older = new ArrayList<String[]>();
+        long from = dayStartTs();
+        for (String[] e : rows) {
+            if (tsOf(e[0]) >= from) today.add(e);
+            else older.add(e);
+        }
+
+        if (today.isEmpty()) {
+            TextView none = label(auto ? "今天还没有记录" : "今天还没有保存的日志", 11f, p.hint, false);
+            none.setPadding(dp(16), dp(10), dp(16), dp(2));
+            logsList.addView(none);
+        }
+        for (String[] e : today) logsList.addView(logRow(e, auto), logRowLp());
+        if (!older.isEmpty()) {
+            final String openTxt = auto ? "收起更早的记录（" + older.size() + " 条）"
+                    : "收起今天之前的（" + older.size() + " 条）";
+            final String shutTxt = auto ? "更早的记录 · " + older.size() + " 条 · 点开看全部"
+                    : "今天之前的 · " + older.size() + " 条 · 点开看全部";
+            TextView fold = label(logOlderOpen ? openTxt : shutTxt, lsp(11.5f), p.accent, true);
+            fold.setGravity(Gravity.CENTER);
+            fold.setBackground(Ui.tap(this, p, p.accentSoft, 12));
+            fold.setPadding(dp(10), ldp(9), dp(10), ldp(9));
+            fold.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    logOlderOpen = !logOlderOpen;
+                    fillLogs();
+                }
+            });
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            flp.leftMargin = dp(8);
+            flp.rightMargin = dp(8);
+            flp.topMargin = dp(6);
+            flp.bottomMargin = dp(2);
+            logsList.addView(fold, flp);
+            if (logOlderOpen) {
+                for (String[] e : older) logsList.addView(logRow(e, auto), logRowLp());
+            }
+        }
+    }
+
+    /** 今天零点的时间戳，用来把日志分成「今天 / 今天之前」 */
+    private long dayStartTs() {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        c.set(java.util.Calendar.MINUTE, 0);
+        c.set(java.util.Calendar.SECOND, 0);
+        c.set(java.util.Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
+    }
+
+    private long tsOf(String s) {
+        try {
+            return Long.parseLong(s);
+        } catch (Throwable e) {
+            return 0L;
+        }
+    }
+
+    /** 通用二次确认卡：盖在日志面板上面 */
+    private void askConfirm(String msg, String okText, final Runnable ok) {
+        if (!(settingsView instanceof FrameLayout)) return;
+        final FrameLayout wrap = (FrameLayout) settingsView;
+        final FrameLayout layer = new FrameLayout(this);
+        if (Build.VERSION.SDK_INT >= 21) layer.setElevation(dp(30));
+        View scrim = new View(this);
+        scrim.setBackgroundColor(p.scrim);
+        scrim.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                wrap.removeView(layer);
+            }
+        });
+        layer.addView(scrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.box(this, p.card, 20, p.line));
+        card.setPadding(dp(16), dp(16), dp(16), dp(12));
+        if (Build.VERSION.SDK_INT >= 21) card.setElevation(dp(14));
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.gravity = Gravity.CENTER;
+        clp.leftMargin = dp(18);
+        clp.rightMargin = dp(18);
+        layer.addView(card, clp);
+
+        TextView t = label(msg, 12.5f, p.text, false);
+        t.setLineSpacing(dp(3), 1f);
+        card.addView(t);
+
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        blp.topMargin = dp(14);
+        card.addView(btns, blp);
+        btns.addView(flatBtn("取消", p.text, p.field, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                wrap.removeView(layer);
+            }
+        }), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        LinearLayout.LayoutParams okp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        okp.leftMargin = dp(10);
+        btns.addView(flatBtn(okText, 0xFFFFFFFF, p.danger, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                wrap.removeView(layer);
+                ok.run();
+            }
+        }), okp);
+
+        wrap.addView(layer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     /** 选中的日志：一条直接分享 txt，多条打包成一个 zip 再分享 */
@@ -1575,18 +1699,24 @@ public class MainActivity extends Activity {
         del.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                File df = new File(logsDir(), fn);
-                if (df.exists()) df.delete();
-                List<String[]> cur = logIndex();
-                for (int k = 0; k < cur.size(); k++) {
-                    if (cur.get(k)[0].equals(ts)) {
-                        cur.remove(k);
-                        break;
-                    }
-                }
-                writeLogIndex(cur);
-                Toast.makeText(MainActivity.this, "已删除", Toast.LENGTH_SHORT).show();
-                refreshLogs();
+                askConfirm("删除这条日志「" + title + "」？日志文件会一起从本机删掉，删了找不回来。",
+                        "删除", new Runnable() {
+                            @Override
+                            public void run() {
+                                File df = new File(logsDir(), fn);
+                                if (df.exists()) df.delete();
+                                List<String[]> cur = logIndex();
+                                for (int k = 0; k < cur.size(); k++) {
+                                    if (cur.get(k)[0].equals(ts)) {
+                                        cur.remove(k);
+                                        break;
+                                    }
+                                }
+                                writeLogIndex(cur);
+                                Toast.makeText(MainActivity.this, "已删除", Toast.LENGTH_SHORT).show();
+                                refreshLogs();
+                            }
+                        });
             }
         });
         row.addView(del, new LinearLayout.LayoutParams(dp(32), dp(32)));
