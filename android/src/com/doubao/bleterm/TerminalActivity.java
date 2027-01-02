@@ -2387,6 +2387,8 @@ public class TerminalActivity extends Activity {
     }
 
     private void showQuickSheet() {
+        // 面板本来没开着，说明是这次重新打开：清掉上一轮「已发送」的标记
+        if (sheetView == null) qcSent.clear();
         sheetGlass = false;
         sheetBottom = true;
         loadQuick();
@@ -3298,6 +3300,8 @@ public class TerminalActivity extends Activity {
                     return;
                 }
                 sendQuick(e[2]);
+                qcSent.add(qcKey(e));
+                renderQuickRows(host, vendor, "");
                 toast("已发送：" + (e[1].length() == 0 ? qcFirstLine(e[2]) : e[1]));
             }
 
@@ -3328,6 +3332,13 @@ public class TerminalActivity extends Activity {
 
     private QcGrid gridRef;
 
+    /** 本次打开面板里发过的命令（按 厂商+命令内容 记），关掉面板就清空 */
+    private final java.util.Set<String> qcSent = new java.util.HashSet<String>();
+
+    private String qcKey(String[] e) {
+        return e == null ? "" : e[0] + QC_VER + e[2];
+    }
+
     private int quickIndexOf(String[] e) {
         for (int i = 0; i < quickCmds.size(); i++) {
             if (quickCmds.get(i) == e) return i;
@@ -3350,7 +3361,8 @@ public class TerminalActivity extends Activity {
         cell.setBackground(Ui.tap(this, p, fieldBg(), 12));
         cell.setTag(e);
 
-        final TextView name = label(titleText, 10.5f, p.text, true);
+        boolean sent = qcSent.contains(qcKey(e));
+        final TextView name = label(titleText, 10.5f, sent ? p.accent : p.text, true);
         name.setGravity(Gravity.CENTER);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
@@ -3760,12 +3772,12 @@ public class TerminalActivity extends Activity {
         sheetRow(g, "bolt", "立即发送", null, true, new Runnable() {
             @Override
             public void run() {
-                sheetDismissTo = null;
-                dismissSheet();
                 if (quickNeedsConfirm(e)) {
                     qcConfirmSend(e, vendor);
                 } else {
                     sendQuick(e[2]);
+                    qcSent.add(qcKey(e));
+                    showQuickList(vendor);
                 }
             }
         });
@@ -5169,7 +5181,9 @@ public class TerminalActivity extends Activity {
             @Override
             public void onClick(View v) {
                 sendQuick(e[2]);
+                qcSent.add(qcKey(e));
                 toast("已发送：" + (e[1] == null || e[1].length() == 0 ? qcFirstLine(e[2]) : e[1]));
+                showQuickList(vendor);
             }
         });
         ops.addView(cancel, new LinearLayout.LayoutParams(0, dp(40), 1f));
