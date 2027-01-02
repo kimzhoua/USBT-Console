@@ -4,6 +4,8 @@
 # 但项目自己的 showQuickSheet / fillLogSheet 这些名字会变成 a/b/c。
 -keep class com.doubao.bleterm.MainActivity { <init>(); }
 -keep class com.doubao.bleterm.TerminalActivity { <init>(); }
+# 清单里注册的 ContentProvider 也是靠名字反射创建的
+-keep class com.doubao.bleterm.ota.ApkProvider { <init>(); }
 
 # 非入口类塞进无名根包，反编译出来就是一串 a、b、c，看不出模块结构
 -repackageclasses ''

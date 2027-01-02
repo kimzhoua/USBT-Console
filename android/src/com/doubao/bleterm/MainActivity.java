@@ -46,6 +46,7 @@ import com.doubao.bleterm.core.LogView;
 import com.doubao.bleterm.core.Palette;
 import com.doubao.bleterm.core.SwitchView;
 import com.doubao.bleterm.core.Ui;
+import com.doubao.bleterm.ota.Ota;
 import com.doubao.bleterm.usb.UsbSerialLink;
 
 import java.io.File;
@@ -113,6 +114,12 @@ public class MainActivity extends Activity {
         registerUsb();
         askPermissions();
         handleAttach(getIntent());
+        ui.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                autoCheckUpdate();
+            }
+        }, 2600);
     }
 
     @Override
@@ -938,7 +945,13 @@ public class MainActivity extends Activity {
         });
 
         g = group(panel, "关于");
-        row(g, "info", "版本", appVersion(), false, null);
+        row(g, "info", "版本", appVersion(), true, null);
+        row(g, "refresh", "检查更新", null, false, new Runnable() {
+            @Override
+            public void run() {
+                checkUpdate(true);
+            }
+        });
 
         tail(panel);
     }
@@ -2489,6 +2502,188 @@ public class MainActivity extends Activity {
             host.removeView(settingsView);
             settingsView = null;
         }
+    }
+
+    // ---------- 在线更新 ----------
+
+    /** 一天最多自动查一次，查到了也只是提一句，不打断 */
+    private void autoCheckUpdate() {
+        long at = getSharedPreferences("bleterm", MODE_PRIVATE).getLong("otaAt", 0);
+        if (System.currentTimeMillis() - at < 12L * 3600 * 1000) return;
+        checkUpdate(false);
+    }
+
+    private int myVersionCode() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Throwable e) {
+            return 0;
+        }
+    }
+
+    private void checkUpdate(final boolean manual) {
+        if (manual) toast("正在检查更新…");
+        getSharedPreferences("bleterm", MODE_PRIVATE).edit()
+                .putLong("otaAt", System.currentTimeMillis()).apply();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final Ota.Info info = Ota.parse(Ota.fetchJson());
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing()) return;
+                        if (info == null) {
+                            if (manual) toast("检查更新失败：网络不通，或者更新清单还没发布");
+                            return;
+                        }
+                        if (info.code <= myVersionCode()) {
+                            if (manual) toast("已经是最新版本 " + appVersion());
+                            return;
+                        }
+                        showOtaSheet(info);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void showOtaSheet(final Ota.Info info) {
+        LinearLayout panel = sheet("发现新版本", true, new Runnable() {
+            @Override
+            public void run() {
+                dismissSettings();
+                showSettings();
+            }
+        });
+
+        LinearLayout vers = new LinearLayout(this);
+        vers.setOrientation(LinearLayout.HORIZONTAL);
+        vers.setGravity(Gravity.CENTER_VERTICAL);
+        vers.setPadding(dp(16), dp(4), dp(16), dp(2));
+        TextView nv = label(info.name, 22, p.accent, true);
+        vers.addView(nv);
+        TextView ov = label("现在 " + appVersion(), 11.5f, p.hint, false);
+        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        olp.leftMargin = dp(10);
+        ov.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        vers.addView(ov, olp);
+        panel.addView(vers);
+
+        String notes = info.notes == null || info.notes.trim().length() == 0
+                ? "这次更新没有单独写说明。" : info.notes.trim();
+        TextView n = label(notes, 12, p.text, false);
+        n.setLineSpacing(dp(3), 1f);
+        n.setPadding(dp(16), dp(8), dp(16), dp(6));
+        panel.addView(n);
+
+        TextView sz = label(info.size > 0 ? "安装包 " + sizeText((int) info.size) : "从 GitHub 下载安装包",
+                10.5f, p.hint, false);
+        sz.setPadding(dp(16), 0, dp(16), dp(8));
+        panel.addView(sz);
+
+        final TextView prog = label("", 11, p.hint, false);
+        prog.setGravity(Gravity.CENTER);
+        prog.setVisibility(View.GONE);
+        LinearLayout.LayoutParams plp2 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp2.leftMargin = dp(16);
+        plp2.rightMargin = dp(16);
+        panel.addView(prog, plp2);
+
+        final TextView[] btnRef = new TextView[1];
+        TextView btn = flatBtn("下载并安装", 0xFFFFFFFF, p.accent, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!Ota.canInstall(MainActivity.this)) {
+                    askConfirm("安装更新要先允许「本应用安装未知应用」。点「去设置」把开关打开，回来再点一次「下载并安装」。",
+                            "去设置", new Runnable() {
+                                @Override
+                                public void run() {
+                                    Ota.askInstallPermission(MainActivity.this);
+                                }
+                            });
+                    return;
+                }
+                startOtaDownload(info, prog, btnRef[0]);
+            }
+        });
+        btnRef[0] = btn;
+        LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        blp2.leftMargin = dp(16);
+        blp2.rightMargin = dp(16);
+        blp2.topMargin = dp(10);
+        panel.addView(btn, blp2);
+
+        TextView tip = label("下载完会弹出系统安装界面，点「更新」就装上了；信任同一个签名，数据不会丢。",
+                10.5f, p.hint, false);
+        tip.setLineSpacing(dp(2), 1f);
+        tip.setPadding(dp(16), dp(8), dp(16), dp(4));
+        panel.addView(tip);
+    }
+
+    private void startOtaDownload(final Ota.Info info, final TextView prog, final TextView btn) {
+        btn.setEnabled(false);
+        btn.setText("正在下载…");
+        prog.setVisibility(View.VISIBLE);
+        prog.setText("0%");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final int[] last = {-1};
+                try {
+                    File apk = Ota.download(MainActivity.this, info, new Ota.OnProgress() {
+                        @Override
+                        public void on(int permille) {
+                            final int pct = permille / 10;
+                            if (pct == last[0]) return;
+                            last[0] = pct;
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    prog.setText(pct + "%");
+                                }
+                            });
+                        }
+                    });
+                    if (!Ota.verify(MainActivity.this, apk, info)) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                prog.setText("安装包校验没通过，删掉重下一次");
+                                btn.setEnabled(true);
+                                btn.setText("重新下载");
+                            }
+                        });
+                        return;
+                    }
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            prog.setText("下载完成，正在打开安装器…");
+                            try {
+                                Ota.install(MainActivity.this, apk);
+                            } catch (Throwable e) {
+                                prog.setText("打不开安装器：" + e.getMessage());
+                                btn.setEnabled(true);
+                                btn.setText("再试一次");
+                            }
+                        }
+                    });
+                } catch (final Throwable e) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            prog.setText("下载失败：" + e.getMessage());
+                            btn.setEnabled(true);
+                            btn.setText("重新下载");
+                        }
+                    });
+                }
+            }
+        }).start();
     }
 
     private String appVersion() {

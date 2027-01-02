@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.doubao.bleterm"
-    android:versionCode="229"
-    android:versionName="2.2.54">
+    android:versionCode="230"
+    android:versionName="2.2.55">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -14,6 +14,8 @@
         android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 在线更新：下载新版本后交给系统安装 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 
@@ -41,6 +43,12 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/device_filter" />
         </activity>
+        <!-- 只给系统安装器读下载好的 APK 用（没有 androidx，自写的最小 Provider） -->
+        <provider
+            android:name=".ota.ApkProvider"
+            android:authorities="com.doubao.bleterm.apk"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <activity
             android:name=".TerminalActivity"
             android:exported="false"

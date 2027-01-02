@@ -13,3 +13,6 @@ __pycache__/
 local.properties
 **/build/USBT-Console.jar
 **/build/USBT Console.app/
+
+# 在线更新用的发布包要进仓库（jsDelivr 从这里取）
+!android/ota/*.apk

@@ -1,0 +1,7 @@
+{
+  "versionCode": 230,
+  "versionName": "2.2.55",
+  "size": 255120,
+  "url": "https://cdn.jsdelivr.net/gh/kimzhoua/USBT-Console@main/android/ota/USBT-Console-2.2.55.apk",
+  "notes": "新增在线更新：首页设置 → 关于 → 检查更新。发现新版本可以一键下载，装完自动覆盖，数据不丢。"
+}
