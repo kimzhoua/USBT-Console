@@ -51,6 +51,7 @@ import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.BaseInputConnection;
@@ -4102,7 +4103,7 @@ public class TerminalActivity extends Activity {
         buildCmdFields(list, isNew ? "" : quickCmds.get(idx)[2].replace(QC_MULTI, '\n'), 10);
 
         TextView note = label("一条命令一个框，按顺序一条条发（间隔约 0.45 秒）；结尾符（"
-                + termName() + "）每条后面自动补", 10, p.hint, false);
+                + termName() + "）每条后面自动补；长按某条可上下拖动换顺序", 10, p.hint, false);
         note.setLineSpacing(dp(3), 1f);
         note.setPadding(dp(16), dp(8), dp(16), 0);
         list.addView(note);
@@ -4163,7 +4164,7 @@ public class TerminalActivity extends Activity {
     /** 建一列「一条命令一个框」的编辑器，末尾带「＋ 再加一条命令」 */
     private void buildCmdFields(LinearLayout list, String initial, int topMargin) {
         cmdFields.clear();
-        cmdBox = new LinearLayout(this);
+        cmdBox = new CmdBox(this);
         cmdBox.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -4209,6 +4210,7 @@ public class TerminalActivity extends Activity {
 
         final EditText e = field("一条命令，例如 display version", text);
         e.setSingleLine(true);
+        e.setLongClickable(false);          // 长按交给外面做拖动排序
         e.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         row.addView(e, new LinearLayout.LayoutParams(0, dp(44), 1f));
@@ -4237,6 +4239,120 @@ public class TerminalActivity extends Activity {
         cmdBox.addView(row, rlp);
         cmdFields.add(e);
         return e;
+    }
+
+    /** 命令框容器：长按某一行后上下拖动换顺序 */
+    private class CmdBox extends LinearLayout {
+        private int dragIndex = -1;
+        private float downY;
+        private float downX;
+        private View pressed;
+        private Runnable arm;
+
+        CmdBox(Context c) {
+            super(c);
+        }
+
+        /** 落点在哪个行（把行间距也算进去，别在缝里就摸不到） */
+        private int rowAt(float y) {
+            int n = getChildCount();
+            if (n == 0) return -1;
+            if (y < getChildAt(0).getTop()) return 0;
+            for (int i = 0; i < n; i++) {
+                View v = getChildAt(i);
+                int bottom = (i + 1 < n) ? getChildAt(i + 1).getTop() : v.getBottom() + dp(12);
+                if (y >= v.getTop() && y < bottom) return i;
+            }
+            return n - 1;
+        }
+
+        /** 落点在 × 按钮上就别抢拖动 */
+        private boolean onDeleteZone(View row, float x) {
+            if (row == null) return false;
+            return x >= row.getWidth() - dp(44);
+        }
+
+        private void cancelArm() {
+            if (arm != null) {
+                removeCallbacks(arm);
+                arm = null;
+            }
+        }
+
+        private void endDrag() {
+            if (pressed != null) pressed.setAlpha(1f);
+            pressed = null;
+            dragIndex = -1;
+            ViewParent par = getParent();
+            if (par != null) par.requestDisallowInterceptTouchEvent(false);
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent ev) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downY = ev.getY();
+                    downX = ev.getX();
+                    cancelArm();
+                    final int idx = rowAt(downY);
+                    if (idx < 0) return false;
+                    final View row = getChildAt(idx);
+                    if (onDeleteZone(row, downX)) return false;
+                    arm = new Runnable() {
+                        @Override
+                        public void run() {
+                            arm = null;
+                            pressed = row;
+                            dragIndex = indexOfChild(row);
+                            row.setAlpha(0.6f);
+                            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                            ViewParent par = getParent();
+                            if (par != null) par.requestDisallowInterceptTouchEvent(true);
+                        }
+                    };
+                    postDelayed(arm, 380);
+                    return false;
+                case MotionEvent.ACTION_MOVE:
+                    if (dragIndex >= 0) return true;         // 已经开始拖，事件归我
+                    if (arm != null && (Math.abs(ev.getY() - downY) > dp(10)
+                            || Math.abs(ev.getX() - downX) > dp(10))) {
+                        cancelArm();                          // 手动了，当成滑动不是长按
+                    }
+                    return false;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    cancelArm();
+                    if (dragIndex >= 0) {
+                        endDrag();
+                        return true;
+                    }
+                    return false;
+            }
+            return false;
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent ev) {
+            if (dragIndex < 0) return super.onTouchEvent(ev);
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_MOVE:
+                    int to = rowAt(ev.getY());
+                    if (to >= 0 && to != dragIndex) {
+                        View v = getChildAt(dragIndex);
+                        EditText e = cmdFields.remove(dragIndex);
+                        removeViewAt(dragIndex);
+                        addView(v, to);
+                        cmdFields.add(to, e);
+                        dragIndex = to;
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    endDrag();
+                    return true;
+            }
+            return true;
+        }
     }
 
     /** 把各框内容按顺序拼成多行文本（空框丢掉） */
