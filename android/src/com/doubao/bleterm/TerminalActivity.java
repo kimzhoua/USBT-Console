@@ -4930,7 +4930,20 @@ public class TerminalActivity extends Activity {
         sheetHint(list, "即将发送「" + title + "」，共 " + e[2].split(String.valueOf(QC_MULTI)).length + " 条命令");
 
         TextView body = new TextView(this);
-        body.setText(e[2].replace(QC_MULTI, '\n'));
+        // 每条命令前面标个序号，序号用主题蓝
+        String[] lines = e[2].split(String.valueOf(QC_MULTI));
+        android.text.SpannableStringBuilder ssb = new android.text.SpannableStringBuilder();
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (line.length() == 0) continue;
+            int st = ssb.length();
+            ssb.append(String.format("%2d  ", i + 1));
+            ssb.setSpan(new android.text.style.ForegroundColorSpan(p.accent), st, ssb.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            ssb.append(line);
+            if (i < lines.length - 1) ssb.append("\n");
+        }
+        body.setText(ssb);
         body.setTextSize(10);
         body.setTypeface(Typeface.MONOSPACE);
         body.setTextColor(p.text);
