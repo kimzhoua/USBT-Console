@@ -4209,9 +4209,10 @@ public class TerminalActivity extends Activity {
         blp.topMargin = dp(6);
         list.addView(box, blp);
 
+        final String plain = only == null ? "" : only[2].replace(QC_MULTI, '\n');
         LinearLayout ops = new LinearLayout(this);
         ops.setOrientation(LinearLayout.HORIZONTAL);
-        TextView copy = qcPill("复制 JSON", true);
+        TextView copy = qcPill("复制 JSON", !(only != null));
         copy.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -4235,7 +4236,44 @@ public class TerminalActivity extends Activity {
         opslp.leftMargin = dp(12);
         opslp.rightMargin = dp(12);
         opslp.topMargin = dp(10);
-        list.addView(ops, opslp);
+
+        if (only == null) {
+            list.addView(ops, opslp);
+        } else {
+            // 单条：最上面多一颗「只复制命令」，出来的是纯命令，一行一条，没有 JSON 那些字段
+            TextView raw = new TextView(this);
+            raw.setText("只复制命令");
+            raw.setTextSize(12.5f);
+            raw.setTypeface(Typeface.DEFAULT_BOLD);
+            raw.setGravity(Gravity.CENTER);
+            raw.setTextColor(p.onAccent);
+            raw.setBackground(Ui.tap(this, p, p.accent, 12));
+            raw.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    copyToClip(plain);
+                    toast(plain.length() == 0 ? "这条命令是空的" : "已复制 " + plain.split("\n").length + " 行命令");
+                }
+            });
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+            rlp.leftMargin = dp(12);
+            rlp.rightMargin = dp(12);
+            rlp.topMargin = dp(10);
+            list.addView(raw, rlp);
+
+            LinearLayout.LayoutParams opslp2 = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            opslp2.leftMargin = dp(12);
+            opslp2.rightMargin = dp(12);
+            opslp2.topMargin = dp(8);
+            list.addView(ops, opslp2);
+
+            TextView note = label("「只复制命令」出来就是纯命令、一行一条，可以直接贴到聊天框或别的设备里；要连厂商 / 名称一起带走就用 JSON。",
+                    9.5f, p.hint, false);
+            note.setPadding(dp(14), dp(8), dp(14), 0);
+            list.addView(note);
+        }
         tail(list);
     }
 
