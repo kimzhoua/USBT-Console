@@ -2581,7 +2581,8 @@ public class MainActivity extends Activity {
     }
 
     private void showOtaSheet(final OtaManager.Info info) {
-        LinearLayout panel = sheet("发现新版本", true, new Runnable() {
+        final boolean fromSettings = settingsView != null;
+        LinearLayout panel = sheet("发现新版本", fromSettings, new Runnable() {
             @Override
             public void run() {
                 dismissSettings();
