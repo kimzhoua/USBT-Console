@@ -51,6 +51,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewTreeObserver;
 import android.view.ViewGroup;
 import android.view.ViewParent;
@@ -5227,7 +5228,15 @@ public class TerminalActivity extends Activity {
             if (dy < lo) dy = lo;
             if (dy > hi) dy = hi;
             dragRow.setTranslationY(dy);
-            int to = indexForCenter(center0 + dy);
+            // 连续位置（以第 0 行的中心为 0），换位要越过 0.8 行高才算数，
+            // 这样手指抖一小下、滑动惯性带一点，都不会把顺序改了
+            View f0 = getChildAt(0);
+            if (f0 == null) return;
+            float firstCenter = f0.getTop() + rowH() / 2f;
+            float pos = (center0 + dy - firstCenter) / (float) span();
+            int to = curIdx;
+            while (to < n - 1 && pos > to + 0.8f) to++;
+            while (to > 0 && pos < to - 0.8f) to--;
             if (to != curIdx) {
                 curIdx = to;
                 applyShifts();
@@ -5307,14 +5316,17 @@ public class TerminalActivity extends Activity {
                             beginDrag(row, y0, ry0);
                         }
                     };
-                    postDelayed(arm, 380);
+                    postDelayed(arm, 650);   // 长按更久一点，滑列表时别误判成拖
                     return false;
                 }
                 case MotionEvent.ACTION_MOVE:
                     if (dragRow != null) return true;         // 已经开始拖，事件归我
-                    if (arm != null && (Math.abs(ev.getY() - downY) > dp(10)
-                            || Math.abs(ev.getX() - downX) > dp(10))) {
-                        cancelArm();                          // 手动了，当成滑动不是长按
+                    if (arm != null) {
+                        int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                        if (Math.abs(ev.getY() - downY) > slop
+                                || Math.abs(ev.getX() - downX) > slop) {
+                            cancelArm();                      // 手指动了就是在滑列表，不算长按
+                        }
                     }
                     return false;
                 case MotionEvent.ACTION_UP:
