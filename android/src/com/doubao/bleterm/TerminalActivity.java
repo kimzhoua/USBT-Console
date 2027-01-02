@@ -3988,6 +3988,19 @@ public class TerminalActivity extends Activity {
                 editQuick(idx);
             }
         });
+        sheetRow(g, "copy", "复制这条命令（放到最后）", null, true, new Runnable() {
+            @Override
+            public void run() {
+                String nm = e[1].trim();
+                String name = nm.length() == 0 ? "" : (nm.endsWith("副本") ? nm : nm + " 副本");
+                String flag = e.length > 3 ? e[3] : "0";
+                quickCmds.add(quickCmds.size(),
+                        new String[]{vendor, name, e[2], flag});   // 原样复制，排在最后
+                saveQuick();
+                showQuickList(vendor);
+                toast("已复制一条，放到列表最后");
+            }
+        });
         sheetRow(g, "pencil", "临时改参数发送", null, true, new Runnable() {
             @Override
             public void run() {
